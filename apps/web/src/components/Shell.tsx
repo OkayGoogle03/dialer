@@ -1,35 +1,14 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Bell, Building2, Contact, Download, Headphones, History, LayoutDashboard, ListChecks, LogOut, Megaphone, Palette, Search, Server, ShieldCheck, Users, UsersRound } from 'lucide-react';
+import { Bell, ChevronRight, LogOut, Search } from 'lucide-react';
 import { Button } from '@dialer/ui';
 import { useAuth } from '../auth/AuthContext';
 import { SoftphoneProvider } from '../softphone/SoftphoneContext';
-
-// Only implemented screens are listed. Other modules appear as their phases land (see docs/PROJECT_STATUS.md).
-interface NavItem { to: string; label: string; icon: ReactNode; perm?: string; end?: boolean }
-const ICON = 20;
-const NAV: NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: <LayoutDashboard size={ICON} />, end: true },
-  { to: '/softphone', label: 'Softphone', icon: <Headphones size={ICON} />, perm: 'calls:make' },
-  { to: '/call-history', label: 'Call History', icon: <History size={ICON} />, perm: 'calls:make' },
-  { to: '/call-lists', label: 'Call Lists', icon: <ListChecks size={ICON} />, perm: 'caller_import:manage' },
-  { to: '/leads', label: 'Leads', icon: <Contact size={ICON} />, perm: 'contacts:read' },
-  { to: '/campaigns', label: 'Campaigns', icon: <Megaphone size={ICON} />, perm: 'campaigns:read' },
-  { to: '/call-servers', label: 'Call Servers', icon: <Server size={ICON} />, perm: 'master_data:read' },
-  { to: '/users', label: 'Users', icon: <Users size={ICON} />, perm: 'users:read' },
-  { to: '/teams', label: 'Teams', icon: <UsersRound size={ICON} />, perm: 'users:read' },
-  { to: '/roles', label: 'Roles', icon: <ShieldCheck size={ICON} />, perm: 'roles:manage' },
-  { to: '/download', label: 'Download App', icon: <Download size={ICON} /> },
-  { to: '/settings/branding', label: 'Branding', icon: <Palette size={ICON} />, perm: 'branding:manage' },
-];
-const PLATFORM_NAV: NavItem[] = [
-  { to: '/platform', label: 'Overview', icon: <LayoutDashboard size={ICON} />, end: true },
-  { to: '/platform/tenants', label: 'Tenants', icon: <Building2 size={ICON} /> },
-];
+import { MODULES, NavModule, PLATFORM_MODULES, flatScreens, visibleModules, whereAmI } from './navModel';
 
 /** Jump-to-screen command bar (Ctrl/Cmd+K). */
-function CommandBar({ items }: { items: NavItem[] }) {
+function CommandBar({ items }: { items: { to: string; label: string; icon: ReactNode }[] }) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [idx, setIdx] = useState(0);
@@ -65,12 +44,48 @@ function CommandBar({ items }: { items: NavItem[] }) {
   );
 }
 
+/**
+ * The side bar: one row per module. A module with one screen is a link; a module with several opens to list its screens.
+ * It is icons only until the mouse is over it (or it has keyboard focus). It scrolls by itself, and the page behind it does not move.
+ */
+function SideBar({ modules, pathname, search }: { modules: NavModule[]; pathname: string; search: string }) {
+  const at = whereAmI(modules, pathname, search);
+  const [open, setOpen] = useState<string | null>(at.module?.id ?? null);
+  useEffect(() => { if (at.module) setOpen(at.module.id); }, [at.module?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <nav className="rail" aria-label="Main">
+      {modules.map((m) => {
+        if (m.items.length === 1) {
+          const only = m.items[0];
+          return <NavLink key={m.id} to={only.to} end={only.end} aria-label={m.label}>{m.icon}<span className="lbl" aria-hidden>{m.label}</span></NavLink>;
+        }
+        const here = at.module?.id === m.id;
+        const expanded = open === m.id;
+        return (
+          <div key={m.id} className={`rail-group${here ? ' here' : ''}`}>
+            <button type="button" className="rail-module" aria-expanded={expanded} aria-label={m.label} onClick={() => setOpen(expanded ? null : m.id)}>
+              {m.icon}<span className="lbl" aria-hidden>{m.label}</span><ChevronRight className={`rail-arrow lbl${expanded ? ' open' : ''}`} size={14} aria-hidden />
+            </button>
+            {expanded && (
+              <ul className="rail-sub">
+                {m.items.map((i) => <li key={i.to}><Link to={i.to} className={at.leaf === i ? 'active' : ''}>{i.label}</Link></li>)}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
 export function Shell() {
   const { me, logout, can } = useAuth();
   const platform = !!me?.isPlatformAdmin;
   const loc = useLocation();
   const [menu, setMenu] = useState<'bell' | 'profile' | null>(null);
-  const items = platform ? PLATFORM_NAV : NAV.filter((n) => !n.perm || can(n.perm));
+  const modules = useMemo(() => (platform ? PLATFORM_MODULES : visibleModules(MODULES, can)), [platform, can]);
+  const screens = useMemo(() => flatScreens(modules), [modules]);
+  const at = whereAmI(modules, loc.pathname, loc.search);
   const name = me?.user.displayName ?? '';
   const product = platform ? 'Platform Console' : me?.branding?.productName ?? 'Project Dialer';
   useEffect(() => setMenu(null), [loc.pathname]);
@@ -79,7 +94,7 @@ export function Shell() {
       <header className="topnav">
         <div className="avatar" aria-hidden>{(name || product).trim().charAt(0).toUpperCase()}</div>
         <div className="welcome"><b>Welcome{name ? `, ${name}` : ''}</b><span>{product}{me && !platform ? ` · ${me.tenant.name}` : ''}</span></div>
-        <CommandBar items={items} />
+        <CommandBar items={screens} />
         <div className="top-actions">
           <button className="icon-btn" aria-label="Notifications" aria-expanded={menu === 'bell'} onClick={() => setMenu(menu === 'bell' ? null : 'bell')}><Bell size={18} /></button>
           <button className="icon-btn" aria-label="Account menu" aria-expanded={menu === 'profile'} onClick={() => setMenu(menu === 'profile' ? null : 'profile')}>{(name || 'U').charAt(0).toUpperCase()}</button>
@@ -93,18 +108,14 @@ export function Shell() {
           )}
         </div>
       </header>
-      <nav className="rail" aria-label="Main">
-        {items.map((n) => (
-          <NavLink key={n.to} to={n.to} end={n.end} aria-label={n.label}>{n.icon}<span className="lbl" aria-hidden>{n.label}</span></NavLink>
-        ))}
-      </nav>
+      <SideBar modules={modules} pathname={loc.pathname} search={loc.search} />
       <main className="main">
         <motion.div key={loc.pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: 'easeOut' }}>
           <Outlet />
         </motion.div>
       </main>
       <nav className="dock" aria-label="Main (mobile)">
-        {items.map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}{n.label}</NavLink>)}
+        {screens.map((s) => <Link key={s.to} to={s.to} className={at.leaf?.to === s.to ? 'active' : ''}>{s.icon}{s.label.split(' › ').pop()}</Link>)}
       </nav>
     </div>
   );

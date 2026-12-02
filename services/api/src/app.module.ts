@@ -24,6 +24,11 @@ import { TeamsController, TeamsService } from './teams/teams.controller';
 import { CampaignsController, CampaignsService } from './leads/campaigns';
 import { DispositionsController, DispositionsService } from './leads/dispositions';
 import { LeadsController, LeadsService } from './leads/leads';
+import { AgentController, AgentService } from './agent/agent';
+import { ReportsController, ReportsService } from './reports/reports';
+import { IntegrationsController, IntegrationsService } from './integrations/integrations';
+import { CallbacksController, CallbacksService } from './leads/callbacks';
+import { ConsentsController, DncController, DncService } from './leads/dnc';
 import { TenantsController } from './tenants/tenants.controller';
 import { UsersController } from './users/users.controller';
 import { UsersService } from './users/users.service';
@@ -96,7 +101,7 @@ export function createAppModule(d: AppDeps): DynamicModule {
       JwtModule.register({ secret: d.config.jwtAccessSecret, signOptions: { algorithm: 'HS256', issuer: 'project-dialer' }, verifyOptions: { issuer: 'project-dialer' } }),
       ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 300 }]),
     ],
-    controllers: [HealthController, AuthController, UsersController, TenantsController, RolesController, TeamsController, LeadsController, CampaignsController, DispositionsController, PlatformController,
+    controllers: [HealthController, AuthController, UsersController, TenantsController, RolesController, TeamsController, LeadsController, CampaignsController, DispositionsController, DncController, ConsentsController, CallbacksController, AgentController, ReportsController, IntegrationsController, PlatformController,
       ProvidersController, TrunksController, DidsController, ProcessesController, CallServersController, AssignmentsController, CallerImportController, DialerController, SoftphoneController, CallHistoryController, AppInfoController, CallListsController],
     providers: [
       AuditService,
@@ -109,6 +114,11 @@ export function createAppModule(d: AppDeps): DynamicModule {
       LeadsService,
       CampaignsService,
       DispositionsService,
+      DncService,
+      CallbacksService,
+      AgentService,
+      ReportsService,
+      IntegrationsService,
       PlatformService,
       PlatformAdminGuard,
       SecretsService, ConnectivityService,

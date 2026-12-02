@@ -1,0 +1,258 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Alert, Badge, Button, Card, PageHeader, SelectField, TextField } from '@dialer/ui';
+import { AgentStateView, api, CallerLookup, CampaignView, MissedCall, NextLead } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
+import { errText, Notice } from '../components/kit';
+import { useSharedSoftphone } from '../softphone/SoftphoneContext';
+import { statusLabel } from './LeadDetail';
+
+const STATE_LABEL: Record<string, string> = { logged_out: 'Logged out', available: 'Available', ringing: 'Ringing', in_call: 'In call', after_call_work: 'After-call work', break: 'On break', offline: 'Offline' };
+const CALL_LABEL: Record<string, string> = { idle: 'No call', dialing: 'Dialling…', ringing: 'Ringing…', in_call: 'In call', incoming: 'Incoming call' };
+const tone = (s: string) => (s === 'available' ? 'ok' : s === 'logged_out' || s === 'offline' ? 'off' : undefined);
+const PROGRESSIVE = ['progressive', 'blended'];
+const AUTO_SECONDS = 5;
+const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+/** Seconds since a moment, ticking every second. */
+function useElapsed(since: number | null) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (since === null) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [since]);
+  return since === null ? 0 : Math.max(0, Math.floor((now - since) / 1000));
+}
+
+export function AgentConsolePage() {
+  const { me } = useAuth();
+  const sp = useSharedSoftphone();
+  const [agent, setAgent] = useState<AgentStateView | null>(null);
+  const [current, setCurrent] = useState<NextLead | null>(null);
+  const [campaigns, setCampaigns] = useState<CampaignView[]>([]);
+  const [campaignId, setCampaignId] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [auto, setAuto] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
+
+  // the server decides the state (it follows the call server's events), so this screen only shows it and asks again every few seconds
+  const loadState = useCallback(() => api.get<AgentStateView>('/agent/state').then(setAgent).catch(() => undefined), []);
+  useEffect(() => { loadState(); const t = setInterval(loadState, 5000); return () => clearInterval(t); }, [loadState]);
+  useEffect(() => { api.get<CampaignView[]>('/campaigns').then((c) => setCampaigns(c.filter((x) => x.status === 'active'))).catch(() => undefined); }, []);
+  useEffect(() => { loadState(); }, [sp.call.state, loadState]);
+
+  const state = agent?.state ?? 'logged_out';
+  const inCall = sp.call.state !== 'idle';
+
+  async function setState(next: string) {
+    setError(null);
+    try { setAgent(await api.post<AgentStateView>('/agent/state', { state: next })); } catch (e) { setError(errText(e, 'Could not change your state')); }
+  }
+
+  async function fetchNext(automatic = false) {
+    setBusy(true); setError(null); setNotice(null); setCountdown(null);
+    try {
+      if (state === 'logged_out') await setState('available');
+      const next = await api.post<NextLead>('/agent/next-lead', campaignId ? { campaignId } : {});
+      setCurrent(next);
+      // progressive dialling: the next call starts by itself a few seconds after the customer is shown, unless the agent cancels
+      if (automatic && next.campaign && PROGRESSIVE.includes(next.campaign.type)) setCountdown(AUTO_SECONDS);
+    } catch (e) { setCurrent(null); setError(errText(e, 'Could not get the next lead')); } finally { setBusy(false); }
+  }
+
+  async function refreshLead() {
+    if (!current) return;
+    try { const lead = await api.get<NextLead['lead']>(`/leads/${current.lead.id}`); setCurrent({ ...current, lead }); } catch { /* the lead may have been given to someone else */ }
+  }
+
+  const done = async (msg: string, next: boolean) => {
+    setNotice(msg); setCurrent(null); await loadState();
+    if (next) await fetchNext(auto);
+  };
+
+  useEffect(() => {
+    if (countdown === null) return;
+    if (!current || sp.call.state !== 'idle' || sp.reg !== 'registered') { setCountdown(null); return; }
+    if (countdown <= 0) { setCountdown(null); void sp.dial(current.lead.phone); return; }
+    const t = setTimeout(() => setCountdown(countdown - 1), 1000);
+    return () => clearTimeout(t);
+  }, [countdown, current, sp]);
+
+  return (
+    <>
+      <PageHeader title="Agent Console" />
+      <Notice>Your workspace for calling: your state, the next customer, the call, the script, and what happened. Your state follows the call server, so it changes by itself while you are on a call.</Notice>
+      {error && <Alert>{error}</Alert>}
+      {notice && <Alert tone="success">{notice}</Alert>}
+      <Card title="You">
+        <div className="row" style={{ alignItems: 'center' }}>
+          <strong>{me?.user.displayName}</strong>
+          <Badge tone={tone(state)}>{STATE_LABEL[state] ?? state}</Badge>
+          <Badge tone={sp.reg === 'registered' ? 'ok' : 'off'}>{sp.reg === 'registered' ? 'Phone ready' : 'Phone not connected'}</Badge>
+          {agent && <span className="hint">since {new Date(agent.since).toLocaleTimeString()}</span>}
+        </div>
+        <div className="row" style={{ marginTop: 10 }}>
+          {state === 'logged_out' || state === 'offline'
+            ? <Button size="small" onClick={() => setState('available')}>Log in</Button>
+            : <>
+              <Button size="small" variant="secondary" disabled={state === 'available' || inCall} onClick={() => setState('available')}>Available</Button>
+              <Button size="small" variant="secondary" disabled={state === 'break' || inCall} onClick={() => setState('break')}>Take a break</Button>
+              <Button size="small" variant="secondary" disabled={inCall} onClick={() => setState('logged_out')}>Log out</Button>
+            </>}
+        </div>
+      </Card>
+
+      <div className="row" style={{ margin: '12px 0', alignItems: 'flex-end' }}>
+        <SelectField label="Campaign" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} options={[{ value: '', label: 'Any of mine' }, ...campaigns.map((c) => ({ value: c.id, label: c.name }))]} />
+        <Button busy={busy} disabled={inCall || state === 'break'} onClick={() => fetchNext(false)}>{current ? 'Skip to the next lead' : 'Get the next lead'}</Button>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Call the next customer automatically after I save (progressive campaigns)</label>
+        {current && <span className="hint">{current.reason}</span>}
+      </div>
+      {countdown !== null && current && (
+        <Alert tone="success">Calling {current.lead.name} in {countdown} seconds. <Button size="small" variant="secondary" onClick={() => setCountdown(null)}>Cancel</Button></Alert>
+      )}
+      <Inbound sp={sp} />
+
+      {current ? (
+        <div className="dash">
+          <Customer lead={current.lead} />
+          <CallPanel sp={sp} lead={current.lead} />
+          <WrapUp current={current} inCall={inCall} onSaved={done} onChanged={refreshLead} onError={setError} />
+          {current.campaign?.script && <Card title={`Script: ${current.campaign.name}`}><div style={{ whiteSpace: 'pre-wrap' }}>{current.campaign.script}</div></Card>}
+          <History lead={current.lead} />
+        </div>
+      ) : <p className="hint">No lead is open. Choose Get the next lead.</p>}
+    </>
+  );
+}
+
+function Customer({ lead }: { lead: NextLead['lead'] }) {
+  return (
+    <Card title="Customer">
+      <dl className="call-details">
+        <div><dt>Name</dt><dd>{lead.name}</dd></div>
+        <div><dt>Phone</dt><dd>{lead.phone}</dd></div>
+        <div><dt>Email</dt><dd>{lead.email ?? '—'}</dd></div>
+        <div><dt>Company</dt><dd>{lead.company ?? '—'}</dd></div>
+        <div><dt>Status</dt><dd><Badge>{statusLabel(lead.status)}</Badge></dd></div>
+        <div><dt>Campaign</dt><dd>{lead.campaignName ?? '—'}</dd></div>
+        <div><dt>Lead</dt><dd className="hint">{lead.id.slice(0, 8)}</dd></div>
+        <div><dt>Remarks</dt><dd>{lead.remarks ?? '—'}</dd></div>
+      </dl>
+      <p className="hint" style={{ marginBottom: 0 }}><Link to="/leads">Open the lead list</Link></p>
+    </Card>
+  );
+}
+
+function CallPanel({ sp, lead }: { sp: ReturnType<typeof useSharedSoftphone>; lead: NextLead['lead'] }) {
+  const c = sp.call;
+  const secs = useElapsed(c.state === 'in_call' ? c.startedAt : null);
+  const canDial = sp.reg === 'registered' && c.state === 'idle';
+  return (
+    <Card title="Call">
+      <dl className="call-details">
+        <div><dt>Status</dt><dd><Badge tone={c.state === 'in_call' ? 'ok' : undefined}>{c.held ? 'On hold' : CALL_LABEL[c.state]}</Badge></dd></div>
+        <div><dt>Direction</dt><dd>{c.state === 'idle' ? '—' : c.direction === 'in' ? 'Incoming' : 'Outgoing'}</dd></div>
+        <div><dt>Number</dt><dd>{c.state === 'idle' ? lead.phone : c.number}</dd></div>
+        <div><dt>Started</dt><dd>{c.startedAt ? new Date(c.startedAt).toLocaleTimeString() : '—'}</dd></div>
+        <div><dt>Duration</dt><dd>{c.state === 'in_call' ? clock(secs) : '—'}</dd></div>
+      </dl>
+      {sp.error && <Alert>{sp.error}</Alert>}
+      {c.note && c.state === 'idle' && <p className="hint">{c.note}</p>}
+      <div className="row" style={{ marginTop: 10 }}>
+        {c.state === 'idle' && <Button disabled={!canDial} onClick={() => void sp.dial(lead.phone)}>Call {lead.phone}</Button>}
+        {c.state === 'incoming' && <Button onClick={sp.answer}>Answer</Button>}
+        {c.state === 'in_call' && <Button variant="secondary" onClick={sp.mute}>{c.muted ? 'Unmute' : 'Mute'}</Button>}
+        {c.state === 'in_call' && <Button variant="secondary" onClick={sp.hold}>{c.held ? 'Resume' : 'Hold'}</Button>}
+        {c.state !== 'idle' && <Button variant="danger" onClick={sp.hangup}>Hang up</Button>}
+      </div>
+      {c.state === 'idle' && sp.reg !== 'registered' && <p className="hint">Your phone is not connected. Open the Softphone screen to see why.</p>}
+    </Card>
+  );
+}
+
+function WrapUp({ current, inCall, onSaved, onChanged, onError }: { current: NextLead; inCall: boolean; onSaved: (msg: string, next: boolean) => void; onChanged: () => void; onError: (m: string) => void }) {
+  const [code, setCode] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [when, setWhen] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const chosen = current.dispositions.find((d) => d.id === code);
+
+  async function save(next: boolean) {
+    if (!chosen) return onError('Choose how the call went');
+    setBusy(true);
+    try {
+      await api.post(`/leads/${current.lead.id}/disposition`, { dispositionId: chosen.id, ...(remarks.trim() ? { remarks: remarks.trim() } : {}), ...(when ? { nextFollowUpAt: new Date(when).toISOString() } : {}) });
+      await api.post('/agent/state', { state: 'available' }).catch(() => undefined);
+      onSaved(`Saved: ${chosen.name}.`, next);
+    } catch (e) { onError(errText(e, 'Could not save')); } finally { setBusy(false); }
+  }
+  async function addNote() {
+    if (!note.trim()) return;
+    try { await api.post(`/leads/${current.lead.id}/notes`, { text: note.trim() }); setNote(''); onChanged(); } catch (e) { onError(errText(e, 'Could not save the note')); }
+  }
+
+  return (
+    <Card title="After the call">
+      <SelectField label="How did it go?" value={code} onChange={(e) => setCode(e.target.value)} options={[{ value: '', label: 'Choose…' }, ...current.dispositions.map((d) => ({ value: d.id, label: d.name }))]} />
+      {chosen?.requiresCallback && <TextField label="Call back at *" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />}
+      {!chosen?.requiresCallback && <TextField label="Call back at (optional)" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} hint="Setting a time schedules a callback" />}
+      <TextField label="Remarks" value={remarks} maxLength={1000} onChange={(e) => setRemarks(e.target.value)} />
+      <div className="row">
+        <Button busy={busy} disabled={inCall} onClick={() => save(false)}>Save</Button>
+        <Button busy={busy} disabled={inCall} variant="secondary" onClick={() => save(true)}>Save and next lead</Button>
+      </div>
+      {inCall && <p className="hint">Finish the call first.</p>}
+      <div className="row" style={{ alignItems: 'flex-end', marginTop: 14 }}>
+        <TextField label="Add a note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+        <Button size="small" variant="secondary" onClick={addNote}>Save note</Button>
+      </div>
+    </Card>
+  );
+}
+
+function History({ lead }: { lead: NextLead['lead'] }) {
+  return (
+    <Card title="History with this customer">
+      {lead.history.length === 0 ? <p className="hint">Nothing yet.</p> : (
+        <ul className="hint" style={{ margin: 0, paddingLeft: 18 }}>
+          {[...lead.history].reverse().slice(0, 30).map((h) => <li key={h.id}><strong>{new Date(h.createdAt).toLocaleString()}</strong> · {h.userName ?? 'System'} · {h.summary}</li>)}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** An incoming call: who the customer is. And the calls that rang and were missed, with a button to call them back. */
+function Inbound({ sp }: { sp: ReturnType<typeof useSharedSoftphone> }) {
+  const [caller, setCaller] = useState<CallerLookup | null>(null);
+  const [missed, setMissed] = useState<MissedCall[]>([]);
+  const incoming = sp.call.direction === 'in' && sp.call.state !== 'idle' ? sp.call.number : '';
+  useEffect(() => {
+    if (!incoming) { setCaller(null); return; }
+    api.get<CallerLookup>(`/agent/caller?phone=${encodeURIComponent(incoming)}`).then(setCaller).catch(() => setCaller(null));
+  }, [incoming]);
+  const loadMissed = useCallback(() => api.get<MissedCall[]>('/agent/missed-calls').then(setMissed).catch(() => undefined), []);
+  useEffect(() => { loadMissed(); }, [loadMissed, sp.call.state]);
+  return (
+    <>
+      {incoming && (
+        <Alert tone="success">
+          Incoming call from <strong>{incoming}</strong>{caller?.found ? <> — {caller.name} ({statusLabel(caller.status ?? 'new')}{caller.campaignName ? `, ${caller.campaignName}` : ''})</> : ' — not in your leads'}
+        </Alert>
+      )}
+      {missed.length > 0 && (
+        <Card title={`Missed calls (${missed.length})`}>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {missed.slice(0, 5).map((m) => (
+              <li key={m.id}>
+                <strong>{m.leadName ?? m.from}</strong> {m.leadName ? `(${m.from})` : ''} <span className="hint">{new Date(m.at).toLocaleString()}</span>{' '}
+                <Button size="small" variant="secondary" disabled={sp.call.state !== 'idle' || sp.reg !== 'registered'} onClick={() => void sp.dial(m.from)}>Call back</Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </>
+  );
+}

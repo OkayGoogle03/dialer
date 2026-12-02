@@ -22,7 +22,7 @@ function Elapsed({ since }: { since: number }) {
  */
 export function CallPopup({ sp }: { sp: Softphone }) {
   const { call } = sp;
-  const onPhoneScreen = useLocation().pathname === '/softphone';
+  const onPhoneScreen = ['/softphone', '/agent-console'].includes(useLocation().pathname);
   const visible = call.state === 'incoming' || (call.state !== 'idle' && !onPhoneScreen);
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<Point | null>(null); // pointer position inside the popup while dragging

@@ -115,12 +115,13 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand-primary)
 .pop .btn { width: 100%; }
 
 .rail {
-  align-self: start; position: sticky; top: 92px; z-index: 25; width: 64px; overflow: hidden; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 8px; border-radius: 32px;
+  align-self: start; position: sticky; top: 92px; z-index: 25; width: 64px; max-height: calc(100vh - 108px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .25) transparent; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 8px; border-radius: 32px;
   background: linear-gradient(180deg, var(--nav-2), var(--nav)); box-shadow: var(--shadow-nav); transition: width .24s cubic-bezier(.2, .8, .2, 1), border-radius .24s;
 }
 /* hovering (or keyboard focus; a mouse click does not keep it open) expands the rail over the page and shows the labels; leaving collapses it to icons again */
 .rail:hover, .rail:has(:focus-visible) { width: 224px; border-radius: 28px; }
 .rail a { position: relative; height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 12px; border-radius: 22px; white-space: nowrap; color: rgba(243, 233, 221, .72); text-decoration: none; transition: color .16s ease, background .16s; }
+.rail a { flex: none; }
 .rail a svg { flex: none; }
 .rail a:hover { color: #fff; background: rgba(255, 255, 255, .08); }
 .rail a.active { color: #fff; box-shadow: inset 3px 4px 8px rgba(0, 0, 0, .55), inset -1px -1px 3px rgba(255, 255, 255, .1); background: rgba(0, 0, 0, .25); }
@@ -356,3 +357,29 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 /* ---------- a name in a table that opens its record */
 .link-btn { border: 0; padding: 0; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
 .link-btn:hover { color: var(--brand-primary); text-decoration: underline; }
+
+/* ---------- side bar modules and their screens (components/Shell.tsx, navModel.tsx) */
+.rail-group { display: flex; flex-direction: column; flex: none; }
+.rail-module { position: relative; height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 12px; border: 0; border-radius: 22px; background: transparent; font: inherit; cursor: pointer; white-space: nowrap; color: rgba(243, 233, 221, .72); text-align: left; transition: color .16s ease, background .16s; }
+.rail-module svg { flex: none; }
+.rail-module:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+.rail-group.here > .rail-module { color: #fff; box-shadow: inset 3px 4px 8px rgba(0, 0, 0, .55), inset -1px -1px 3px rgba(255, 255, 255, .1); background: rgba(0, 0, 0, .25); }
+.rail-group.here > .rail-module::after { content: ''; position: absolute; left: 2px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--brand-primary); }
+.rail-module .lbl { flex: 1; }
+.rail-arrow { flex: none; transition: transform .15s, opacity .18s; }
+.rail-arrow.open { transform: rotate(90deg); }
+.rail-sub { display: none; list-style: none; margin: 2px 0 6px; padding: 0 0 0 22px; }
+.rail:hover .rail-sub, .rail:has(:focus-visible) .rail-sub { display: block; }
+.rail .rail-sub a { height: 34px; padding: 0 12px 0 20px; border-radius: 17px; font-size: 13px; font-weight: 500; }
+.rail .rail-sub a.active { color: #fff; background: rgba(0, 0, 0, .25); box-shadow: inset 2px 3px 6px rgba(0, 0, 0, .5); }
+.rail .rail-sub a.active::after { display: none; }
+
+/* ---------- printing a report: only the report, no menus */
+@media print {
+  .rail, .topnav, .dock, .no-print, .call-pop, .alert-prompt { display: none !important; }
+  .shell { display: block; padding: 0; min-height: 0; }
+  .main { padding: 0; }
+  body { background: #fff; }
+  .table-wrap { box-shadow: none; overflow: visible; }
+  table { font-size: 11px; }
+}

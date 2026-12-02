@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Badge, Button, Card, DataTable, EmptyState, StatsCard } from '@dialer/ui';
-import { api } from '../api/client';
+import { AgentLiveView, api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import type { CallServerView, Paged, SoftphoneCallView } from '../api/types';
 import { errText, statusTone } from '../components/kit';
@@ -28,6 +28,7 @@ export function DashboardPage() {
       <div className="dash">
         {can('master_data:read') && <SetupCard canImport={can('caller_import:manage')} />}
         {can('calls:make') && <MyCallsCard />}
+        {can('calls:monitor') && <LiveAgentsCard />}
         {can('calls:read_all') && <TodayCard />}
         {can('users:read') && <PeopleCard />}
         {!cards.some(Boolean) && (
@@ -123,6 +124,34 @@ function PeopleCard() {
   return (
     <Card title="People">
       <p style={{ margin: 0 }}>{n === null ? '…' : n} users in your company · <Link to="/users">Users</Link> · <Link to="/teams">Teams</Link></p>
+    </Card>
+  );
+}
+
+const AGENT_STATE: Record<string, string> = { available: 'Available', ringing: 'Ringing', in_call: 'In call', after_call_work: 'After-call work', break: 'On break', offline: 'Offline' };
+
+/** Who is working right now and what they are doing. Refreshes every few seconds. */
+function LiveAgentsCard() {
+  const [rows, setRows] = useState<AgentLiveView[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const load = () => api.get<AgentLiveView[]>('/agent/live').then((r) => { setRows(r); setError(null); }).catch((e) => setError(errText(e, 'Failed to load the agents')));
+    load();
+    const t = setInterval(load, 5000);
+    return () => clearInterval(t);
+  }, []);
+  const count = (s: string) => rows?.filter((r) => r.state === s).length ?? 0;
+  return (
+    <Card title="Live agents">
+      {error && <Alert>{error}</Alert>}
+      {rows === null ? <p className="hint">Loading…</p> : rows.length === 0 ? <p className="hint" style={{ margin: 0 }}>Nobody is logged in to the Agent Console.</p> : (
+        <>
+          <p className="hint" style={{ marginTop: 0 }}>{rows.length} working · {count('available')} available · {count('in_call') + count('ringing')} on calls · {count('break')} on break</p>
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {rows.map((r) => <li key={r.userId}><strong>{r.displayName}</strong>{r.teamName ? ` (${r.teamName})` : ''} — <Badge tone={r.state === 'available' ? 'ok' : undefined}>{AGENT_STATE[r.state] ?? r.state}</Badge> <span className="hint">since {new Date(r.since).toLocaleTimeString()}</span></li>)}
+          </ul>
+        </>
+      )}
     </Card>
   );
 }

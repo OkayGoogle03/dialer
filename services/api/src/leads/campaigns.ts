@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
-import { CAMPAIGN_TYPES, type CampaignDetail, type CampaignStatus, type CampaignType, type CampaignView } from '@dialer/shared-types';
+import { CAMPAIGN_TYPES, type CampaignDetail, type CampaignQueue, type CampaignStatus, type CampaignType, type CampaignView } from '@dialer/shared-types';
 import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser, RequestContext } from '../common/auth/auth.types';
@@ -118,6 +118,23 @@ export class CampaignsService {
     });
   }
 
+  /** How the campaign's leads stand: by status, how many can be called now, and what is held back. */
+  queue(actor: AuthUser, id: string): Promise<CampaignQueue> {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      await this.detail(tx, id);
+      const by = await tx.query(`SELECT status, COUNT(*) AS n FROM leads WHERE tenant_id = :tenantId AND record_status = 1 AND archived_at IS NULL AND campaign_id = :id GROUP BY status`, { id });
+      const [x] = await tx.query(
+        `SELECT
+           COALESCE(SUM(l.status IN ('new', 'assigned', 'pending', 'no_answer') AND d.id IS NULL), 0) AS callable,
+           COALESCE(SUM(d.id IS NOT NULL), 0) AS blocked,
+           COALESCE(SUM(l.assigned_user_id IS NULL AND l.status = 'new'), 0) AS unassigned
+         FROM leads l LEFT JOIN dnc_numbers d ON d.tenant_id = :tenantId AND d.record_status = 1 AND d.phone = l.phone
+         WHERE l.tenant_id = :tenantId AND l.record_status = 1 AND l.archived_at IS NULL AND l.campaign_id = :id`, { id });
+      const [cb] = await tx.query(`SELECT COUNT(*) AS n FROM callbacks b JOIN leads l ON l.tenant_id = :tenantId AND l.id = b.lead_id WHERE b.tenant_id = :tenantId AND b.status = 'pending' AND l.campaign_id = :id`, { id });
+      return { byStatus: Object.fromEntries(by.map((r) => [r.status as string, Number(r.n)])), callable: Number(x.callable), blockedByDnc: Number(x.blocked), unassigned: Number(x.unassigned), callbacksWaiting: Number(cb.n) };
+    });
+  }
+
   setAgents(actor: AuthUser, id: string, ids: string[], ctx: RequestContext) {
     return this.replaceLinks(actor, id, ids, ctx, 'campaign_agents', 'user_id', `SELECT id FROM users WHERE tenant_id = :tenantId AND record_status = 1 AND status = 'active' AND id IN (:ids)`, 'agents');
   }
@@ -191,6 +208,9 @@ export class CampaignsController {
 
   @Patch(':id') @RequirePermissions('campaigns:manage')
   update(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCampaignDto, @ReqContext() ctx: RequestContext) { return this.svc.update(u, id, dto, ctx); }
+
+  @Get(':id/queue') @RequirePermissions('campaigns:read')
+  queue(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.queue(u, id); }
 
   @Post(':id/activate') @HttpCode(200) @RequirePermissions('campaigns:manage')
   activate(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) { return this.svc.setStatus(u, id, 'active', ctx); }

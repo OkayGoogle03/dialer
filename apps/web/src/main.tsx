@@ -19,6 +19,12 @@ import { DownloadPage } from './pages/DownloadPage';
 import { SoftphonePage } from './pages/SoftphonePage';
 import { LeadsPage } from './pages/LeadsPage';
 import { CampaignsPage } from './pages/CampaignsPage';
+import { DncPage } from './pages/DncPage';
+import { ReportsPage } from './pages/ReportsPage';
+import { IntegrationsPage } from './pages/IntegrationsPage';
+import { AgentConsolePage } from './pages/AgentConsolePage';
+import { ConsentPage } from './pages/ConsentPage';
+import { CallbacksPage } from './pages/CallbacksPage';
 import { DialogHost } from '@dialer/ui';
 import '@dialer/ui/styles.css';
 
@@ -57,11 +63,17 @@ createRoot(document.getElementById('root')!).render(
             <Route path="teams" element={<RequireAuth perm="users:read"><TeamsPage /></RequireAuth>} />
             <Route path="roles" element={<RequireAuth perm="roles:manage"><RolesPage /></RequireAuth>} />
             <Route path="leads" element={<RequireAuth perm="contacts:read"><LeadsPage /></RequireAuth>} />
+            <Route path="integrations" element={<RequireAuth perm="tenant:manage"><IntegrationsPage /></RequireAuth>} />
+            <Route path="reports" element={<RequireAuth perm="reports:read"><ReportsPage /></RequireAuth>} />
+            <Route path="dnc" element={<RequireAuth perm="contacts:read"><DncPage /></RequireAuth>} />
+            <Route path="consent" element={<RequireAuth perm="contacts:read"><ConsentPage /></RequireAuth>} />
+            <Route path="callbacks" element={<RequireAuth perm="contacts:read"><CallbacksPage /></RequireAuth>} />
             <Route path="campaigns" element={<RequireAuth perm="campaigns:read"><CampaignsPage /></RequireAuth>} />
             <Route path="call-servers" element={<RequireAuth perm="master_data:read"><CallServersPage /></RequireAuth>} />
             <Route path="call-lists" element={<RequireAuth perm="caller_import:manage"><CallListsPage /></RequireAuth>} />
             <Route path="caller-import" element={<Navigate to="/call-lists" replace />} />
             <Route path="processes" element={<Navigate to="/call-lists" replace />} />
+            <Route path="agent-console" element={<RequireAuth perm="calls:make"><AgentConsolePage /></RequireAuth>} />
             <Route path="softphone" element={<RequireAuth perm="calls:make"><SoftphonePage /></RequireAuth>} />
             <Route path="call-history" element={<RequireAuth perm="calls:make"><CallHistoryPage /></RequireAuth>} />
             <Route path="download" element={<DownloadPage />} />

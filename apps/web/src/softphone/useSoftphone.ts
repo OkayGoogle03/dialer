@@ -23,7 +23,7 @@ export interface SoftphoneConfig { accounts: SoftphoneAccount[]; dialOptions: Di
 
 export type RegState = 'idle' | 'connecting' | 'registered' | 'failed' | 'unavailable';
 export type CallState = 'idle' | 'dialing' | 'ringing' | 'in_call' | 'incoming';
-export interface ActiveCall { state: CallState; number: string; direction: 'out' | 'in'; startedAt: number | null; muted: boolean; callerName?: string; /** Answer was pressed and the call is being connected */ answering?: boolean; callId: string | null; note: string | null; /** the call server itself is sending ringing audio (183 with media), so no local ringback is played */ earlyMedia?: boolean; /** the note reports a normal / successful end (shown as a success message, not an error) */ noteOk?: boolean }
+export interface ActiveCall { state: CallState; number: string; direction: 'out' | 'in'; startedAt: number | null; muted: boolean; /** the other side is on hold */ held?: boolean; callerName?: string; /** Answer was pressed and the call is being connected */ answering?: boolean; callId: string | null; note: string | null; /** the call server itself is sending ringing audio (183 with media), so no local ringback is played */ earlyMedia?: boolean; /** the note reports a normal / successful end (shown as a success message, not an error) */ noteOk?: boolean }
 
 const IDLE_CALL: ActiveCall = { state: 'idle', number: '', direction: 'out', startedAt: null, muted: false, callId: null, note: null };
 /** Agents pick up an admin's IP change within this time even if the connection never drops. */
@@ -402,6 +402,14 @@ export function useSoftphone() {
     if (m) s.mute({ audio: true }); else s.unmute({ audio: true });
     setCall((c) => ({ ...c, muted: m }));
   }, []);
+  /** Puts the call on hold (the other side hears nothing) or takes it off hold. Only the browser engine can hold. */
+  const hold = useCallback(() => {
+    const s = session.current;
+    if (!s || typeof s.hold !== 'function' || callRef.current.state !== 'in_call') return;
+    const h = !callRef.current.held;
+    try { if (h) s.hold(); else s.unhold(); } catch { return; }
+    setCall((c) => ({ ...c, held: h }));
+  }, []);
   /** Uses another microphone from now on; during a call the new one takes over at once (on Android this also moves the sound). */
   const switchInput = useCallback(async (id: string) => {
     const before = micRef.current;
@@ -449,5 +457,5 @@ export function useSoftphone() {
 
   const alerts = useCallAlerts(call, reg === 'registered');
 
-  return { voice, relayConfigured: hasRelay(config?.iceServers), alerts, devices, micId, setMicId, speakerId, setSpeakerId, grantMic, sinkSupported, chooseSound, config, account, accountId: account?.id ?? '', setAccountId, reg, regError, call, error, setError, loaded, dial, dialItem, hangup, answer, mute, sendDtmf, refresh, audio };
+  return { voice, relayConfigured: hasRelay(config?.iceServers), alerts, devices, micId, setMicId, speakerId, setSpeakerId, grantMic, sinkSupported, chooseSound, config, account, accountId: account?.id ?? '', setAccountId, reg, regError, call, error, setError, loaded, dial, dialItem, hangup, answer, mute, hold, sendDtmf, refresh, audio };
 }

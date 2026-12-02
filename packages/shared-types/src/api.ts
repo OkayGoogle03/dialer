@@ -135,3 +135,36 @@ export interface LeadHistoryEntry { id: string; kind: string; userName: string |
 export interface LeadDetail extends LeadView { history: LeadHistoryEntry[] }
 export interface LeadPage { items: LeadView[]; total: number; page: number; pageSize: number }
 export interface LeadImportResult { total: number; created: number; duplicates: number; invalid: number; errors: { row: number; reason: string }[] }
+
+export const CONSENT_TYPES = ['calling', 'sms', 'email'] as const;
+export type ConsentType = (typeof CONSENT_TYPES)[number];
+export const CALLBACK_STATUSES = ['pending', 'done', 'cancelled'] as const;
+export type CallbackStatus = (typeof CALLBACK_STATUSES)[number];
+
+export interface DncView { id: string; phone: string; reason: string | null; source: string; addedByName: string | null; createdAt: string }
+export interface DncPage { items: DncView[]; total: number; page: number; pageSize: number }
+export interface DncImportResult { total: number; added: number; duplicates: number; invalid: number; errors: { row: number; reason: string }[] }
+export interface DncHistoryEntry { id: string; phone: string; action: string; userName: string | null; detail: string | null; createdAt: string }
+export interface Eligibility { phone: string | null; callable: boolean; reasons: string[] }
+export interface ConsentView { id: string; phone: string; type: ConsentType; status: 'granted' | 'withdrawn'; source: string; note: string | null; recordedByName: string | null; createdAt: string }
+export interface CallbackView {
+  id: string; leadId: string; leadName: string; leadPhone: string; userId: string | null; userName: string | null;
+  scheduledAt: string; status: CallbackStatus; overdue: boolean; note: string | null; completedAt: string | null;
+}
+
+export const AGENT_STATES = ['logged_out', 'available', 'ringing', 'in_call', 'after_call_work', 'break', 'offline'] as const;
+export type AgentState = (typeof AGENT_STATES)[number];
+export interface AgentStateView { state: AgentState; since: string }
+export interface AgentLiveView extends AgentStateView { userId: string; displayName: string; teamName: string | null }
+export interface NextLead { lead: LeadDetail; campaign: { id: string; name: string; type: CampaignType; script: string | null } | null; dispositions: DispositionView[]; reason: string }
+
+export interface CampaignQueue {
+  byStatus: Record<string, number>;
+  /** leads an agent may be given right now: open status, not archived, not on the Do Not Call list */
+  callable: number;
+  blockedByDnc: number;
+  unassigned: number;
+  callbacksWaiting: number;
+}
+export interface CallerLookup { found: boolean; leadId: string | null; name: string | null; status: LeadStatus | null; campaignName: string | null; assignedToMe: boolean }
+export interface MissedCall { id: string; from: string; at: string; leadName: string | null; agentName: string | null }

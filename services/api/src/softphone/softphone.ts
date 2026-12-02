@@ -1,6 +1,9 @@
 import { Inject } from '@nestjs/common';
+import { dncKey, findBlock, logBlockedCall } from '../leads/eligibility';
+import { applyCallEvent } from '../agent/agent-state';
+import { IntegrationsService } from '../integrations/integrations';
 import { APP_CONFIG, AppConfig } from '../config/env';
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Header, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -364,6 +367,13 @@ export class SoftphoneService {
       const dto = { destination };
       const n = normalizeDestination(dto.destination, prefix, plan);
       if (!n.ok) throw new BadRequestException({ code: n.code, message: n.message });
+      // every outbound call passes the Do Not Call and consent check here, whichever screen asked for it
+      const key = dncKey(dto.destination);
+      const block = key ? await findBlock(tx, key) : null;
+      if (key && block) {
+        await logBlockedCall(this.db, actor.tenantId, actor.userId, key, block, 'softphone');
+        throw new ForbiddenException({ code: block.code === 'dnc' ? 'DO_NOT_CALL' : 'CONSENT_WITHDRAWN', message: `${block.reason}. This call was not placed.` });
+      }
       const id = newId();
       await tx.execute(
         `INSERT INTO call_sessions (id, tenant_id, direction, status, from_number, to_number, user_id, correlation_id, metadata)
@@ -388,6 +398,7 @@ export class SoftphoneService {
         { id, from: dto.from, to: String(acct.sip_id).slice(0, 32), me: actor.userId, cid: ctx.correlationId ?? null,
           meta: JSON.stringify({ source: 'softphone', accountId: acct.id, callServerId: acct.call_server_id, callerName: dto.callerName || null }) });
       await this.outbox.enqueue(tx, actor.tenantId, 'call.created', { call_id: id, direction: 'inbound', from: dto.from, to: acct.sip_id, user_id: actor.userId, campaign_id: null, queue_id: null });
+      await applyCallEvent(tx, actor.userId, 'ringing');
       return { callId: id };
     });
   }
@@ -419,6 +430,7 @@ export class SoftphoneService {
         await tx.execute(`UPDATE call_sessions SET status = 'failed', ended_at = UTC_TIMESTAMP(3), hangup_cause = :c WHERE tenant_id = :tenantId AND id = :id`, { id, c: dto.cause ?? (dto.sipCode ? String(dto.sipCode) : 'failed') });
         await this.outbox.enqueue(tx, actor.tenantId, 'call.failed', { call_id: id, reason: dto.cause ?? 'failed', sip_code: dto.sipCode ?? null });
       }
+      await applyCallEvent(tx, actor.userId, dto.status); // the agent's state follows what the call server confirmed
       let outcome: ReturnType<typeof classifyOutcome> | null = null;
       if (dto.status === 'completed' || dto.status === 'failed') {
         // Same business rule as the Excel call lists: Success when the called phone was reached (answered, rang, busy, declined, hung up), Not success when it never rang.
@@ -488,7 +500,7 @@ export class SoftphoneService {
 @ApiBearerAuth()
 @Controller({ version: '1' })
 export class SoftphoneController {
-  constructor(private readonly svc: SoftphoneService) {}
+  constructor(private readonly svc: SoftphoneService, private readonly hooks: IntegrationsService) {}
 
   // admin
   @Get('softphone-accounts') @RequirePermissions('call_servers:manage')
@@ -546,7 +558,11 @@ export class SoftphoneController {
   incoming(@CurrentUser() u: AuthUser, @Body(new ZodPipe(incomingSchema)) dto: z.infer<typeof incomingSchema>, @ReqContext() c: RequestContext) { return this.svc.incomingCall(u, dto, c); }
 
   @Patch('softphone/calls/:id') @Throttle({ default: { limit: 120, ttl: 60_000 } }) @RequirePermissions('calls:make')
-  updateCall(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(callUpdateSchema)) dto: z.infer<typeof callUpdateSchema>) { return this.svc.updateCall(u, id, dto); }
+  async updateCall(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(callUpdateSchema)) dto: z.infer<typeof callUpdateSchema>) {
+    const v = await this.svc.updateCall(u, id, dto);
+    if (dto.status === 'completed' || dto.status === 'failed') this.hooks.emit(u.tenantId, 'call.completed', { callId: id, status: dto.status });
+    return v;
+  }
 
   @Get('softphone/calls') @RequirePermissions('calls:make')
   calls(@CurrentUser() u: AuthUser, @Query(new ZodPipe(callListSchema)) q: z.infer<typeof callListSchema>) { return this.svc.listCalls(u, q); }

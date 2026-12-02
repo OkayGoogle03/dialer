@@ -1,0 +1,73 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Alert, Badge, Button, DataTable, PageHeader, SelectField, TextField } from '@dialer/ui';
+import { api, CallbackView } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
+import { errText, Notice } from '../components/kit';
+
+const STATUS = [{ value: 'pending', label: 'Waiting' }, { value: 'done', label: 'Done' }, { value: 'cancelled', label: 'Cancelled' }, { value: 'all', label: 'All' }];
+const toLocal = (iso: string) => new Date(new Date(iso).getTime() - new Date(iso).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
+export function CallbacksPage() {
+  const { can } = useAuth();
+  const manage = can('contacts:manage');
+  const [status, setStatus] = useState('pending');
+  const [scope, setScope] = useState('mine');
+  const [data, setData] = useState<{ items: CallbackView[]; total: number; due: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [moving, setMoving] = useState<{ id: string; when: string } | null>(null);
+
+  const load = useCallback(async () => {
+    try { setData(await api.get(`/callbacks?status=${status}&scope=${scope}`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load callbacks')); }
+  }, [status, scope]);
+  useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
+
+  async function act(id: string, what: 'done' | 'cancel') {
+    try { await api.post(`/callbacks/${id}/${what}`); await load(); } catch (e) { setError(errText(e, 'Could not change the callback')); }
+  }
+  async function saveMove() {
+    if (!moving?.when) return;
+    try { await api.patch(`/callbacks/${moving.id}`, { scheduledAt: new Date(moving.when).toISOString() }); setMoving(null); await load(); } catch (e) { setError(errText(e, 'Could not move the callback')); }
+  }
+
+  return (
+    <>
+      <PageHeader title="Callbacks" />
+      <Notice>Calls a customer asked for later. They are made when an agent picks a call outcome that needs a callback time. Overdue ones are marked.</Notice>
+      {data && data.due > 0 && status === 'pending' && <Alert>{data.due} callback{data.due === 1 ? ' is' : 's are'} due now or overdue.</Alert>}
+      {error && <Alert>{error}</Alert>}
+      <form className="inline-form" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 12 }}>
+        <SelectField label="Show" value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS} />
+        {manage && <SelectField label="Whose" value={scope} onChange={(e) => setScope(e.target.value)} options={[{ value: 'mine', label: 'Mine' }, { value: 'all', label: 'Everyone\'s' }]} />}
+      </form>
+      {moving && (
+        <div className="row" style={{ alignItems: 'flex-end', marginBottom: 12 }}>
+          <TextField label="New time" type="datetime-local" value={moving.when} onChange={(e) => setMoving({ ...moving, when: e.target.value })} />
+          <Button size="small" onClick={saveMove}>Save time</Button>
+          <Button size="small" variant="secondary" onClick={() => setMoving(null)}>Cancel</Button>
+        </div>
+      )}
+      <DataTable
+        rows={data?.items ?? null}
+        rowKey={(c) => c.id}
+        empty={status === 'pending' ? 'No callbacks waiting.' : 'Nothing here.'}
+        columns={[
+          { key: 'w', header: 'Call at', render: (c) => <>{new Date(c.scheduledAt).toLocaleString()}{c.overdue && <> <Badge tone="off">Overdue</Badge></>}</> },
+          { key: 'l', header: 'Customer', render: (c) => <><Link to="/leads"><strong>{c.leadName}</strong></Link><div className="hint">{c.leadPhone}</div></> },
+          { key: 'a', header: 'Agent', render: (c) => c.userName ?? '—' },
+          { key: 'n', header: 'Note', render: (c) => c.note ?? '—' },
+          { key: 's', header: 'Status', render: (c) => <Badge tone={c.status === 'done' ? 'ok' : c.status === 'cancelled' ? 'off' : undefined}>{STATUS.find((s) => s.value === c.status)?.label ?? c.status}</Badge> },
+          {
+            key: 'x', header: '', render: (c) => c.status === 'pending' && (
+              <div className="row">
+                <Button size="small" onClick={() => act(c.id, 'done')}>Done</Button>
+                <Button size="small" variant="secondary" onClick={() => setMoving({ id: c.id, when: toLocal(c.scheduledAt) })}>Move</Button>
+                <Button size="small" variant="secondary" onClick={() => act(c.id, 'cancel')}>Cancel</Button>
+              </div>
+            ),
+          },
+        ]}
+      />
+    </>
+  );
+}

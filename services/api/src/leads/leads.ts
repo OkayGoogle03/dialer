@@ -10,7 +10,9 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser, RequestContext } from '../common/auth/auth.types';
 import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/decorators';
 import { Database, newId, Row, SqlRunner } from '../database/database';
+import { scheduleCallbackInTx } from './callbacks';
 import { DispositionsService } from './dispositions';
+import { IntegrationsService } from '../integrations/integrations';
 import { csvCell, LeadFileError, LeadRow, MAX_LEAD_FILE_BYTES, readLeadFile } from './lead-file';
 import { normalizeMobile } from './phone';
 
@@ -203,7 +205,8 @@ export class LeadsService {
       if (dto.nextFollowUpAt && new Date(dto.nextFollowUpAt) <= new Date()) throw new BadRequestException('The callback time must be in the future');
       await tx.execute(`UPDATE leads SET status = :s, next_follow_up_at = :f, remarks = COALESCE(:r, remarks) WHERE tenant_id = :tenantId AND id = :id`,
         { id, s: d.leadStatus, f: dto.nextFollowUpAt ? new Date(dto.nextFollowUpAt) : null, r: clean(dto.remarks) });
-      await this.note(tx, id, 'disposition', actor.userId, `${d.name}${dto.remarks?.trim() ? `: ${dto.remarks.trim()}` : ''}`);
+      if (dto.nextFollowUpAt) await scheduleCallbackInTx(tx, actor.userId, { id, assigned_user_id: lead.assigned_user_id }, new Date(dto.nextFollowUpAt), clean(dto.remarks)?.slice(0, 300) ?? null);
+      await this.note(tx, id, 'disposition', actor.userId, `${d.name}${dto.remarks?.trim() ? `: ${dto.remarks.trim()}` : ''}`, { dispositionId: d.id, campaignId: lead.campaign_id });
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'lead.disposition', entityType: 'lead', entityId: id, metadata: { code: d.code } }, ctx);
       return toView(await this.load(tx, actor, id));
     });
@@ -295,8 +298,9 @@ export class LeadsService {
     });
   }
 
-  private note(tx: SqlRunner, leadId: string, kind: string, userId: string, summary: string) {
-    return tx.execute(`INSERT INTO lead_history (id, tenant_id, lead_id, kind, user_id, summary) VALUES (:id, :tenantId, :l, :k, :u, :s)`, { id: newId(), l: leadId, k: kind, u: userId, s: summary.slice(0, 500) });
+  private note(tx: SqlRunner, leadId: string, kind: string, userId: string, summary: string, ref: { dispositionId?: string; campaignId?: string | null } = {}) {
+    return tx.execute(`INSERT INTO lead_history (id, tenant_id, lead_id, kind, user_id, summary, disposition_id, campaign_id) VALUES (:id, :tenantId, :l, :k, :u, :s, :d, :c)`,
+      { id: newId(), l: leadId, k: kind, u: userId, s: summary.slice(0, 500), d: ref.dispositionId ?? null, c: ref.campaignId ?? null });
   }
 
   /** Loads a lead the person is allowed to see. forWrite also refuses archived leads. */
@@ -317,7 +321,7 @@ export class LeadsService {
 @ApiBearerAuth()
 @Controller({ path: 'leads', version: '1' })
 export class LeadsController {
-  constructor(private readonly svc: LeadsService) {}
+  constructor(private readonly svc: LeadsService, private readonly hooks: IntegrationsService) {}
 
   @Get() @RequirePermissions('contacts:read')
   list(@CurrentUser() u: AuthUser, @Query() q: LeadFilter) { return this.svc.list(u, q); }
@@ -342,7 +346,11 @@ export class LeadsController {
   allocate(@CurrentUser() u: AuthUser, @Body() dto: AllocateDto, @ReqContext() ctx: RequestContext) { return this.svc.allocate(u, dto, ctx); }
 
   @Post() @RequirePermissions('contacts:manage')
-  create(@CurrentUser() u: AuthUser, @Body() dto: CreateLeadDto, @ReqContext() ctx: RequestContext) { return this.svc.create(u, dto, ctx); }
+  async create(@CurrentUser() u: AuthUser, @Body() dto: CreateLeadDto, @ReqContext() ctx: RequestContext) {
+    const v = await this.svc.create(u, dto, ctx);
+    this.hooks.emit(u.tenantId, 'lead.created', { leadId: v.id, name: v.name, phone: v.phone, campaignId: v.campaignId });
+    return v;
+  }
 
   @Get(':id') @RequirePermissions('contacts:read')
   get(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.get(u, id); }
@@ -354,7 +362,11 @@ export class LeadsController {
   note(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) { return this.svc.addNote(u, id, dto.text); }
 
   @Post(':id/disposition') @HttpCode(200) @RequirePermissions('contacts:read')
-  disposition(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: LeadDispositionDto, @ReqContext() ctx: RequestContext) { return this.svc.applyDisposition(u, id, dto, ctx); }
+  async disposition(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: LeadDispositionDto, @ReqContext() ctx: RequestContext) {
+    const v = await this.svc.applyDisposition(u, id, dto, ctx);
+    this.hooks.emit(u.tenantId, 'lead.outcome', { leadId: v.id, status: v.status, dispositionId: dto.dispositionId, userId: u.userId });
+    return v;
+  }
 
   @Post(':id/archive') @HttpCode(200) @RequirePermissions('contacts:manage')
   archive(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) { return this.svc.setArchived(u, id, true, ctx); }

@@ -1,3 +1,4 @@
+import { DEFAULT_DISPOSITIONS } from '../leads/dispositions';
 import { SYSTEM_ROLES } from '@dialer/shared-types';
 import { newId, SqlRunner } from '../database/database';
 import { OutboxService } from '../events/outbox.service';
@@ -35,6 +36,14 @@ export async function provisionTenant(tx: SqlRunner, outbox: OutboxService, i: P
       `INSERT INTO role_permissions (tenant_id, role_id, permission_key) SELECT :t, :r, \`key\` FROM permissions WHERE \`key\` IN (:perms)`,
       { t: tenantId, r: roleId, perms: [...r.permissions] },
     );
+  }
+
+  // the standard call outcomes exist from the first minute, so no request has to create them
+  let order = 10;
+  for (const d of DEFAULT_DISPOSITIONS) {
+    await tx.execute(`INSERT INTO dispositions (id, tenant_id, code, name, lead_status, requires_callback, is_system, sort_order) VALUES (:id, :t, :c, :n, :s, :r, 1, :o)`,
+      { id: newId(), t: tenantId, c: d.code, n: d.name, s: d.leadStatus, r: d.requiresCallback ? 1 : 0, o: order });
+    order += 10;
   }
 
   await tx.execute(`INSERT INTO subscriptions (id, tenant_id, plan_id, current_period_end) VALUES (:id, :t, :p, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 1 MONTH))`, { id: newId(), t: tenantId, p: plan.id });

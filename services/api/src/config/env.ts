@@ -39,6 +39,8 @@ export interface AppConfig {
   outboxRelayEnabled: boolean;
   /** Seconds a tenant status is cached by the auth guard (suspension propagation delay). */
   tenantStatusCacheSeconds: number;
+  /** Webhooks and connection tests. allowPrivateTargets is for development and tests only: in production a saved address must be on the public internet. */
+  integrations: { allowPrivateTargets: boolean; retryDelayMs: number };
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -98,5 +100,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     natsUrl: env.NATS_URL || undefined,
     outboxRelayEnabled: env.OUTBOX_RELAY_ENABLED === 'true',
     tenantStatusCacheSeconds: int('TENANT_STATUS_CACHE_SECONDS', env.TENANT_STATUS_CACHE_SECONDS, 15, 0, 300),
+    integrations: { allowPrivateTargets: env.WEBHOOK_ALLOW_PRIVATE === 'true' && env.NODE_ENV !== 'production', retryDelayMs: int('WEBHOOK_RETRY_DELAY_MS', env.WEBHOOK_RETRY_DELAY_MS, 1000, 0, 60000) },
   };
 }

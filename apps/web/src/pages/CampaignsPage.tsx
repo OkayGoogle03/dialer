@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField, confirmDialog } from '@dialer/ui';
-import { api, CAMPAIGN_TYPES, CampaignDetail, CampaignView, DispositionView, LEAD_STATUSES, TeamView, UserView } from '../api/client';
+import { api, CAMPAIGN_TYPES, CampaignDetail, CampaignQueue, CampaignView, DispositionView, LEAD_STATUSES, TeamView, UserView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 import { statusLabel } from './LeadDetail';
@@ -36,6 +36,7 @@ function CampaignList({ manage }: { manage: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<CampaignDetail | 'new' | null>(null);
   const [assign, setAssign] = useState<CampaignDetail | null>(null);
+  const [queue, setQueue] = useState<{ name: string; q: CampaignQueue } | null>(null);
 
   const load = useCallback(async () => {
     try { setRows(await api.get<CampaignView[]>('/campaigns')); setError(null); } catch (e) { setError(errText(e, 'Failed to load campaigns')); }
@@ -47,6 +48,10 @@ function CampaignList({ manage }: { manage: boolean }) {
       const d = await api.get<CampaignDetail>(`/campaigns/${c.id}`);
       if (what === 'edit') { setForm(d); setAssign(null); } else { setAssign(d); setForm(null); }
     } catch (e) { setError(errText(e, 'Failed to open the campaign')); }
+  }
+
+  async function showQueue(c: CampaignView) {
+    try { setQueue({ name: c.name, q: await api.get<CampaignQueue>(`/campaigns/${c.id}/queue`) }); setError(null); } catch (e) { setError(errText(e, 'Failed to load the queue')); }
   }
 
   async function act(c: CampaignView, verb: 'activate' | 'pause' | 'stop') {
@@ -64,6 +69,7 @@ function CampaignList({ manage }: { manage: boolean }) {
       <Notice>A campaign is a calling job: who is called, by whom, when, and what the agent says. Start it when agents are assigned. A stopped campaign is finished.</Notice>
       {manage && <div className="row" style={{ marginBottom: 12 }}><Button onClick={() => { setForm(form ? null : 'new'); setAssign(null); }}>{form ? 'Close' : 'New campaign'}</Button></div>}
       {form && <CampaignForm campaign={form === 'new' ? undefined : form} onSaved={() => { setForm(null); load(); }} onCancel={() => setForm(null)} />}
+      {queue && <QueueCard name={queue.name} q={queue.q} onClose={() => setQueue(null)} />}
       {assign && <Assignments campaign={assign} onDone={() => { setAssign(null); load(); }} />}
       {error && <Alert>{error}</Alert>}
       <DataTable
@@ -78,8 +84,10 @@ function CampaignList({ manage }: { manage: boolean }) {
           { key: 'who', header: 'Agents / teams', render: (c) => `${c.agentCount} / ${c.teamCount}` },
           { key: 'hours', header: 'Calling hours', render: (c) => (c.windowStart ? `${c.windowStart}–${c.windowEnd}` : 'Any time') },
           {
-            key: 'actions', header: '', render: (c) => manage && (
+            key: 'actions', header: '', render: (c) => (
               <div className="row">
+                <Button size="small" variant="secondary" onClick={() => showQueue(c)}>Queue</Button>
+                {manage && <>
                 {c.status === 'draft' && <Button size="small" onClick={() => act(c, 'activate')}>Start</Button>}
                 {c.status === 'paused' && <Button size="small" onClick={() => act(c, 'activate')}>Resume</Button>}
                 {c.status === 'active' && <Button size="small" variant="secondary" onClick={() => act(c, 'pause')}>Pause</Button>}
@@ -87,6 +95,7 @@ function CampaignList({ manage }: { manage: boolean }) {
                 {c.status !== 'stopped' && <Button size="small" variant="secondary" onClick={() => open(c, 'edit')}>Edit</Button>}
                 {c.status !== 'stopped' && <Button size="small" variant="secondary" onClick={() => open(c, 'assign')}>Assign</Button>}
                 {c.status !== 'active' && <Button size="small" variant="danger" onClick={() => remove(c)}>Delete</Button>}
+                </>}
               </div>
             ),
           },
@@ -268,6 +277,23 @@ function NewDisposition({ onSaved }: { onSaved: () => void }) {
         <div className="field"><label><input type="checkbox" checked={f.requiresCallback} onChange={(e) => setF({ ...f, requiresCallback: e.target.checked })} /> Agent must give a callback time</label></div>
         <Button busy={busy}>Add call outcome</Button>
       </form>
+    </Card>
+  );
+}
+
+/** How the campaign's leads stand right now. */
+function QueueCard({ name, q, onClose }: { name: string; q: CampaignQueue; onClose: () => void }) {
+  const total = Object.values(q.byStatus).reduce((a, b) => a + b, 0);
+  return (
+    <Card title={`Queue: ${name}`}>
+      <div className="stats">
+        <div className="stat"><div className="hint">Can be called now</div><div className="stat-value">{q.callable}</div></div>
+        <div className="stat"><div className="hint">Not yet given to an agent</div><div className="stat-value">{q.unassigned}</div></div>
+        <div className="stat"><div className="hint">Callbacks waiting</div><div className="stat-value">{q.callbacksWaiting}</div></div>
+        <div className="stat off"><div className="hint">Held back: Do Not Call</div><div className="stat-value">{q.blockedByDnc}</div></div>
+      </div>
+      <p className="hint">{total} lead{total === 1 ? '' : 's'}: {Object.entries(q.byStatus).map(([k, v]) => `${statusLabel(k)} ${v}`).join(' · ') || 'none yet'}</p>
+      <Button size="small" variant="secondary" onClick={onClose}>Close</Button>
     </Card>
   );
 }

@@ -1,0 +1,130 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { Alert, Button, Card, PageHeader, SelectField, TextField } from '@dialer/ui';
+import { api, CampaignView, DispositionView, saveBlob, TeamView, UserView } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
+import { errText, Notice } from '../components/kit';
+
+interface Col { key: string; label: string; type?: 'text' | 'number' | 'duration' | 'datetime' | 'percent' }
+interface ReportResult { key: string; title: string; from: string; to: string; columns: Col[]; rows: Record<string, unknown>[]; total: number; truncated: boolean }
+interface CatalogEntry { key: string; title: string; description: string; filters: string[] }
+
+const PAGE = 25;
+const ALL = { value: '', label: 'All' };
+const istToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+const daysAgo = (n: number) => new Date(Date.now() + 330 * 60_000 - n * 86_400_000).toISOString().slice(0, 10);
+const hms = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+function show(c: Col, v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—';
+  if (c.type === 'duration') return hms(Number(v));
+  if (c.type === 'percent') return `${v}%`;
+  if (c.type === 'datetime') return new Date(String(v)).toLocaleString();
+  return String(v);
+}
+
+export function ReportsPage() {
+  const { can } = useAuth();
+  const [params] = useSearchParams();
+  const key = params.get('r') ?? '';
+  const [catalog, setCatalog] = useState<CatalogEntry[] | null>(null);
+  const [f, setF] = useState({ from: daysAgo(6), to: istToday(), campaignId: '', userId: '', teamId: '', dispositionId: '', q: '' });
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<ReportResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [campaigns, setCampaigns] = useState<CampaignView[]>([]);
+  const [users, setUsers] = useState<UserView[]>([]);
+  const [teams, setTeams] = useState<TeamView[]>([]);
+  const [outcomes, setOutcomes] = useState<DispositionView[]>([]);
+
+  useEffect(() => {
+    api.get<CatalogEntry[]>('/reports').then(setCatalog).catch((e) => setError(errText(e, 'Failed to load the reports')));
+    api.get<CampaignView[]>('/campaigns').then(setCampaigns).catch(() => undefined);
+    api.get<{ items: UserView[] }>('/users?limit=200').then((r) => setUsers(r.items)).catch(() => undefined);
+    api.get<TeamView[]>('/teams').then(setTeams).catch(() => undefined);
+    api.get<DispositionView[]>('/dispositions').then(setOutcomes).catch(() => undefined);
+  }, []);
+
+  const entry = catalog?.find((c) => c.key === key);
+  const query = useMemo(() => {
+    const p = new URLSearchParams({ from: f.from, to: f.to });
+    for (const k of ['campaignId', 'userId', 'teamId', 'dispositionId', 'q'] as const) if (f[k].trim()) p.set(k, f[k].trim());
+    return p.toString();
+  }, [f]);
+
+  const run = useCallback(async () => {
+    if (!key) return;
+    setLoading(true);
+    try { setData(await api.get<ReportResult>(`/reports/${key}?${query}`)); setError(null); setPage(1); } catch (e) { setData(null); setError(errText(e, 'Could not run the report')); } finally { setLoading(false); }
+  }, [key, query]);
+  useEffect(() => { const t = setTimeout(run, f.q ? 300 : 0); return () => clearTimeout(t); }, [run, f.q]);
+
+  // a printed or saved-as-PDF report has every row, not just the page on the screen
+  useEffect(() => { const done = () => setPrinting(false); window.addEventListener('afterprint', done); return () => window.removeEventListener('afterprint', done); }, []);
+  function printAll() { setPrinting(true); setTimeout(() => window.print(), 150); }
+
+  async function download(format: 'csv' | 'xlsx') {
+    try { const { blob, filename } = await api.download('GET', `/reports/${key}/export?format=${format}&${query}`); saveBlob(blob, filename); } catch (e) { setError(errText(e, 'Export failed')); }
+  }
+
+  if (catalog && !entry) return <Navigate to={`/reports?r=${catalog[0]?.key ?? ''}`} replace />;
+  const has = (k: string) => entry?.filters.includes(k);
+  const pages = data ? Math.max(1, Math.ceil(data.rows.length / PAGE)) : 1;
+  const rows = printing ? (data?.rows ?? []) : data?.rows.slice((page - 1) * PAGE, page * PAGE) ?? [];
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+  return (
+    <>
+      <PageHeader title={entry?.title ?? 'Reports'} actions={data && (
+        <div className="row no-print">
+          {can('reports:export') && <Button variant="secondary" onClick={() => download('csv')}>CSV</Button>}
+          {can('reports:export') && <Button variant="secondary" onClick={() => download('xlsx')}>Excel</Button>}
+          <Button variant="secondary" onClick={printAll}>PDF / Print</Button>
+        </div>
+      )} />
+      {entry && <Notice>{entry.description} Days are India time.</Notice>}
+      <Card className="no-print">
+        <div className="inline-form">
+          <TextField label="From" type="date" value={f.from} max={f.to} onChange={set('from')} />
+          <TextField label="To" type="date" value={f.to} min={f.from} onChange={set('to')} />
+          {has('campaignId') && <SelectField label="Campaign" value={f.campaignId} onChange={set('campaignId')} options={[ALL, ...campaigns.map((c) => ({ value: c.id, label: c.name }))]} />}
+          {has('teamId') && teams.length > 0 && <SelectField label="Team" value={f.teamId} onChange={set('teamId')} options={[ALL, ...teams.map((t) => ({ value: t.id, label: t.name }))]} />}
+          {has('userId') && users.length > 0 && <SelectField label="Agent" value={f.userId} onChange={set('userId')} options={[ALL, ...users.map((u) => ({ value: u.id, label: u.displayName }))]} />}
+          {has('dispositionId') && <SelectField label="Call outcome" value={f.dispositionId} onChange={set('dispositionId')} options={[ALL, ...outcomes.map((d) => ({ value: d.id, label: d.name }))]} />}
+          <TextField label="Search" type="search" value={f.q} placeholder="Any word in the rows" onChange={set('q')} />
+        </div>
+        <div className="row" style={{ marginTop: 6 }}>
+          {[['Today', 0], ['Last 7 days', 6], ['Last 30 days', 29]].map(([label, n]) => <Button key={label as string} size="small" variant="secondary" onClick={() => setF({ ...f, from: daysAgo(n as number), to: istToday() })}>{label}</Button>)}
+        </div>
+      </Card>
+      {error && <Alert>{error}</Alert>}
+      {loading && !data && <p className="hint">Loading…</p>}
+      {data && (
+        <>
+          <p className="hint">{data.title}: {data.from} to {data.to} · {data.total} row{data.total === 1 ? '' : 's'}{data.truncated ? ' (the first 5000 are shown; narrow the dates)' : ''}</p>
+          <div className="table-wrap">
+            <table>
+              <thead><tr>{data.columns.map((c) => <th key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{c.label}</th>)}</tr></thead>
+              <tbody>
+                {rows.length === 0 ? <tr><td colSpan={data.columns.length} className="empty">Nothing in this period.</td></tr> : rows.map((r, i) => (
+                  <tr key={i}>{data.columns.map((c) => <td key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{show(c, r[c.key])}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {data.rows.length > PAGE && (
+            <div className="row no-print" style={{ marginTop: 12, justifyContent: 'space-between' }}>
+              <span className="hint">Page {page} of {pages}</span>
+              <div className="row">
+                <Button size="small" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+                <Button size="small" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}

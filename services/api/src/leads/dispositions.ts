@@ -51,18 +51,21 @@ export class DispositionsService {
     let order = 10;
     for (const d of DEFAULT_DISPOSITIONS) {
       if (!have.has(d.code)) {
-        await tx.execute(`INSERT INTO dispositions (id, tenant_id, code, name, lead_status, requires_callback, is_system, sort_order) VALUES (:id, :tenantId, :c, :n, :s, :r, 1, :o)`,
+        await tx.execute(`INSERT INTO dispositions (id, tenant_id, code, name, lead_status, requires_callback, is_system, sort_order) VALUES (:id, :tenantId, :c, :n, :s, :r, 1, :o) ON DUPLICATE KEY UPDATE code = code`, // two requests may add the defaults at the same moment
           { id: newId(), c: d.code, n: d.name, s: d.leadStatus, r: d.requiresCallback ? 1 : 0, o: order });
       }
       order += 10;
     }
   }
 
-  list(actor: AuthUser) {
-    return this.db.withTenant(actor.tenantId, async (tx) => {
-      await this.ensureDefaults(tx);
-      return (await tx.query(`SELECT ${COLS} FROM dispositions WHERE tenant_id = :tenantId AND record_status = 1 ORDER BY sort_order, name`)).map(toView);
-    });
+  /** Tenants get their defaults when they are created; this repairs one that lost them. It commits on its own so the read after it sees every row. */
+  async ensure(tenantId: string) {
+    await this.db.withTenant(tenantId, (tx) => this.ensureDefaults(tx));
+  }
+
+  async list(actor: AuthUser) {
+    await this.ensure(actor.tenantId);
+    return this.db.withTenant(actor.tenantId, async (tx) => (await tx.query(`SELECT ${COLS} FROM dispositions WHERE tenant_id = :tenantId AND record_status = 1 ORDER BY sort_order, name`)).map(toView));
   }
 
   create(actor: AuthUser, dto: CreateDispositionDto, ctx: RequestContext) {

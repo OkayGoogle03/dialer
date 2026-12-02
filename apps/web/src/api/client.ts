@@ -118,7 +118,7 @@ export class ApiClient {
 
 export const api = new ApiClient();
 
-export type { Branding, CampaignDetail, CampaignView, DispositionView, LeadDetail, LeadImportResult, LeadPage, LeadView, Me, Page, RoleView, TeamView, TenantSummary, UserView } from "@dialer/shared-types";
+export type { AgentLiveView, AgentStateView, Branding, CallbackView, CallerLookup, CampaignQueue, MissedCall, CampaignDetail, CampaignView, ConsentView, DncHistoryEntry, DncImportResult, DncPage, DncView, DispositionView, Eligibility, LeadDetail, LeadImportResult, LeadPage, LeadView, Me, NextLead, Page, RoleView, TeamView, TenantSummary, UserView } from "@dialer/shared-types";
 export { CAMPAIGN_TYPES, LEAD_STATUSES } from "@dialer/shared-types";
 
 // ---- file helpers
