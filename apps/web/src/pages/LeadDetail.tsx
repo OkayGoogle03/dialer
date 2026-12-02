@@ -1,0 +1,173 @@
+import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { Alert, Badge, Button, Card, SelectField, TextField, confirmDialog } from '@dialer/ui';
+import { api, CampaignView, DispositionView, LEAD_STATUSES, LeadDetail, LeadView, UserView } from '../api/client';
+import { errText } from '../components/kit';
+
+export const statusLabel = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+/** datetime-local gives local time without a zone; the API wants an exact moment. */
+const toIso = (local: string) => new Date(local).toISOString();
+
+interface FormProps { lead?: LeadView; canMove: boolean; campaigns: CampaignView[]; agents: UserView[]; onSaved: () => void; onCancel: () => void }
+
+/** One form for a new lead and for editing one. */
+export function LeadForm({ lead, canMove, campaigns, agents, onSaved, onCancel }: FormProps) {
+  const [f, setF] = useState({
+    name: lead?.name ?? '', phone: lead?.phone ?? '', email: lead?.email ?? '', company: lead?.company ?? '', source: lead?.source ?? '', remarks: lead?.remarks ?? '',
+    campaignId: lead?.campaignId ?? '', assignedUserId: lead?.assignedUserId ?? '', status: lead?.status ?? 'new',
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!f.name.trim()) return setError('Enter the name');
+    if (!f.phone.trim()) return setError('Enter the mobile number');
+    setBusy(true); setError(null);
+    try {
+      if (lead) {
+        await api.patch(`/leads/${lead.id}`, {
+          name: f.name, phone: f.phone, email: f.email.trim() || null, company: f.company.trim() || null, source: f.source.trim() || null, remarks: f.remarks.trim() || null, status: f.status,
+          ...(canMove ? { campaignId: f.campaignId || null, assignedUserId: f.assignedUserId || null } : {}),
+        });
+      } else {
+        const body: Record<string, string> = { name: f.name, phone: f.phone };
+        for (const k of ['email', 'company', 'source', 'remarks', 'campaignId', 'assignedUserId'] as const) if (f[k].trim()) body[k] = f[k].trim();
+        await api.post('/leads', body);
+      }
+      onSaved();
+    } catch (err) { setError(errText(err, 'Save failed')); } finally { setBusy(false); }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate style={{ maxWidth: 560 }}>
+      {error && <Alert>{error}</Alert>}
+      <TextField label="Name *" value={f.name} onChange={set('name')} autoComplete="off" />
+      <TextField label="Mobile number *" value={f.phone} onChange={set('phone')} autoComplete="off" hint="10-digit Indian number, or +country code and number" />
+      <TextField label="Email" type="email" value={f.email} onChange={set('email')} autoComplete="off" />
+      <TextField label="Company" value={f.company} onChange={set('company')} autoComplete="off" />
+      <TextField label="Source" value={f.source} onChange={set('source')} autoComplete="off" hint="Where this lead came from" />
+      {canMove && campaigns.length > 0 && <SelectField label="Campaign" value={f.campaignId} onChange={set('campaignId')} options={[{ value: '', label: 'No campaign' }, ...campaigns.filter((c) => c.status !== 'stopped' || c.id === f.campaignId).map((c) => ({ value: c.id, label: c.name }))]} />}
+      {canMove && agents.length > 0 && <SelectField label="Agent" value={f.assignedUserId} onChange={set('assignedUserId')} options={[{ value: '', label: 'Not given to anyone' }, ...agents.map((u) => ({ value: u.id, label: u.displayName }))]} />}
+      {lead && <SelectField label="Status" value={f.status} onChange={set('status')} options={LEAD_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />}
+      <div className="field"><label htmlFor="lead-remarks">Remarks</label><textarea id="lead-remarks" rows={3} maxLength={1000} value={f.remarks} onChange={(e) => setF({ ...f, remarks: e.target.value })} /></div>
+      <div className="row"><Button busy={busy}>{lead ? 'Save lead' : 'Add lead'}</Button><Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button></div>
+    </form>
+  );
+}
+
+interface PanelProps { id: string; manage: boolean; campaigns: CampaignView[]; agents: UserView[]; onChanged: () => void; onClose: () => void }
+
+/** Everything about one lead: details, what happened so far, a note box, the outcome of a call, archive and delete. */
+export function LeadDetailPanel({ id, manage, campaigns, agents, onChanged, onClose }: PanelProps) {
+  const [lead, setLead] = useState<LeadDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const reload = useCallback(async () => {
+    try { setLead(await api.get<LeadDetail>(`/leads/${id}`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load the lead')); }
+  }, [id]);
+  useEffect(() => { setEditing(false); reload(); }, [reload]);
+  const changed = () => { reload(); onChanged(); };
+
+  async function run(fn: () => Promise<unknown>, fail: string) {
+    try { await fn(); setError(null); changed(); } catch (e) { setError(errText(e, fail)); }
+  }
+
+  async function remove() {
+    if (!lead || !(await confirmDialog({ title: 'Delete this lead?', message: `${lead.name} (${lead.phone}) is deleted and the number can be added again.`, confirmLabel: 'Delete', danger: true }))) return;
+    try { await api.delete(`/leads/${lead.id}`); onChanged(); onClose(); } catch (e) { setError(errText(e, 'Delete failed')); }
+  }
+
+  if (!lead) return <Card title="Lead">{error ? <Alert>{error}</Alert> : <p className="hint">Loading…</p>}</Card>;
+  const archived = !!lead.archivedAt;
+  return (
+    <Card title={lead.name}>
+      {error && <Alert>{error}</Alert>}
+      {editing ? (
+        <LeadForm lead={lead} canMove={manage} campaigns={campaigns} agents={agents} onSaved={() => { setEditing(false); changed(); }} onCancel={() => setEditing(false)} />
+      ) : (
+        <>
+          <dl className="call-details">
+            <div><dt>Mobile</dt><dd>{lead.phone}</dd></div>
+            <div><dt>Status</dt><dd><Badge>{statusLabel(lead.status)}</Badge>{archived && <Badge tone="off">Archived</Badge>}</dd></div>
+            <div><dt>Email</dt><dd>{lead.email ?? '—'}</dd></div>
+            <div><dt>Company</dt><dd>{lead.company ?? '—'}</dd></div>
+            <div><dt>Source</dt><dd>{lead.source ?? '—'}</dd></div>
+            <div><dt>Campaign</dt><dd>{lead.campaignName ?? '—'}</dd></div>
+            <div><dt>Agent</dt><dd>{lead.assignedUserName ?? '—'}</dd></div>
+            <div><dt>Follow-up</dt><dd>{lead.nextFollowUpAt ? new Date(lead.nextFollowUpAt).toLocaleString() : '—'}</dd></div>
+            <div><dt>Remarks</dt><dd>{lead.remarks ?? '—'}</dd></div>
+          </dl>
+          <div className="row" style={{ margin: '12px 0' }}>
+            {!archived && <Button size="small" onClick={() => setEditing(true)}>Edit</Button>}
+            {manage && !archived && <Button size="small" variant="secondary" onClick={() => run(() => api.post(`/leads/${lead.id}/archive`), 'Archive failed')}>Archive</Button>}
+            {manage && archived && <Button size="small" variant="secondary" onClick={() => run(() => api.post(`/leads/${lead.id}/restore`), 'Restore failed')}>Restore</Button>}
+            {manage && archived && <Button size="small" variant="danger" onClick={remove}>Delete</Button>}
+            <Button size="small" variant="secondary" onClick={onClose}>Close</Button>
+          </div>
+          {!archived && <CallOutcome lead={lead} onSaved={changed} onError={setError} />}
+          {!archived && <AddNote leadId={lead.id} onSaved={changed} onError={setError} />}
+          <h3 style={{ margin: '16px 0 6px', fontSize: 14 }}>History</h3>
+          {lead.history.length === 0 ? <p className="hint">Nothing yet.</p> : (
+            <ul className="hint" style={{ margin: 0, paddingLeft: 18 }}>
+              {[...lead.history].reverse().map((h) => <li key={h.id}><strong>{new Date(h.createdAt).toLocaleString()}</strong> · {h.userName ?? 'System'} · {h.summary}</li>)}
+            </ul>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function AddNote({ leadId, onSaved, onError }: { leadId: string; onSaved: () => void; onError: (m: string) => void }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    if (!text.trim()) return;
+    setBusy(true);
+    try { await api.post(`/leads/${leadId}/notes`, { text: text.trim() }); setText(''); onSaved(); } catch (e) { onError(errText(e, 'Could not save the note')); } finally { setBusy(false); }
+  }
+  return (
+    <div className="row" style={{ alignItems: 'flex-end', marginBottom: 8 }}>
+      <TextField label="Add a note" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} />
+      <Button size="small" busy={busy} onClick={save}>Save note</Button>
+    </div>
+  );
+}
+
+/** The result of a call: moves the lead to the matching status; a callback needs a time. */
+function CallOutcome({ lead, onSaved, onError }: { lead: LeadDetail; onSaved: () => void; onError: (m: string) => void }) {
+  const [list, setList] = useState<DispositionView[]>([]);
+  const [allowed, setAllowed] = useState<string[]>([]);
+  const [code, setCode] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [when, setWhen] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get<DispositionView[]>('/dispositions').then((d) => setList(d.filter((x) => x.active))).catch(() => undefined); }, []);
+  useEffect(() => {
+    setAllowed([]);
+    if (lead.campaignId) api.get<{ dispositionIds: string[] }>(`/campaigns/${lead.campaignId}`).then((c) => setAllowed(c.dispositionIds)).catch(() => undefined);
+  }, [lead.campaignId]);
+  const options = list.filter((d) => !allowed.length || allowed.includes(d.id));
+  const chosen = options.find((d) => d.id === code);
+  if (!options.length) return null;
+
+  async function save() {
+    if (!chosen) return onError('Choose the outcome of the call');
+    setBusy(true);
+    try {
+      await api.post(`/leads/${lead.id}/disposition`, { dispositionId: chosen.id, ...(remarks.trim() ? { remarks: remarks.trim() } : {}), ...(when ? { nextFollowUpAt: toIso(when) } : {}) });
+      setCode(''); setRemarks(''); setWhen(''); onSaved();
+    } catch (e) { onError(errText(e, 'Could not save the outcome')); } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="row" style={{ alignItems: 'flex-end', marginBottom: 8 }}>
+      <SelectField label="Call outcome" value={code} onChange={(e) => setCode(e.target.value)} options={[{ value: '', label: 'Choose…' }, ...options.map((d) => ({ value: d.id, label: d.name }))]} />
+      {chosen?.requiresCallback && <TextField label="Call back at" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />}
+      <TextField label="Remarks" value={remarks} maxLength={1000} onChange={(e) => setRemarks(e.target.value)} />
+      <Button size="small" busy={busy} onClick={save}>Save outcome</Button>
+    </div>
+  );
+}

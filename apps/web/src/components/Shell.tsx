@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Bell, Building2, Download, Headphones, History, LayoutDashboard, ListChecks, LogOut, Palette, Search, Server, ShieldCheck, Users, UsersRound } from 'lucide-react';
+import { Bell, Building2, Contact, Download, Headphones, History, LayoutDashboard, ListChecks, LogOut, Megaphone, Palette, Search, Server, ShieldCheck, Users, UsersRound } from 'lucide-react';
 import { Button } from '@dialer/ui';
 import { useAuth } from '../auth/AuthContext';
 import { SoftphoneProvider } from '../softphone/SoftphoneContext';
@@ -14,6 +14,8 @@ const NAV: NavItem[] = [
   { to: '/softphone', label: 'Softphone', icon: <Headphones size={ICON} />, perm: 'calls:make' },
   { to: '/call-history', label: 'Call History', icon: <History size={ICON} />, perm: 'calls:make' },
   { to: '/call-lists', label: 'Call Lists', icon: <ListChecks size={ICON} />, perm: 'caller_import:manage' },
+  { to: '/leads', label: 'Leads', icon: <Contact size={ICON} />, perm: 'contacts:read' },
+  { to: '/campaigns', label: 'Campaigns', icon: <Megaphone size={ICON} />, perm: 'campaigns:read' },
   { to: '/call-servers', label: 'Call Servers', icon: <Server size={ICON} />, perm: 'master_data:read' },
   { to: '/users', label: 'Users', icon: <Users size={ICON} />, perm: 'users:read' },
   { to: '/teams', label: 'Teams', icon: <UsersRound size={ICON} />, perm: 'users:read' },

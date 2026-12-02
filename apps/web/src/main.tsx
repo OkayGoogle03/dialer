@@ -17,6 +17,8 @@ import { CallListsPage } from './pages/CallListsPage';
 import { CallHistoryPage } from './pages/CallHistoryPage';
 import { DownloadPage } from './pages/DownloadPage';
 import { SoftphonePage } from './pages/SoftphonePage';
+import { LeadsPage } from './pages/LeadsPage';
+import { CampaignsPage } from './pages/CampaignsPage';
 import { DialogHost } from '@dialer/ui';
 import '@dialer/ui/styles.css';
 
@@ -54,6 +56,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="users" element={<RequireAuth perm="users:read"><UsersPage /></RequireAuth>} />
             <Route path="teams" element={<RequireAuth perm="users:read"><TeamsPage /></RequireAuth>} />
             <Route path="roles" element={<RequireAuth perm="roles:manage"><RolesPage /></RequireAuth>} />
+            <Route path="leads" element={<RequireAuth perm="contacts:read"><LeadsPage /></RequireAuth>} />
+            <Route path="campaigns" element={<RequireAuth perm="campaigns:read"><CampaignsPage /></RequireAuth>} />
             <Route path="call-servers" element={<RequireAuth perm="master_data:read"><CallServersPage /></RequireAuth>} />
             <Route path="call-lists" element={<RequireAuth perm="caller_import:manage"><CallListsPage /></RequireAuth>} />
             <Route path="caller-import" element={<Navigate to="/call-lists" replace />} />

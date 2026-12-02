@@ -87,7 +87,7 @@ export class ApiClient {
   }
 
   /** Multipart upload with progress (XMLHttpRequest, because fetch cannot report upload progress). */
-  upload<T>(path: string, file: File, onProgress?: (percent: number) => void, retry = true): Promise<T> {
+  upload<T>(path: string, file: File, onProgress?: (percent: number) => void, retry = true, fields: Record<string, string> = {}): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${this.base}${path}`);
@@ -95,7 +95,7 @@ export class ApiClient {
       xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100)); };
       xhr.onerror = () => reject(new ApiError(0, 'Network error while uploading'));
       xhr.onload = async () => {
-        if (xhr.status === 401 && retry && (await this.refresh())) return resolve(this.upload<T>(path, file, onProgress, false));
+        if (xhr.status === 401 && retry && (await this.refresh())) return resolve(this.upload<T>(path, file, onProgress, false, fields));
         let data: unknown = {};
         try { data = JSON.parse(xhr.responseText); } catch { /* non-JSON error body */ }
         if (xhr.status >= 200 && xhr.status < 300) return resolve(data as T);
@@ -103,6 +103,7 @@ export class ApiClient {
         reject(new ApiError(xhr.status, err?.message ?? `Upload failed (${xhr.status})`, err?.details));
       };
       const form = new FormData();
+      for (const [k, v] of Object.entries(fields)) form.append(k, v);
       form.append('file', file);
       xhr.send(form);
     });
@@ -117,7 +118,8 @@ export class ApiClient {
 
 export const api = new ApiClient();
 
-export type { Branding, Me, Page, RoleView, TeamView, TenantSummary, UserView } from "@dialer/shared-types";
+export type { Branding, CampaignDetail, CampaignView, DispositionView, LeadDetail, LeadImportResult, LeadPage, LeadView, Me, Page, RoleView, TeamView, TenantSummary, UserView } from "@dialer/shared-types";
+export { CAMPAIGN_TYPES, LEAD_STATUSES } from "@dialer/shared-types";
 
 // ---- file helpers
 

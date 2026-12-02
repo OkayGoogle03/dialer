@@ -21,6 +21,9 @@ import { PlatformAdminGuard } from './platform/platform.guard';
 import { PlatformService } from './platform/platform.service';
 import { RolesController, RolesService } from './roles/roles.controller';
 import { TeamsController, TeamsService } from './teams/teams.controller';
+import { CampaignsController, CampaignsService } from './leads/campaigns';
+import { DispositionsController, DispositionsService } from './leads/dispositions';
+import { LeadsController, LeadsService } from './leads/leads';
 import { TenantsController } from './tenants/tenants.controller';
 import { UsersController } from './users/users.controller';
 import { UsersService } from './users/users.service';
@@ -93,7 +96,7 @@ export function createAppModule(d: AppDeps): DynamicModule {
       JwtModule.register({ secret: d.config.jwtAccessSecret, signOptions: { algorithm: 'HS256', issuer: 'project-dialer' }, verifyOptions: { issuer: 'project-dialer' } }),
       ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 300 }]),
     ],
-    controllers: [HealthController, AuthController, UsersController, TenantsController, RolesController, TeamsController, PlatformController,
+    controllers: [HealthController, AuthController, UsersController, TenantsController, RolesController, TeamsController, LeadsController, CampaignsController, DispositionsController, PlatformController,
       ProvidersController, TrunksController, DidsController, ProcessesController, CallServersController, AssignmentsController, CallerImportController, DialerController, SoftphoneController, CallHistoryController, AppInfoController, CallListsController],
     providers: [
       AuditService,
@@ -103,6 +106,9 @@ export function createAppModule(d: AppDeps): DynamicModule {
       UsersService,
       RolesService,
       TeamsService,
+      LeadsService,
+      CampaignsService,
+      DispositionsService,
       PlatformService,
       PlatformAdminGuard,
       SecretsService, ConnectivityService,
