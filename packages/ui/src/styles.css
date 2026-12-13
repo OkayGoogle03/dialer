@@ -386,3 +386,4 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 
 /* a wider pop-up for records with many fields (Call History details) */
 .modal.wide { width: min(760px, 100%); }
+.modal.wide:focus { outline: none; }

@@ -45,6 +45,19 @@ export class SettingsDto {
 
 const languagesOf = (r: Row | undefined) => String(r?.languages ?? 'en,hi').split(',').filter((l) => (TRANSCRIPTION_LANGUAGES as readonly string[]).includes(l));
 
+/**
+ * One transcript from the two records of a call between two users, so both show the same text. Each person's words are taken from
+ * their own microphone, which is clearer than what the other side heard over the call; what was heard fills in when that is missing.
+ * The other record's "agent" is this record's "customer".
+ */
+export function combine(own: Row[], other: Row[]): Row[] {
+  const of = (list: Row[], speaker: string, as: string) => list.filter((r) => r.speaker === speaker).map((r): Row => ({ ...r, speaker: as }));
+  const mine = of(own, 'agent', 'agent');
+  const theirs = of(other, 'agent', 'customer');
+  return [...(mine.length ? mine : of(other, 'customer', 'agent')), ...(theirs.length ? theirs : of(own, 'customer', 'customer'))]
+    .sort((x, y) => Number(x.start_ms) - Number(y.start_ms));
+}
+
 @Injectable()
 export class TranscriptionService {
   private readonly provider: SpeechToTextProvider | null;
@@ -151,9 +164,16 @@ export class TranscriptionService {
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const [call] = await tx.query(`SELECT user_id FROM call_sessions WHERE tenant_id = :tenantId AND id = :id`, { id: callId });
       if (!call || (call.user_id !== actor.userId && !actor.permissions.has('transcripts:read_all'))) throw new NotFoundException('Transcript not found');
-      const rows = await tx.query(
+      const linesOf = (id: string) => tx.query(
         `SELECT speaker, start_ms, text FROM call_transcript_lines WHERE tenant_id = :tenantId AND call_session_id = :c AND created_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${KEEP_DAYS} DAY)
-          ORDER BY start_ms, speaker, sequence LIMIT ${MAX_LINES_PER_CALL}`, { c: callId });
+          ORDER BY start_ms, speaker, sequence LIMIT ${MAX_LINES_PER_CALL}`, { c: id });
+      const own = await linesOf(callId);
+      // Both people are your own users: the same call is recorded twice (dialled and received), each device with its own text.
+      const [twin] = await tx.query(
+        `SELECT y.id FROM call_sessions x JOIN call_sessions y ON y.tenant_id = :tenantId AND y.id <> x.id AND y.direction <> x.direction AND y.from_number = x.from_number AND y.to_number = x.to_number
+            AND ABS(TIMESTAMPDIFF(SECOND, x.started_at, y.started_at)) <= 15 AND JSON_UNQUOTE(JSON_EXTRACT(y.metadata, '$.callServerId')) = JSON_UNQUOTE(JSON_EXTRACT(x.metadata, '$.callServerId'))
+          WHERE x.tenant_id = :tenantId AND x.id = :id LIMIT 1`, { id: callId });
+      const rows = combine(own, twin ? await linesOf(twin.id as string) : []);
       if (rows.length) await this.audit.log(tx, { actorUserId: actor.userId, action: 'transcript.read', entityType: 'call_session', entityId: callId }, ctx);
       return { lines: rows.map((r) => ({ speaker: r.speaker as string, startMs: Number(r.start_ms), text: r.text as string })) };
     });

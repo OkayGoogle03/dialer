@@ -25,8 +25,13 @@ export function useTranscription(sp: Softphone) {
   const refused = useRef<string | null>(null);
   const shown = useRef(0); // which call's words may be written on screen
 
-  // asked once signed in; the server checks again for every token
-  useEffect(() => { api.get<TranscriptionStatus>('/transcription/status').then((s) => setEnabled(s.enabled && s.ready)).catch(() => setEnabled(false)); }, []);
+  // asked when signed in, and again as a call starts if the answer was no or never came (a phone that was offline or asleep at that moment).
+  // The server checks again for every token.
+  const calling = sp.call.state !== 'idle';
+  useEffect(() => {
+    if (enabled) return;
+    api.get<TranscriptionStatus>('/transcription/status').then((s) => setEnabled(s.enabled && s.ready)).catch(() => undefined);
+  }, [calling]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const callId = sp.call.state === 'in_call' ? sp.call.recordId ?? null : null;
   const media = sp.media;

@@ -177,6 +177,24 @@ describe('Live transcription tokens (TiDB)', () => {
     expect(Number((rows as { n: number }[])[0].n)).toBe(2);
   });
 
+  it('shows the saved text on the other person\'s record of the same call, with the speakers the right way round', async () => {
+    const a2 = (await api(admin).get('/users?limit=50').expect(200)).body.items.find((u: { email: string }) => u.email === `a2@${A}.test`);
+    const server = (await api(admin).get('/call-servers').expect(200)).body.items[0];
+    const acct2 = (await api(admin).post('/softphone-accounts', { userId: a2.id, callServerId: server.id, sipId: '5002', password: 'agent-sip-secret-2' }).expect(201)).body;
+    const dialled = await answered('5002');
+    const received = (await api(agent2).post('/softphone/calls/incoming', { accountId: acct2.id, from: '5001' }).expect(201)).body.callId as string;
+    await api(agent).post(`/transcription/calls/${dialled}/lines`, { lines: [{ speaker: 'agent', sequence: 1, startMs: 0, endMs: 400, text: 'me' }, { speaker: 'customer', sequence: 2, startMs: 500, endMs: 900, text: 'them' }] }).expect(200);
+    const other = (await api(agent2).get(`/transcription/calls/${received}/lines`).expect(200)).body.lines;
+    expect(other.map((l: { speaker: string; text: string }) => [l.speaker, l.text])).toEqual([['customer', 'me'], ['agent', 'them']]);
+    // once the other device has saved its own text too, both records show one transcript, each person from their own microphone
+    await api(agent2).patch(`/softphone/calls/${received}`, { status: 'answered' }).expect(200);
+    await api(agent2).post(`/transcription/calls/${received}/lines`, { lines: [{ speaker: 'agent', sequence: 1, startMs: 600, endMs: 900, text: 'them, clearly' }, { speaker: 'customer', sequence: 2, startMs: 100, endMs: 400, text: 'me, heard' }] }).expect(200);
+    const both = async (who: string, id: string) => (await api(who).get(`/transcription/calls/${id}/lines`).expect(200)).body.lines.map((l: { speaker: string; text: string }) => [l.speaker, l.text]);
+    expect(await both(agent, dialled)).toEqual([['agent', 'me'], ['customer', 'them, clearly']]);
+    expect(await both(agent2, received)).toEqual([['customer', 'me'], ['agent', 'them, clearly']]);
+    await move(dialled, 'completed');
+  });
+
   it('removes what was saved when the customer refuses, and takes nothing more', async () => {
     const id = await answered('9555588888');
     const line = { speaker: 'customer', sequence: 1, startMs: 0, endMs: 500, text: 'hello' };
