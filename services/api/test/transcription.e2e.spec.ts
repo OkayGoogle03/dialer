@@ -154,9 +154,9 @@ describe('Live transcription tokens (TiDB)', () => {
       { speaker: 'agent', sequence: 1, startMs: 0, endMs: 900, text: 'आपका ओटीपी ४८२९१३ है' },
       { speaker: 'customer', sequence: 2, startMs: 1000, endMs: 2500, text: 'My card is 4111 1111 1111 1111' },
     ];
-    expect((await api(agent).post(`/transcription/calls/${id}/lines`, { lines }).expect(200)).body).toEqual({ saved: 2 });
+    expect((await api(agent).post(`/transcription/calls/${id}/lines`, { lines }).expect(200)).body).toEqual({ saved: 2, alerts: [] });
     // the same batch again (a retry) adds nothing
-    expect((await api(agent).post(`/transcription/calls/${id}/lines`, { lines }).expect(200)).body).toEqual({ saved: 0 });
+    expect((await api(agent).post(`/transcription/calls/${id}/lines`, { lines }).expect(200)).body).toEqual({ saved: 0, alerts: [] });
     await move(id, 'completed');
     // the last batch arrives just after the call ends
     await api(agent).post(`/transcription/calls/${id}/lines`, { lines: [{ speaker: 'agent', sequence: 3, startMs: 3000, endMs: 3500, text: 'Thank you' }] }).expect(200);
@@ -205,6 +205,59 @@ describe('Live transcription tokens (TiDB)', () => {
     await api(agent).post(`/transcription/calls/${id}/lines`, { lines: [{ ...line, sequence: 2 }] }).expect(403);
     expect((await api(agent).get(`/transcription/calls/${id}/lines`).expect(200)).body.lines).toEqual([]);
     await move(id, 'completed');
+  });
+
+  it('flags phrases, measures the talk, and shows calls in progress to permitted readers only', async () => {
+    // only an administrator writes the list; a repeat in other capitals is the same phrase
+    await api(agent).get('/transcription/phrases').expect(403);
+    await api(agent).post('/transcription/phrases', { phrase: 'refund' }).expect(403);
+    const refund = (await api(admin).post('/transcription/phrases', { phrase: '  Money   Refund ' }).expect(201)).body;
+    expect(refund.phrase).toBe('Money Refund');
+    await api(admin).post('/transcription/phrases', { phrase: 'money refund' }).expect(409);
+    await api(admin).post('/transcription/phrases', { phrase: 'शिकायत' }).expect(201);
+    await api(adminB).del(`/transcription/phrases/${refund.id}`).expect(404);
+    expect((await api(adminB).get('/transcription/phrases').expect(200)).body).toEqual([]);
+
+    const id = await answered('9555599999');
+    const lines = [
+      { speaker: 'agent', sequence: 1, startMs: 0, endMs: 4000, text: 'how can I help' },
+      { speaker: 'customer', sequence: 2, startMs: 3000, endMs: 6000, text: 'I want my money refund, मेरी शिकायत है' },
+      { speaker: 'agent', sequence: 3, startMs: 10_000, endMs: 11_000, text: 'sure' },
+    ];
+    const saved = (await api(agent).post(`/transcription/calls/${id}/lines`, { lines }).expect(200)).body;
+    expect([saved.saved, saved.alerts.sort()]).toEqual([3, ['Money Refund', 'शिकायत'].sort()]);
+    expect((await api(agent).post(`/transcription/calls/${id}/lines`, { lines }).expect(200)).body).toEqual({ saved: 0, alerts: [] });
+
+    const view = (await api(agent).get(`/transcription/calls/${id}/lines`).expect(200)).body;
+    expect(view.measures).toEqual({ agentTalkMs: 5000, customerTalkMs: 3000, silenceCount: 1, silenceMs: 4000, overlapCount: 1, overlapMs: 1000 });
+    expect(view.alerts.map((a: { speaker: string; startMs: number }) => [a.speaker, a.startMs])).toEqual([['customer', 3000], ['customer', 3000]]);
+    const history = (await api(agent).get('/call-history').expect(200)).body.items;
+    expect(history.find((c: { id: string }) => c.id === id).flagged).toBe(true);
+
+    await api(agent).get('/transcription/live').expect(403);
+    await api(agent).get(`/transcription/live/${id}`).expect(403);
+    const live = (await api(admin).get('/transcription/live').expect(200)).body;
+    const mine = live.calls.find((c: { callId: string }) => c.callId === id);
+    expect(mine).toMatchObject({ agentName: 'Agent One', direction: 'dialled', measures: view.measures });
+    expect(mine.phrases.sort()).toEqual(['Money Refund', 'शिकायत'].sort());
+    expect((await api(adminB).get('/transcription/live').expect(200)).body.calls).toEqual([]);
+    await api(adminB).get(`/transcription/live/${id}`).expect(404);
+    // a screen that keeps asking is written down once, not every two seconds
+    for (let i = 0; i < 3; i++) expect((await api(admin).get(`/transcription/live/${id}`).expect(200)).body.lines).toHaveLength(3);
+    const oc = await ownerConnection();
+    const [rows] = await oc.query(`SELECT COUNT(*) AS n FROM audit_logs a JOIN users u ON u.id = a.actor_user_id WHERE a.tenant_id = ? AND a.entity_id = ? AND a.action = 'transcript.read' AND u.email = ?`, [tenantA, id, `admin@${A}.test`]);
+    await oc.end();
+    expect(Number((rows as { n: number }[])[0].n)).toBe(1);
+
+    // a removed phrase raises nothing new; what it already raised keeps its words
+    await api(admin).del(`/transcription/phrases/${refund.id}`).expect(204);
+    expect((await api(agent).post(`/transcription/calls/${id}/lines`, { lines: [{ speaker: 'agent', sequence: 4, startMs: 12_000, endMs: 13_000, text: 'your money refund' }] }).expect(200)).body.alerts).toEqual([]);
+    expect((await api(agent).get(`/transcription/calls/${id}/lines`).expect(200)).body.alerts).toHaveLength(2);
+
+    await move(id, 'completed');
+    expect((await api(admin).get('/transcription/live').expect(200)).body.calls.find((c: { callId: string }) => c.callId === id)).toBeUndefined();
+    await api(agent).del(`/transcription/calls/${id}/lines`).expect(204);
+    expect((await api(agent).get(`/transcription/calls/${id}/lines`).expect(200)).body).toEqual({ lines: [], measures: null, alerts: [] });
   });
 
   it('says so when the server has no key', async () => {

@@ -19,6 +19,7 @@ export function useTranscription(sp: Softphone) {
   const [phase, setPhase] = useState<Phase>('off');
   const [problem, setProblem] = useState<string | null>(null);
   const [quiet, setQuiet] = useState<Speaker[]>([]);
+  const [alerts, setAlerts] = useState<string[]>([]);
   const callRef = useRef(sp.call);
   callRef.current = sp.call;
   const stopRef = useRef<(() => void) | null>(null);
@@ -54,12 +55,14 @@ export function useTranscription(sp: Softphone) {
       if (!due.length) return;
       saving = true;
       try {
-        await api.post(`/transcription/calls/${callId}/lines`, { lines: due.map((l) => ({ speaker: l.speaker, sequence: l.seq, startMs: Math.max(0, Math.round(l.startMs)), endMs: Math.max(0, Math.round(l.endMs)), text: l.text.slice(0, 2000) })) });
+        const done = await api.post<{ alerts?: string[] }>(`/transcription/calls/${callId}/lines`, { lines: due.map((l) => ({ speaker: l.speaker, sequence: l.seq, startMs: Math.max(0, Math.round(l.startMs)), endMs: Math.max(0, Math.round(l.endMs)), text: l.text.slice(0, 2000) })) });
         due.forEach((l) => saved.add(l.key));
+        const found = done.alerts ?? [];
+        if (found.length && mine === shown.current) setAlerts((a) => [...new Set([...a, ...found])]);
       } catch { /* tried again at the next turn; repeats add nothing on the server */ } finally { saving = false; }
     };
     const saver = setInterval(() => void save(false), 4000);
-    setLines([]); setProblem(null); setPhase('starting'); setQuiet([]);
+    setLines([]); setProblem(null); setPhase('starting'); setQuiet([]); setAlerts([]);
     // the last moment each side was heard; time when its audio is not sent (muted, hold, not yet connected) does not count
     const heardAt: Record<Speaker, number> = { agent: Date.now(), customer: Date.now() };
     const watch = setInterval(() => {
@@ -148,7 +151,7 @@ export function useTranscription(sp: Softphone) {
     if (c.recordId) api.delete(`/transcription/calls/${c.recordId}/lines`).catch(() => undefined);
     shown.current++; // nothing that is still on its way is shown
     stopRef.current?.();
-    setPhase('refused'); setLines([]);
+    setPhase('refused'); setLines([]); setAlerts([]);
     try {
       await api.post('/consents', { phone: c.number, type: 'recording', status: 'withdrawn', source: 'Said no during the call' });
       setProblem(null);
@@ -158,7 +161,7 @@ export function useTranscription(sp: Softphone) {
   }, []);
 
   const paused = phase === 'live' && (sp.call.held || sp.call.muted);
-  return { enabled, lines, phase: paused ? ('paused' as const) : phase, problem, quiet: phase === 'live' ? quiet : [], refuse };
+  return { enabled, lines, phase: paused ? ('paused' as const) : phase, problem, quiet: phase === 'live' ? quiet : [], alerts, refuse };
 }
 
 export type Transcription = ReturnType<typeof useTranscription>;

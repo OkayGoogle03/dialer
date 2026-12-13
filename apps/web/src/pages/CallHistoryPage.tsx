@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { TranscriptView } from '@dialer/shared-types';
 import { Alert, Badge, Button, Card, DataTable, PageHeader, TextField } from '@dialer/ui';
 import { api, ApiError } from '../api/client';
 import { errText } from '../components/kit';
+import { talkText } from '../transcription/TalkSummary';
 
 type Tab = 'all' | 'received' | 'dialled';
 type Result = 'answered' | 'missed' | 'rejected' | 'no_answer' | 'not_connected' | 'in_progress' | 'unknown';
@@ -9,7 +11,7 @@ interface HistoryCall {
   id: string; direction: 'received' | 'dialled'; status: string; startedAt: string; answeredAt: string | null; endedAt: string | null;
   ringSeconds: number | null; talkSeconds: number | null; totalSeconds: number | null;
   otherNumber: string | null; otherName: string | null; myExtension: string | null; entered: string | null; prefix: string | null; processName: string | null; fromCallList: boolean;
-  callServerName: string | null; agentName: string | null; agentEmail: string | null; result: Result; note: string | null; hangupCause: string | null;
+  callServerName: string | null; agentName: string | null; agentEmail: string | null; result: Result; note: string | null; hangupCause: string | null; flagged: boolean;
 }
 interface History { everyone: boolean; counts: Record<Tab, number>; total: number; items: HistoryCall[] }
 
@@ -65,17 +67,22 @@ function Details({ c, onClose }: { c: HistoryCall; onClose: () => void }) {
 
 /** The saved text of the call, for the agent who made it and people allowed to read every agent's. */
 function Transcript({ callId }: { callId: string }) {
-  const [lines, setLines] = useState<{ speaker: string; startMs: number; text: string }[] | null>(null);
+  const [view, setView] = useState<TranscriptView | null>(null);
+  const lines = view?.lines ?? null;
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
-    setLines(null); setProblem(null);
-    api.get<{ lines: { speaker: string; startMs: number; text: string }[] }>(`/transcription/calls/${callId}/lines`)
-      .then((r) => setLines(r.lines))
+    setView(null); setProblem(null);
+    api.get<TranscriptView>(`/transcription/calls/${callId}/lines`)
+      .then(setView)
       .catch((e) => setProblem(e instanceof ApiError && e.status === 404 ? 'You can read the transcripts of your own calls only.' : errText(e, 'Could not load the transcript')));
   }, [callId]);
   const at = (ms: number) => `${String(Math.floor(ms / 60_000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
   return (
     <>
+      {view?.measures && <><h3 style={{ margin: '16px 0 8px', fontSize: 15 }}>Talk</h3><p className="hint">{talkText(view.measures)}</p></>}
+      {!!view?.alerts.length && <><h3 style={{ margin: '16px 0 8px', fontSize: 15 }}>Phrase alerts</h3>{view.alerts.map((a, i) => (
+        <p key={i} style={{ margin: '0 0 6px' }}><span className="hint">{at(a.startMs)} </span><strong>{a.speaker === 'agent' ? 'Agent' : 'Customer'}: </strong><Badge tone="off">{a.phrase}</Badge></p>
+      ))}</>}
       <h3 style={{ margin: '16px 0 8px', fontSize: 15 }}>Transcript</h3>
       {problem ? <p className="hint">{problem}</p> : lines === null ? <p className="hint">Loading…</p> : lines.length === 0 ? <p className="hint">No transcript was saved for this call.</p> : (
         lines.map((l, i) => (
@@ -131,7 +138,7 @@ export function CallHistoryPage() {
             { key: 'd', header: 'Type', render: (c) => <Badge>{c.direction === 'received' ? 'Received' : 'Dialled'}</Badge> },
             { key: 'n', header: 'From / To', render: (c) => <><strong>{c.otherName ?? c.otherNumber ?? 'Unknown'}</strong><div className="hint">{c.direction === 'received' ? 'From' : 'To'} {c.otherNumber ?? '—'}{c.processName ? ` · ${c.processName}` : ''}</div></> },
             { key: 'm', header: data?.everyone ? 'Agent / line' : 'My line', render: (c) => <>{data?.everyone ? c.agentName ?? '—' : c.myExtension ?? '—'}<div className="hint">{data?.everyone ? `${c.myExtension ?? '—'} · ` : ''}{c.callServerName ?? '—'}</div></> },
-            { key: 'r', header: 'Result', render: (c) => <><Badge tone={RESULT[c.result].tone}>{RESULT[c.result].label}</Badge>{c.note && <div className="hint">{c.note}</div>}</> },
+            { key: 'r', header: 'Result', render: (c) => <><Badge tone={RESULT[c.result].tone}>{RESULT[c.result].label}</Badge>{c.flagged && <> <Badge tone="off">Phrase alert</Badge></>}{c.note && <div className="hint">{c.note}</div>}</> },
             { key: 'k', header: 'Talk time', render: (c) => span(c.talkSeconds) },
             { key: 'a', header: '', render: (c) => <Button size="small" variant="secondary" aria-expanded={open?.id === c.id} onClick={() => setOpen(open?.id === c.id ? null : c)}>{open?.id === c.id ? 'Hide' : 'Details'}</Button> },
           ]} />

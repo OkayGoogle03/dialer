@@ -25,6 +25,8 @@ import { IntegrationsPage } from './pages/IntegrationsPage';
 import { AgentConsolePage } from './pages/AgentConsolePage';
 import { ConsentPage } from './pages/ConsentPage';
 import { CallbacksPage } from './pages/CallbacksPage';
+import { LiveCallsPage } from './pages/LiveCallsPage';
+import { AlertPhrasesPage } from './pages/AlertPhrasesPage';
 import { DialogHost } from '@dialer/ui';
 import '@dialer/ui/styles.css';
 
@@ -76,6 +78,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="agent-console" element={<RequireAuth perm="calls:make"><AgentConsolePage /></RequireAuth>} />
             <Route path="softphone" element={<RequireAuth perm="calls:make"><SoftphonePage /></RequireAuth>} />
             <Route path="call-history" element={<RequireAuth perm="calls:make"><CallHistoryPage /></RequireAuth>} />
+            <Route path="live-calls" element={<RequireAuth perm="transcripts:read_all"><LiveCallsPage /></RequireAuth>} />
+            <Route path="alert-phrases" element={<RequireAuth perm="tenant:manage"><AlertPhrasesPage /></RequireAuth>} />
             <Route path="download" element={<DownloadPage />} />
             <Route path="dialer" element={<Navigate to="/softphone" replace />} />
             <Route path="settings/branding" element={<RequireAuth perm="branding:manage"><BrandingPage /></RequireAuth>} />

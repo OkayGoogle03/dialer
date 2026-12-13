@@ -28,6 +28,9 @@ const API_GRANTS = {
   platform_admins: 'SELECT',
   transcription_settings: 'SELECT', // only the platform admin switches transcription on (it costs money)
   call_transcript_lines: 'SELECT, INSERT, DELETE', // stored text is never edited
+  alert_phrases: 'SELECT, INSERT, UPDATE', // removed phrases are kept, so old alerts still have their words
+  call_alerts: 'SELECT, INSERT, DELETE',
+  call_metrics: 'SELECT, INSERT, UPDATE, DELETE',
   audit_logs: 'SELECT, INSERT',
   outbox_events: 'INSERT',
   role_permissions: 'SELECT, INSERT, DELETE',

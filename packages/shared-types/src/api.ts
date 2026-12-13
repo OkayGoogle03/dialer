@@ -173,5 +173,12 @@ export const TRANSCRIPTION_LANGUAGES = ['en', 'hi', 'mr'] as const;
 export type TranscriptionLanguage = (typeof TRANSCRIPTION_LANGUAGES)[number];
 export interface TranscriptionStatus { enabled: boolean; ready: boolean }
 export interface TranscriptionSettingsView { enabled: boolean; languages: string[]; ready: boolean }
+/** Worked out from the saved lines of a call. Times are those of the lines, so they are close, not exact. */
+export interface TalkMeasures { agentTalkMs: number; customerTalkMs: number; silenceCount: number; silenceMs: number; overlapCount: number; overlapMs: number }
+export interface PhraseHit { phrase: string; speaker: 'agent' | 'customer'; startMs: number }
+export interface TranscriptView { lines: { speaker: 'agent' | 'customer'; startMs: number; text: string }[]; measures: TalkMeasures | null; alerts: PhraseHit[] }
+export interface AlertPhraseView { id: string; phrase: string; createdAt: string }
+/** One answered call that is going on now, for the supervisor's screen. */
+export interface LiveCallView { callId: string; agentName: string | null; direction: 'received' | 'dialled'; number: string | null; answeredAt: string; measures: TalkMeasures | null; phrases: string[] }
 /** What a softphone needs to stream one call's audio for a short while. */
 export interface TranscriptionGrant { provider: string; url: string; protocols: string[]; expiresIn: number; sampleRate: number }

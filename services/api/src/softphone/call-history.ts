@@ -58,7 +58,8 @@ export class CallHistoryService {
       const counts = { all: of('inbound') + of('outbound'), received: of('inbound'), dialled: of('outbound') };
       const tab = q.tab === 'received' ? ` AND c.direction = 'inbound'` : q.tab === 'dialled' ? ` AND c.direction = 'outbound'` : ` AND c.direction IN ('inbound', 'outbound')`;
       const rows = await tx.query(
-        `SELECT c.id, c.direction, c.status, c.from_number, c.to_number, c.started_at, c.answered_at, c.ended_at, c.hangup_cause, c.metadata, u.display_name AS agent_name, u.email AS agent_email
+        `SELECT c.id, c.direction, c.status, c.from_number, c.to_number, c.started_at, c.answered_at, c.ended_at, c.hangup_cause, c.metadata, u.display_name AS agent_name, u.email AS agent_email,
+                EXISTS(SELECT 1 FROM call_alerts al WHERE al.tenant_id = :tenantId AND al.call_session_id = c.id) AS flagged
            ${base}${tab} ORDER BY c.started_at DESC, c.id LIMIT ${q.limit} OFFSET ${q.offset}`, p);
       // names behind the server and the other extension, read once instead of per row (deleted ones too: history keeps its names)
       const servers = rows.length ? await tx.query<{ id: string; name: string }>(`SELECT id, name FROM call_servers WHERE tenant_id = :tenantId`) : [];
@@ -82,7 +83,7 @@ export class CallHistoryService {
           entered: m.entered ?? null, prefix: m.prefix || null, processName: m.process?.name ?? null, fromCallList: !!m.listItemId,
           callServerName: serverName.get(m.callServerId) ?? null, agentName: r.agent_name ?? null, agentEmail: r.agent_email ?? null,
           result: resultKind({ direction: r.direction, status: r.status, answered: !!r.answered_at, cause: r.hangup_cause, outcome: outcome?.status ?? null, ageMs: Date.now() - new Date(r.started_at).getTime() }),
-          note: outcome?.note ?? null, hangupCause: r.hangup_cause,
+          note: outcome?.note ?? null, hangupCause: r.hangup_cause, flagged: Number(r.flagged) === 1,
         };
       }) };
     });

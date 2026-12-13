@@ -5,7 +5,7 @@ import { useTranscript } from '../softphone/SoftphoneContext';
 const clock = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const LABEL = { off: '', starting: 'Connecting…', live: 'Live', paused: 'Paused (muted or on hold)', unavailable: 'Not available', ended: 'Call ended', refused: 'Stopped: the caller said no' } as const;
 
-/** Live text of the call, when the company has transcription. Shown on the Softphone and the Agent Console. Nothing is saved. */
+/** Live text of the call, when the company has transcription. Shown on the Softphone and the Agent Console. Finished sentences are saved to Call History. */
 export function TranscriptPanel() {
   const t = useTranscript();
   const box = useRef<HTMLDivElement>(null);
@@ -27,6 +27,7 @@ export function TranscriptPanel() {
         <span className="hint">Saved to Call History, with card and account numbers hidden.</span>
       </div>
       {t.problem && <p className="hint" role="status">{t.problem}</p>}
+      {t.alerts.length > 0 && <Alert>Alert phrase used in this call: {t.alerts.join(', ')}</Alert>}
       {t.quiet.includes('customer') && <Alert>No sound has arrived from the other side for a while. If you cannot hear them either, the call audio is the problem, not the transcript.</Alert>}
       {t.quiet.includes('agent') && <Alert>No sound from your microphone for a while. Check it under "Microphone and speaker".</Alert>}
       <div ref={box} aria-live="polite" style={{ maxHeight: 260, overflowY: 'auto' }}>

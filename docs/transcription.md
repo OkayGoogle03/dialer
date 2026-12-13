@@ -1,6 +1,6 @@
 # Live call transcription
 
-State: **Phase 2.** Live text of an answered call is shown to the agent on the Softphone and the Agent Console, and the finished sentences are saved to Call History (text only, never audio).
+State: **Phase 3.** Live text of an answered call is shown to the agent and saved to Call History (text only, never audio), with talk measures, phrase alerts and a Live Calls screen for permitted readers.
 
 ## How it works
 1. The platform admin switches it on per company (Platform → Tenants → Transcription) and picks the languages. Off by default. The API's database user cannot change this setting.
@@ -30,5 +30,12 @@ The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` m
 5. Change microphone during the call. Drop the network for a few seconds.
 6. Press "Caller said no" on a call to a real phone number: text stops, and the next call to that number is not transcribed.
 
-## Not yet
-Metrics, phrase alerts, supervisor view (Phase 3).
+## Talk measures and phrase alerts
+- Worked out on the server from the saved lines: share of talk per side, silences over 3 seconds, talking over each other for more than 0.5 seconds. A line is a sentence, pauses inside it included, so the figures are close, not exact.
+- Phrases: Administration → Alert Phrases (`tenant:manage`), at most 100. Whole words, capitals ignored. English heard as Hindi script needs its own spelling. A phrase split across two lines is missed. A removed phrase keeps its old alerts.
+- Calling → Live Calls (`transcripts:read_all`): answered calls in progress, asked for every 2 seconds. Text appears once a sentence is finished and saved. Reading a call there is audited once per 15 minutes.
+- A call between two of your own users is listed twice, once for each person.
+- Needs migration `0023_talk_measures_and_alerts.sql` and grants to `dialer_api`: `SELECT, INSERT, UPDATE` on `alert_phrases`; `SELECT, INSERT, DELETE` on `call_alerts`; `SELECT, INSERT, UPDATE, DELETE` on `call_metrics`. Full to `dialer_platform`. Apply before deploying: Call History reads `call_alerts`.
+
+## Not built
+Summaries, sentiment and scoring.

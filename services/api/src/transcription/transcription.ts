@@ -1,7 +1,7 @@
 import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { TRANSCRIPTION_LANGUAGES, type TranscriptionGrant, type TranscriptionSettingsView, type TranscriptionStatus } from '@dialer/shared-types';
+import { TRANSCRIPTION_LANGUAGES, type AlertPhraseView, type LiveCallView, type PhraseHit, type TalkMeasures, type TranscriptView, type TranscriptionGrant, type TranscriptionSettingsView, type TranscriptionStatus } from '@dialer/shared-types';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsString, IsUUID, Length, Max, Min, ValidateNested } from 'class-validator';
 import { AuditService } from '../audit/audit.service';
@@ -11,6 +11,7 @@ import { APP_CONFIG, AppConfig } from '../config/env';
 import { Database, newId, PlatformDatabase, Row, SqlRunner } from '../database/database';
 import { dncKey } from '../leads/eligibility';
 import { PlatformAdminGuard } from '../platform/platform.guard';
+import { measure, usesPhrase } from './analysis';
 import { maskSensitive } from './mask';
 import { DeepgramProvider, SpeechToTextError, SpeechToTextProvider } from './provider';
 
@@ -22,6 +23,9 @@ const MAX_CALL_HOURS = 4;
 export const MAX_TOKENS_PER_CALL = 40;
 export const KEEP_DAYS = 90;
 const MAX_LINES_PER_CALL = 3000;
+const MAX_PHRASES = 100;
+/** A supervisor's screen asks every two seconds; reading one call is written down once in this long. */
+const LIVE_AUDIT_MINUTES = 15;
 
 export class LineDto {
   @ApiProperty({ enum: ['agent', 'customer'] }) @IsIn(['agent', 'customer']) speaker: 'agent' | 'customer';
@@ -32,6 +36,10 @@ export class LineDto {
 }
 export class LinesDto {
   @ApiProperty({ type: [LineDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => LineDto) lines: LineDto[];
+}
+
+export class PhraseDto {
+  @ApiProperty() @IsString() @Length(2, 100) phrase: string;
 }
 
 export class TokenDto {
@@ -57,6 +65,9 @@ export function combine(own: Row[], other: Row[]): Row[] {
   return [...(mine.length ? mine : of(other, 'customer', 'agent')), ...(theirs.length ? theirs : of(own, 'customer', 'customer'))]
     .sort((x, y) => Number(x.start_ms) - Number(y.start_ms));
 }
+
+const spoken = (rows: Row[]) => rows.map((r) => ({ speaker: r.speaker as string, startMs: Number(r.start_ms), endMs: Number(r.end_ms) }));
+const measuresOf = (r: Row): TalkMeasures => ({ agentTalkMs: Number(r.agent_talk_ms), customerTalkMs: Number(r.customer_talk_ms), silenceCount: Number(r.silence_count), silenceMs: Number(r.silence_ms), overlapCount: Number(r.overlap_count), overlapMs: Number(r.overlap_ms) });
 
 @Injectable()
 export class TranscriptionService {
@@ -130,7 +141,7 @@ export class TranscriptionService {
   }
 
   /** Stores finished lines of the person's own answered call. Numbers are masked here; a repeated batch adds nothing. */
-  saveLines(actor: AuthUser, callId: string, dto: LinesDto): Promise<{ saved: number }> {
+  saveLines(actor: AuthUser, callId: string, dto: LinesDto): Promise<{ saved: number; alerts: string[] }> {
     return this.db.withTenant(actor.tenantId, async (tx) => {
       if (!(await this.settings(tx)).enabled) throw new ForbiddenException('Live transcription is not switched on for your company');
       const call = await this.ownCall(tx, actor, callId);
@@ -139,14 +150,32 @@ export class TranscriptionService {
       const [{ n }] = await tx.query(`SELECT COUNT(*) AS n FROM call_transcript_lines WHERE tenant_id = :tenantId AND call_session_id = :c`, { c: callId });
       if (Number(n) + dto.lines.length > MAX_LINES_PER_CALL) throw new HttpException('This call has too many transcript lines', 429);
       await tx.execute(`DELETE FROM call_transcript_lines WHERE tenant_id = :tenantId AND created_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${KEEP_DAYS} DAY) LIMIT 500`);
+      await tx.execute(`DELETE FROM call_alerts WHERE tenant_id = :tenantId AND created_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${KEEP_DAYS} DAY) LIMIT 500`);
+      await tx.execute(`DELETE FROM call_metrics WHERE tenant_id = :tenantId AND updated_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${KEEP_DAYS} DAY) LIMIT 500`);
+      const phrases = await tx.query(`SELECT id, phrase FROM alert_phrases WHERE tenant_id = :tenantId AND status = 'active'`);
+      const used = new Set<string>();
       let saved = 0;
       for (const l of dto.lines) {
         const r = await tx.execute(
           `INSERT IGNORE INTO call_transcript_lines (id, tenant_id, call_session_id, speaker, sequence, start_ms, end_ms, text) VALUES (:id, :tenantId, :c, :sp, :sq, :s, :e, :t)`,
           { id: newId(), c: callId, sp: l.speaker, sq: l.sequence, s: l.startMs, e: Math.max(l.startMs, l.endMs), t: maskSensitive(l.text).slice(0, 2000) });
         saved += r.affectedRows;
+        if (!r.affectedRows) continue;
+        for (const p of phrases) {
+          if (!usesPhrase(l.text, p.phrase as string)) continue;
+          await tx.execute(`INSERT IGNORE INTO call_alerts (id, tenant_id, call_session_id, phrase_id, speaker, start_ms) VALUES (:id, :tenantId, :c, :p, :sp, :s)`,
+            { id: newId(), c: callId, p: p.id, sp: l.speaker, s: l.startMs });
+          used.add(p.phrase as string);
+        }
       }
-      return { saved };
+      if (saved) {
+        const m = measure(spoken(await tx.query(`SELECT speaker, start_ms, end_ms FROM call_transcript_lines WHERE tenant_id = :tenantId AND call_session_id = :c`, { c: callId })));
+        await tx.execute(
+          `INSERT INTO call_metrics (tenant_id, call_session_id, agent_talk_ms, customer_talk_ms, silence_count, silence_ms, overlap_count, overlap_ms) VALUES (:tenantId, :c, :a, :cu, :sc, :sm, :oc, :om)
+           ON DUPLICATE KEY UPDATE agent_talk_ms = VALUES(agent_talk_ms), customer_talk_ms = VALUES(customer_talk_ms), silence_count = VALUES(silence_count), silence_ms = VALUES(silence_ms), overlap_count = VALUES(overlap_count), overlap_ms = VALUES(overlap_ms)`,
+          { c: callId, a: m.agentTalkMs, cu: m.customerTalkMs, sc: m.silenceCount, sm: m.silenceMs, oc: m.overlapCount, om: m.overlapMs });
+      }
+      return { saved, alerts: [...used] };
     });
   }
 
@@ -155,17 +184,19 @@ export class TranscriptionService {
     return this.db.withTenant(actor.tenantId, async (tx) => {
       await this.ownCall(tx, actor, callId);
       await tx.execute(`DELETE FROM call_transcript_lines WHERE tenant_id = :tenantId AND call_session_id = :c`, { c: callId });
+      await tx.execute(`DELETE FROM call_alerts WHERE tenant_id = :tenantId AND call_session_id = :c`, { c: callId });
+      await tx.execute(`DELETE FROM call_metrics WHERE tenant_id = :tenantId AND call_session_id = :c`, { c: callId });
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'transcript.deleted', entityType: 'call_session', entityId: callId }, ctx);
     });
   }
 
   /** An agent reads their own calls; transcripts:read_all reads every agent's. Every read is audited. */
-  readLines(actor: AuthUser, callId: string, ctx: RequestContext): Promise<{ lines: { speaker: string; startMs: number; text: string }[] }> {
+  readLines(actor: AuthUser, callId: string, ctx: RequestContext, live = false): Promise<TranscriptView> {
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const [call] = await tx.query(`SELECT user_id FROM call_sessions WHERE tenant_id = :tenantId AND id = :id`, { id: callId });
       if (!call || (call.user_id !== actor.userId && !actor.permissions.has('transcripts:read_all'))) throw new NotFoundException('Transcript not found');
       const linesOf = (id: string) => tx.query(
-        `SELECT speaker, start_ms, text FROM call_transcript_lines WHERE tenant_id = :tenantId AND call_session_id = :c AND created_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${KEEP_DAYS} DAY)
+        `SELECT speaker, start_ms, end_ms, text FROM call_transcript_lines WHERE tenant_id = :tenantId AND call_session_id = :c AND created_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${KEEP_DAYS} DAY)
           ORDER BY start_ms, speaker, sequence LIMIT ${MAX_LINES_PER_CALL}`, { c: id });
       const own = await linesOf(callId);
       // Both people are your own users: the same call is recorded twice (dialled and received), each device with its own text.
@@ -174,8 +205,78 @@ export class TranscriptionService {
             AND ABS(TIMESTAMPDIFF(SECOND, x.started_at, y.started_at)) <= 15 AND JSON_UNQUOTE(JSON_EXTRACT(y.metadata, '$.callServerId')) = JSON_UNQUOTE(JSON_EXTRACT(x.metadata, '$.callServerId'))
           WHERE x.tenant_id = :tenantId AND x.id = :id LIMIT 1`, { id: callId });
       const rows = combine(own, twin ? await linesOf(twin.id as string) : []);
-      if (rows.length) await this.audit.log(tx, { actorUserId: actor.userId, action: 'transcript.read', entityType: 'call_session', entityId: callId }, ctx);
-      return { lines: rows.map((r) => ({ speaker: r.speaker as string, startMs: Number(r.start_ms), text: r.text as string })) };
+      if (rows.length && !(live && await this.readLately(tx, actor, callId))) await this.audit.log(tx, { actorUserId: actor.userId, action: 'transcript.read', entityType: 'call_session', entityId: callId }, ctx);
+      const hitsOf = (id: string) => tx.query(
+        `SELECT p.phrase, a.speaker, a.start_ms FROM call_alerts a JOIN alert_phrases p ON p.tenant_id = :tenantId AND p.id = a.phrase_id
+          WHERE a.tenant_id = :tenantId AND a.call_session_id = :c ORDER BY a.start_ms LIMIT 200`, { c: id });
+      const hits: Row[] = [...await hitsOf(callId)];
+      // the other record's "agent" is this record's "customer"; a phrase both devices caught is listed once
+      for (const h of twin ? await hitsOf(twin.id as string) : []) {
+        const speaker = h.speaker === 'agent' ? 'customer' : 'agent';
+        if (!hits.some((x) => x.phrase === h.phrase && x.speaker === speaker)) hits.push({ ...h, speaker });
+      }
+      return {
+        lines: rows.map((r) => ({ speaker: r.speaker as 'agent' | 'customer', startMs: Number(r.start_ms), text: r.text as string })),
+        measures: rows.length ? measure(spoken(rows)) : null,
+        alerts: hits.map((h): PhraseHit => ({ phrase: h.phrase as string, speaker: h.speaker as 'agent' | 'customer', startMs: Number(h.start_ms) })).sort((a, b) => a.startMs - b.startMs),
+      };
+    });
+  }
+
+  private async readLately(tx: SqlRunner, actor: AuthUser, callId: string) {
+    const rows = await tx.query(`SELECT 1 FROM audit_logs WHERE tenant_id = :tenantId AND entity_type = 'call_session' AND entity_id = :c AND action = 'transcript.read' AND actor_user_id = :me
+      AND created_at > DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${LIVE_AUDIT_MINUTES} MINUTE) LIMIT 1`, { c: callId, me: actor.userId });
+    return rows.length > 0;
+  }
+
+  /** Answered calls that are going on now. Their text is read one call at a time, through readLines. */
+  liveCalls(actor: AuthUser): Promise<{ enabled: boolean; calls: LiveCallView[] }> {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      if (!(await this.settings(tx)).enabled) return { enabled: false, calls: [] };
+      const rows = await tx.query(
+        `SELECT c.id, c.direction, c.from_number, c.to_number, c.answered_at, u.display_name, m.agent_talk_ms, m.customer_talk_ms, m.silence_count, m.silence_ms, m.overlap_count, m.overlap_ms
+           FROM call_sessions c LEFT JOIN users u ON u.id = c.user_id AND u.tenant_id = :tenantId
+           LEFT JOIN call_metrics m ON m.call_session_id = c.id AND m.tenant_id = :tenantId
+          WHERE c.tenant_id = :tenantId AND c.status = 'answered' AND c.ended_at IS NULL AND c.answered_at > DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${MAX_CALL_HOURS} HOUR)
+          ORDER BY c.answered_at DESC LIMIT 100`);
+      const hits = rows.length ? await tx.query(
+        `SELECT DISTINCT a.call_session_id, p.phrase FROM call_alerts a JOIN alert_phrases p ON p.tenant_id = :tenantId AND p.id = a.phrase_id
+          WHERE a.tenant_id = :tenantId AND a.created_at > DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${MAX_CALL_HOURS} HOUR)`) : [];
+      return {
+        enabled: true,
+        calls: rows.map((r): LiveCallView => ({
+          callId: r.id as string, agentName: (r.display_name as string) ?? null, direction: r.direction === 'inbound' ? 'received' : 'dialled',
+          number: ((r.direction === 'inbound' ? r.from_number : r.to_number) as string) ?? null, answeredAt: new Date(r.answered_at as string).toISOString(),
+          measures: r.agent_talk_ms === null ? null : measuresOf(r), phrases: hits.filter((h) => h.call_session_id === r.id).map((h) => h.phrase as string),
+        })),
+      };
+    });
+  }
+
+  listPhrases(actor: AuthUser): Promise<AlertPhraseView[]> {
+    return this.db.withTenant(actor.tenantId, async (tx) => (await tx.query(`SELECT id, phrase, created_at FROM alert_phrases WHERE tenant_id = :tenantId AND status = 'active' ORDER BY phrase`))
+      .map((r) => ({ id: r.id as string, phrase: r.phrase as string, createdAt: new Date(r.created_at as string).toISOString() })));
+  }
+
+  addPhrase(actor: AuthUser, dto: PhraseDto, ctx: RequestContext): Promise<AlertPhraseView> {
+    const phrase = dto.phrase.normalize('NFC').trim().replace(/\s+/g, ' ');
+    if (phrase.length < 2) throw new ConflictException('Type a word or phrase of at least two characters');
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      const active = await tx.query(`SELECT phrase FROM alert_phrases WHERE tenant_id = :tenantId AND status = 'active'`);
+      if (active.some((r) => String(r.phrase).toLowerCase() === phrase.toLowerCase())) throw new ConflictException('That phrase is already on the list');
+      if (active.length >= MAX_PHRASES) throw new ConflictException(`The list can hold ${MAX_PHRASES} phrases. Remove one first.`);
+      const id = newId();
+      await tx.execute(`INSERT INTO alert_phrases (id, tenant_id, phrase, created_by) VALUES (:id, :tenantId, :p, :u)`, { id, p: phrase, u: actor.userId });
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'alert_phrase.added', entityType: 'alert_phrase', entityId: id }, ctx);
+      return { id, phrase, createdAt: new Date().toISOString() };
+    });
+  }
+
+  removePhrase(actor: AuthUser, id: string, ctx: RequestContext): Promise<void> {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      const r = await tx.execute(`UPDATE alert_phrases SET status = 'deleted', deleted_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND id = :id AND status = 'active'`, { id });
+      if (!r.affectedRows) throw new NotFoundException('Phrase not found');
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'alert_phrase.removed', entityType: 'alert_phrase', entityId: id }, ctx);
     });
   }
 
@@ -222,6 +323,22 @@ export class TranscriptionController {
 
   @Get('calls/:id/lines') @RequirePermissions('calls:make')
   read(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) { return this.svc.readLines(u, id, ctx); }
+
+  @Get('live') @Throttle({ default: { limit: 120, ttl: 60_000 } }) @RequirePermissions('transcripts:read_all')
+  live(@CurrentUser() u: AuthUser) { return this.svc.liveCalls(u); }
+
+  /** The same text as above, for a screen that keeps asking while the call goes on. */
+  @Get('live/:id') @Throttle({ default: { limit: 120, ttl: 60_000 } }) @RequirePermissions('transcripts:read_all')
+  follow(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) { return this.svc.readLines(u, id, ctx, true); }
+
+  @Get('phrases') @RequirePermissions('tenant:manage')
+  phrases(@CurrentUser() u: AuthUser) { return this.svc.listPhrases(u); }
+
+  @Post('phrases') @RequirePermissions('tenant:manage')
+  addPhrase(@CurrentUser() u: AuthUser, @Body() dto: PhraseDto, @ReqContext() ctx: RequestContext) { return this.svc.addPhrase(u, dto, ctx); }
+
+  @Delete('phrases/:id') @HttpCode(204) @RequirePermissions('tenant:manage')
+  removePhrase(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) { return this.svc.removePhrase(u, id, ctx); }
 
   @Delete('calls/:id/lines') @HttpCode(204) @RequirePermissions('calls:make')
   remove(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) { return this.svc.deleteLines(u, id, ctx); }

@@ -14,6 +14,7 @@ export const MODULES: NavModule[] = [
     { to: '/agent-console', label: 'Agent Console', perm: 'calls:make' },
     { to: '/softphone', label: 'Softphone', perm: 'calls:make' },
     { to: '/call-history', label: 'Call History', perm: 'calls:make' },
+    { to: '/live-calls', label: 'Live Calls', perm: 'transcripts:read_all' },
     { to: '/call-lists', label: 'Call Lists', perm: 'caller_import:manage' },
   ] },
   { id: 'crm', label: 'CRM', icon: <Contact size={I} />, items: [
@@ -49,6 +50,7 @@ export const MODULES: NavModule[] = [
     { to: '/teams', label: 'Teams', perm: 'users:read' },
     { to: '/roles', label: 'Roles', perm: 'roles:manage' },
     { to: '/integrations', label: 'Integrations', perm: 'tenant:manage' },
+    { to: '/alert-phrases', label: 'Alert Phrases', perm: 'tenant:manage' },
     { to: '/settings/branding', label: 'Branding', perm: 'branding:manage' },
   ] },
   { id: 'download', label: 'Download App', icon: <Download size={I} />, items: [{ to: '/download', label: 'Download App' }] },
