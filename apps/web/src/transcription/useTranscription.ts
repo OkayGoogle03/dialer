@@ -4,7 +4,7 @@ import { api, ApiError } from '../api/client';
 import { errText } from '../components/kit';
 import type { Softphone } from '../softphone/SoftphoneContext';
 import { Capture, captureBrowser, captureNative } from './capture';
-import { addHeard, Line, maySend, Speaker } from './core';
+import { addHeard, hasSound, Line, maySend, quietSpeakers, Speaker } from './core';
 import { SpeakerStream, StreamState } from './stream';
 
 export type Phase = 'off' | 'starting' | 'live' | 'paused' | 'unavailable' | 'ended' | 'refused';
@@ -18,10 +18,12 @@ export function useTranscription(sp: Softphone) {
   const [lines, setLines] = useState<Line[]>([]);
   const [phase, setPhase] = useState<Phase>('off');
   const [problem, setProblem] = useState<string | null>(null);
+  const [quiet, setQuiet] = useState<Speaker[]>([]);
   const callRef = useRef(sp.call);
   callRef.current = sp.call;
   const stopRef = useRef<(() => void) | null>(null);
   const refused = useRef<string | null>(null);
+  const shown = useRef(0); // which call's words may be written on screen
 
   // asked once signed in; the server checks again for every token
   useEffect(() => { api.get<TranscriptionStatus>('/transcription/status').then((s) => setEnabled(s.enabled && s.ready)).catch(() => setEnabled(false)); }, []);
@@ -32,11 +34,21 @@ export function useTranscription(sp: Softphone) {
   useEffect(() => {
     if (!enabled || !callId || refused.current === callId) return;
     let over = false;
+    const mine = ++shown.current;
     let capture: Capture | null = null;
     let seq = 0;
     const states: Record<Speaker, StreamState> = { agent: 'connecting', customer: 'connecting' };
     const startedAt = callRef.current.startedAt ?? Date.now();
-    setLines([]); setProblem(null); setPhase('starting');
+    setLines([]); setProblem(null); setPhase('starting'); setQuiet([]);
+    // the last moment each side was heard; time when its audio is not sent (muted, hold, not yet connected) does not count
+    const heardAt: Record<Speaker, number> = { agent: Date.now(), customer: Date.now() };
+    const watch = setInterval(() => {
+      if (over) return;
+      const now = Date.now();
+      for (const s of ['agent', 'customer'] as const) if (!capture || states[s] !== 'live' || !maySend(s, callRef.current)) heardAt[s] = now;
+      const next = quietSpeakers(heardAt, now);
+      setQuiet((q) => (q.join() === next.join() ? q : next));
+    }, 1000);
 
     const show = () => {
       if (over) return;
@@ -65,7 +77,8 @@ export function useTranscription(sp: Softphone) {
     };
 
     const streams = (['agent', 'customer'] as const).map((speaker) => new SpeakerStream(speaker, grant, {
-      heard: (who, h) => { if (!over) setLines((l) => addHeard(l, who, h, ++seq)); },
+      // also after the call has ended: the service sends the last words a moment later
+      heard: (who, h) => { if (mine === shown.current) setLines((l) => addHeard(l, who, h, ++seq)); },
       state: (who, s) => { states[who] = s; show(); },
     }));
     const byName = { agent: streams[0], customer: streams[1] };
@@ -73,6 +86,7 @@ export function useTranscription(sp: Softphone) {
     function stop() {
       if (over) return;
       over = true;
+      clearInterval(watch);
       capture?.stop();
       streams.forEach((s) => s.finish());
     }
@@ -80,6 +94,7 @@ export function useTranscription(sp: Softphone) {
 
     const onAudio = (speaker: Speaker, pcm: Int16Array, ms: number) => {
       if (over || !maySend(speaker, callRef.current)) return;
+      if (hasSound(pcm)) heardAt[speaker] = Date.now();
       byName[speaker].send(pcm, Math.max(0, Date.now() - startedAt - ms), ms);
     };
 
@@ -103,6 +118,7 @@ export function useTranscription(sp: Softphone) {
   const refuse = useCallback(async () => {
     const c = callRef.current;
     refused.current = c.recordId ?? null;
+    shown.current++; // nothing that is still on its way is shown
     stopRef.current?.();
     setPhase('refused'); setLines([]);
     try {
@@ -114,7 +130,7 @@ export function useTranscription(sp: Softphone) {
   }, []);
 
   const paused = phase === 'live' && (sp.call.held || sp.call.muted);
-  return { enabled, lines, phase: paused ? ('paused' as const) : phase, problem, refuse };
+  return { enabled, lines, phase: paused ? ('paused' as const) : phase, problem, quiet: phase === 'live' ? quiet : [], refuse };
 }
 
 export type Transcription = ReturnType<typeof useTranscription>;

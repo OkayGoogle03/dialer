@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addHeard, Line, maySend, parseResult, StreamClock } from './core';
+import { addHeard, hasSound, Line, maySend, parseResult, quietSpeakers, StreamClock } from './core';
 
 describe('StreamClock: provider time back to call time', () => {
   it('follows the call while audio is continuous', () => {
@@ -82,5 +82,18 @@ describe('maySend', () => {
   it('sends nothing on hold or outside a call', () => {
     expect([maySend('agent', { ...call, held: true }), maySend('customer', { ...call, held: true })]).toEqual([false, false]);
     expect(maySend('customer', { ...call, state: 'idle' })).toBe(false);
+  });
+});
+
+describe('noticing a silent side', () => {
+  it('tells sound from silence and line noise', () => {
+    expect(hasSound(new Int16Array(1600))).toBe(false);
+    expect(hasSound(Int16Array.from([120, -200, 90]))).toBe(false);
+    expect(hasSound(Int16Array.from([0, -2000, 0]))).toBe(true);
+  });
+  it('names a side only after it has been quiet for a while', () => {
+    expect(quietSpeakers({ agent: 0, customer: 0 }, 5000)).toEqual([]);
+    expect(quietSpeakers({ agent: 9000, customer: 0 }, 12_000)).toEqual(['customer']);
+    expect(quietSpeakers({ agent: 0, customer: 0 }, 10_000)).toEqual(['agent', 'customer']);
   });
 });

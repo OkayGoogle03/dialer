@@ -59,3 +59,11 @@ export function addHeard(lines: Line[], speaker: Speaker, h: Heard, seq: number)
 /** What may be sent right now. Muted: the agent's audio is not sent. On hold: nothing from either side is. */
 export const maySend = (speaker: Speaker, call: { state: string; muted: boolean; held?: boolean }) =>
   call.state === 'in_call' && !call.held && !(speaker === 'agent' && call.muted);
+
+/** Below this peak (of 32767) a piece of audio is silence or line noise, not someone speaking. */
+const SOUND_PEAK = 400;
+export const hasSound = (pcm: Int16Array) => pcm.some((v) => v > SOUND_PEAK || v < -SOUND_PEAK);
+
+export const QUIET_AFTER_MS = 10_000;
+/** Speakers whose audio is being sent but has carried no sound for a while. `since`: the last moment each one was heard (or could not be). */
+export const quietSpeakers = (since: Record<Speaker, number>, now: number): Speaker[] => (['agent', 'customer'] as const).filter((s) => now - since[s] >= QUIET_AFTER_MS);

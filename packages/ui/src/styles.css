@@ -241,7 +241,7 @@ input[type='file']::file-selector-button { font: inherit; font-weight: 600; marg
 .badge { white-space: nowrap; }
 
 /* ---------- softphone: equal-height cards, scrolling call history without a visible scrollbar, iPhone-style dial pad */
-.sp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: stretch; }
+.sp-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: stretch; } /* one column; two from 1000px (below) */
 /* side by side: a narrower phone card, the call history takes the rest */
 @media (min-width: 1000px) { .sp-grid { grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); } }
 .sp-grid > .card { margin-top: 0; }

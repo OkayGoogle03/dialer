@@ -98,7 +98,7 @@ describe('Live transcription tokens (TiDB)', () => {
     const before = grants.length;
     const res = await ask(agent, id).expect(200);
     expect(res.body).toMatchObject({ provider: 'deepgram', expiresIn: 60, sampleRate: 16000, protocols: ['bearer', 'short-lived-token'] });
-    expect(res.body.url).toContain('language=multi');
+    expect(res.body.url).toContain('language=hi');
     expect(res.body.url).toContain('mip_opt_out=true');
     expect(JSON.stringify(res.body)).not.toContain(KEY);
     expect(grants.slice(before)).toEqual([{ auth: `Token ${KEY}`, body: JSON.stringify({ ttl_seconds: 60 }) }]);

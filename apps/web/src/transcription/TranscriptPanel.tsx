@@ -27,6 +27,8 @@ export function TranscriptPanel() {
         <span className="hint">Not saved. Mute and hold are not sent.</span>
       </div>
       {t.problem && <p className="hint" role="status">{t.problem}</p>}
+      {t.quiet.includes('customer') && <Alert>No sound has arrived from the other side for a while. If you cannot hear them either, the call audio is the problem, not the transcript.</Alert>}
+      {t.quiet.includes('agent') && <Alert>No sound from your microphone for a while. Check it under "Microphone and speaker".</Alert>}
       <div ref={box} aria-live="polite" style={{ maxHeight: 260, overflowY: 'auto' }}>
         {t.lines.length === 0 ? (running && <p className="hint">Words appear here as they are spoken.</p>) : t.lines.map((l) => (
           <p key={l.key} style={{ margin: '0 0 6px', opacity: l.final ? 1 : 0.6 }}>

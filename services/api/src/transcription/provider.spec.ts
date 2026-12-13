@@ -3,20 +3,28 @@ import { DeepgramProvider } from './provider';
 describe('DeepgramProvider stream address', () => {
   const p = new DeepgramProvider('secret-key', 'https://api.in.deepgram.com');
 
-  it('uses the multilingual mode with hints when a company has several languages, and opts out of training', () => {
+  it('uses the Hindi model for Hindi with English, so no other script can appear, and opts out of training', () => {
     const { url, protocols } = p.stream('short-token', { languages: ['en', 'hi'], sampleRate: 16000 });
     const u = new URL(url);
     expect(u.protocol).toBe('wss:');
     expect(u.host).toBe('api.in.deepgram.com');
     expect(u.pathname).toBe('/v1/listen');
     expect(u.searchParams.get('model')).toBe('nova-3');
-    expect(u.searchParams.get('language')).toBe('multi');
-    expect(u.searchParams.getAll('language_hint')).toEqual(['en', 'hi']);
+    expect(u.searchParams.get('language')).toBe('hi');
+    expect(u.searchParams.getAll('language_hint')).toEqual([]);
+    expect(u.searchParams.get('endpointing')).toBe('300');
     expect(u.searchParams.get('encoding')).toBe('linear16');
     expect(u.searchParams.get('sample_rate')).toBe('16000');
     expect(u.searchParams.get('interim_results')).toBe('true');
     expect(u.searchParams.get('mip_opt_out')).toBe('true');
     expect(protocols).toEqual(['bearer', 'short-token']);
+  });
+
+  it('falls back to the multilingual mode with hints only when Marathi is mixed with others', () => {
+    const u = new URL(p.stream('t', { languages: ['en', 'hi', 'mr'], sampleRate: 16000 }).url);
+    expect(u.searchParams.get('language')).toBe('multi');
+    expect(u.searchParams.getAll('language_hint')).toEqual(['en', 'hi', 'mr']);
+    expect(u.searchParams.get('endpointing')).toBe('100');
   });
 
   it('names the language when there is only one', () => {

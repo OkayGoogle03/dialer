@@ -44,13 +44,19 @@ export class DeepgramProvider implements SpeechToTextProvider {
   stream(token: string, opts: StreamOptions) {
     const p = new URLSearchParams({
       model: 'nova-3', encoding: 'linear16', sample_rate: String(opts.sampleRate), channels: '1',
-      interim_results: 'true', punctuate: 'true', smart_format: 'true', endpointing: '100',
+      interim_results: 'true', punctuate: 'true', smart_format: 'true',
       mip_opt_out: 'true', // the audio and text are not used to train the provider's models
     });
-    // one language: that language; several: the multilingual mode, told which to expect
-    if (opts.languages.length === 1) p.set('language', opts.languages[0] === 'en' ? 'en-IN' : opts.languages[0]);
-    else {
+    // The multilingual mode only takes hints: it can answer in any language it knows (Urdu or Telugu script for a few words of Hindi).
+    // So a fixed language is used where one covers what the company speaks: the Hindi model also takes down the English mixed into it.
+    const spoken = new Set(opts.languages);
+    const fixed = spoken.size === 1 ? (spoken.has('en') ? 'en-IN' : opts.languages[0]) : spoken.has('hi') && [...spoken].every((l) => l === 'en' || l === 'hi') ? 'hi' : null;
+    if (fixed) {
+      p.set('language', fixed);
+      p.set('endpointing', '300'); // a line ends after a real pause, not between two words
+    } else {
       p.set('language', 'multi');
+      p.set('endpointing', '100'); // what the provider advises for switching languages
       for (const l of opts.languages) p.append('language_hint', l);
     }
     return { url: `${this.apiUrl.replace(/^http/, 'ws')}/v1/listen?${p.toString()}`, protocols: ['bearer', token] };
