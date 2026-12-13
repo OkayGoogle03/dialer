@@ -19,6 +19,8 @@ export function recordIncoming(api: Api, accountId: string, from: string, caller
     return chain;
   };
   return {
+    /** the record's id once the server has made it (null if it could not) */
+    id: chain,
     answered: () => (done ? chain : report('answered')),
     finished: (status: 'completed' | 'failed', cause: string) => { if (done) return chain; done = true; return report(status, cause); },
   };

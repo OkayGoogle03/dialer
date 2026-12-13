@@ -1,0 +1,163 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { bearer, ensurePlatformAdmin, ownerConnection, provision, RUN, startApp, TestApp, token } from './support/harness';
+
+const A = `tr-a-${RUN}`;
+const B = `tr-b-${RUN}`;
+const PW = 'transcribe-pass-1234';
+const KEY = 'dg-test-account-key';
+
+describe('Live transcription tokens (TiDB)', () => {
+  let t: TestApp;
+  let fake: http.Server;
+  let platform: string;
+  let admin: string;
+  let adminB: string;
+  let agent: string;
+  let agent2: string;
+  let tenantA: string;
+  let tenantB: string;
+  let accountId: string;
+  let refuse = false;
+  const grants: { auth: string; body: string }[] = [];
+
+  const api = (tok: string) => ({
+    get: (p: string) => t.http.get(`/api/v1${p}`).set(bearer(tok)),
+    post: (p: string, b: unknown = {}) => t.http.post(`/api/v1${p}`).set(bearer(tok)).send(b as object),
+    put: (p: string, b: unknown) => t.http.put(`/api/v1${p}`).set(bearer(tok)).send(b as object),
+    patch: (p: string, b: unknown) => t.http.patch(`/api/v1${p}`).set(bearer(tok)).send(b as object),
+  });
+  const place = async (destination: string) => (await api(agent).post('/softphone/calls', { accountId, destination }).expect(201)).body.callId as string;
+  const move = (callId: string, status: string) => api(agent).patch(`/softphone/calls/${callId}`, { status }).expect(200);
+  const answered = async (destination: string) => { const id = await place(destination); await move(id, 'ringing'); await move(id, 'answered'); return id; };
+  const ask = (tok: string, callId: string, sampleRate = 16000) => api(tok).post('/transcription/token', { callId, sampleRate });
+
+  beforeAll(async () => {
+    // a stand-in for Deepgram's token endpoint
+    fake = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        grants.push({ auth: String(req.headers.authorization), body: Buffer.concat(chunks).toString() });
+        res.statusCode = refuse ? 401 : 200;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(refuse ? JSON.stringify({ err_msg: 'bad key for account 123' }) : JSON.stringify({ access_token: 'short-lived-token', expires_in: 60 }));
+      });
+    });
+    await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
+    process.env.DEEPGRAM_API_KEY = KEY;
+    process.env.DEEPGRAM_API_URL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+    t = await startApp();
+    tenantA = (await provision(t.platformDb, A, `admin@${A}.test`, PW)).tenantId;
+    tenantB = (await provision(t.platformDb, B, `admin@${B}.test`, PW)).tenantId;
+    const pa = await ensurePlatformAdmin(t.platformDb, PW);
+    platform = await token(t.http, pa.slug, pa.email, PW);
+    admin = await token(t.http, A, `admin@${A}.test`, PW);
+    adminB = await token(t.http, B, `admin@${B}.test`, PW);
+    const u1 = (await api(admin).post('/users', { email: `a1@${A}.test`, displayName: 'Agent One', password: PW, roles: ['agent'] }).expect(201)).body;
+    await api(admin).post('/users', { email: `a2@${A}.test`, displayName: 'Agent Two', password: PW, roles: ['agent'] }).expect(201);
+    agent = await token(t.http, A, `a1@${A}.test`, PW);
+    agent2 = await token(t.http, A, `a2@${A}.test`, PW);
+    const server = (await api(admin).post('/call-servers', { name: 'PBX', host: '10.0.0.6', port: 8089, sipRealm: 'pbx.example.test' }).expect(201)).body;
+    await api(admin).put(`/call-servers/${server.id}`, { status: 'active' }).expect(200);
+    accountId = (await api(admin).post('/softphone-accounts', { userId: u1.id, callServerId: server.id, sipId: '5001', password: 'agent-sip-secret-1' }).expect(201)).body.id;
+  });
+
+  afterAll(async () => {
+    delete process.env.DEEPGRAM_API_KEY;
+    delete process.env.DEEPGRAM_API_URL;
+    await t?.close();
+    await new Promise((r) => fake.close(r));
+  });
+
+  it('is off for every company until the platform admin switches it on', async () => {
+    expect((await api(agent).get('/transcription/status').expect(200)).body).toEqual({ enabled: false, ready: true });
+    const id = await answered('9555511111');
+    await ask(agent, id).expect(403);
+    await move(id, 'completed');
+    // a company cannot switch it on for itself, not even its administrator
+    await api(admin).put(`/platform/tenants/${tenantA}/transcription`, { enabled: true, languages: ['en'] }).expect(403);
+    await api(admin).get(`/platform/tenants/${tenantA}/transcription`).expect(403);
+    // and the API's database user cannot write the setting at all
+    await expect(t.db.withTenant(tenantA, (tx) => tx.execute(`INSERT INTO transcription_settings (tenant_id, enabled) VALUES (:tenantId, 1)`))).rejects.toThrow(/denied/i);
+
+    await api(platform).put(`/platform/tenants/${tenantA}/transcription`, { enabled: true, languages: ['en', 'xx'] }).expect(400);
+    await api(platform).put(`/platform/tenants/${tenantA}/transcription`, { enabled: true, languages: [] }).expect(400);
+    const set = await api(platform).put(`/platform/tenants/${tenantA}/transcription`, { enabled: true, languages: ['en', 'hi'] }).expect(200);
+    expect(set.body).toEqual({ enabled: true, languages: ['en', 'hi'], ready: true });
+    expect((await api(agent).get('/transcription/status').expect(200)).body.enabled).toBe(true);
+    // the other company is unchanged
+    expect((await api(adminB).get('/transcription/status').expect(200)).body.enabled).toBe(false);
+  });
+
+  it('gives a short-lived token for the agent\'s own answered call, never the account key, and audits it', async () => {
+    const id = await place('9555522222');
+    await ask(agent, id).expect(409); // not answered yet
+    await move(id, 'ringing');
+    await move(id, 'answered');
+    const before = grants.length;
+    const res = await ask(agent, id).expect(200);
+    expect(res.body).toMatchObject({ provider: 'deepgram', expiresIn: 60, sampleRate: 16000, protocols: ['bearer', 'short-lived-token'] });
+    expect(res.body.url).toContain('language=multi');
+    expect(res.body.url).toContain('mip_opt_out=true');
+    expect(JSON.stringify(res.body)).not.toContain(KEY);
+    expect(grants.slice(before)).toEqual([{ auth: `Token ${KEY}`, body: JSON.stringify({ ttl_seconds: 60 }) }]);
+    await ask(agent, id, 44100).expect(400);
+
+    const oc = await ownerConnection();
+    const [rows] = await oc.query(`SELECT metadata FROM audit_logs WHERE tenant_id = ? AND action = 'transcription.token_issued' AND entity_id = ?`, [tenantA, id]);
+    expect((rows as unknown[]).length).toBe(1);
+    await oc.end();
+    await move(id, 'completed');
+    await ask(agent, id).expect(409); // the call is over
+  });
+
+  it('refuses a call that is not the caller\'s own, in the same company or another', async () => {
+    const id = await answered('9555533333');
+    await ask(agent2, id).expect(404);
+    await ask(admin, id).expect(404); // not even the administrator speaks for an agent
+    await api(platform).put(`/platform/tenants/${tenantB}/transcription`, { enabled: true, languages: ['en'] }).expect(200);
+    await ask(adminB, id).expect(404);
+    await move(id, 'completed');
+  });
+
+  it('stops when the customer has refused transcription, and only then', async () => {
+    await api(agent).post('/consents', { phone: '9555544444', type: 'calling', status: 'granted', source: 'web form' }).expect(201);
+    const id = await answered('9555544444');
+    await ask(agent, id).expect(200);
+    await api(agent).post('/consents', { phone: '9555544444', type: 'recording', status: 'withdrawn', source: 'said no on the call' }).expect(201);
+    const res = await ask(agent, id).expect(403);
+    expect(res.body.error.message).toContain('refused');
+    // refusing transcription is not an opt-out from calls
+    expect((await api(agent).post('/dnc/check', { phone: '9555544444' }).expect(200)).body.callable).toBe(true);
+    await move(id, 'completed');
+  });
+
+  it('limits restarts on one call, and reports a provider failure without its details', async () => {
+    const id = await answered('9555555555');
+    refuse = true;
+    const failed = await ask(agent, id).expect(503);
+    expect(failed.body.error.message).toBe('The speech-to-text service refused the request (HTTP 401)');
+    expect(JSON.stringify(failed.body)).not.toContain('account 123');
+    refuse = false;
+    const oc = await ownerConnection();
+    for (let i = 0; i < 40; i++) await oc.query(`INSERT INTO audit_logs (id, tenant_id, action, entity_type, entity_id) VALUES (UUID(), ?, 'transcription.token_issued', 'call_session', ?)`, [tenantA, id]);
+    await oc.end();
+    await ask(agent, id).expect(429);
+    await move(id, 'completed');
+  });
+
+  it('says so when the server has no key', async () => {
+    delete process.env.DEEPGRAM_API_KEY;
+    const bare = await startApp();
+    try {
+      const tok = await token(bare.http, A, `a1@${A}.test`, PW);
+      expect((await bare.http.get('/api/v1/transcription/status').set(bearer(tok)).expect(200)).body).toEqual({ enabled: true, ready: false });
+      const id = await answered('9555566666');
+      await bare.http.post('/api/v1/transcription/token').set(bearer(tok)).send({ callId: id, sampleRate: 8000 }).expect(503);
+    } finally {
+      process.env.DEEPGRAM_API_KEY = KEY;
+      await bare.close();
+    }
+  });
+});

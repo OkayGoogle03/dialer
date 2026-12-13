@@ -32,6 +32,8 @@ class AudioBridge {
   private pos = 0;
   private src: MediaStreamAudioSourceNode | null = null;
   private proc: ScriptProcessorNode | null = null;
+  /** listens to both directions (live transcription); it never changes them */
+  tap: ((speaker: 'agent' | 'customer', pcm: Int16Array) => void) | null = null;
 
   // "ideal": a remembered device that is no longer plugged in falls back to the default one instead of failing the call
   private open = (mic: string) => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(mic ? { deviceId: { ideal: mic } } : {}) }, video: false });
@@ -67,7 +69,7 @@ class AudioBridge {
         acc += input[i]; n++;
         if (n >= ratio) { out.push(Math.max(-32768, Math.min(32767, Math.round((acc / n) * 32767)))); acc = 0; n -= ratio; if (n < 0) n = 0; }
       }
-      while (out.length >= 160) { sip.sendAudio(Int16Array.from(out.slice(0, 160)).buffer); out = out.slice(160); }
+      while (out.length >= 160) { const frame = Int16Array.from(out.slice(0, 160)); try { this.tap?.('agent', frame); } catch { /* listening must never disturb the call */ } sip.sendAudio(frame.buffer); out = out.slice(160); }
       const o = e.outputBuffer.getChannelData(0); // playback of what the desktop app decoded
       for (let i = 0; i < o.length; i++) {
         const a = this.queue[Math.floor(this.pos)]; const b = this.queue[Math.floor(this.pos) + 1] ?? a;
@@ -80,11 +82,12 @@ class AudioBridge {
     };
     this.src = src; this.proc = proc;
     src.connect(proc); proc.connect(ctx.destination);
-    this.offs.push(sip.onAudio((buf) => { const pcm = new Int16Array(buf); for (let i = 0; i < pcm.length; i++) this.queue.push(pcm[i]); }));
+    this.offs.push(sip.onAudio((buf) => { const pcm = new Int16Array(buf); try { this.tap?.('customer', pcm); } catch { /* listening must never disturb the call */ } for (let i = 0; i < pcm.length; i++) this.queue.push(pcm[i]); }));
   }
 
   stop() {
     this.offs.forEach((f) => f()); this.offs = [];
+    this.tap = null;
     this.stream?.getTracks().forEach((t) => t.stop()); this.stream = null;
     void this.ctx?.close(); this.ctx = null; this.queue = []; this.pos = 0;
   }
@@ -97,6 +100,7 @@ export class NativeSession extends Emitter {
   constructor(private sip: NativeSip, private audio: AudioBridge, private sound?: () => { mic: string; speaker: string }) { super(); }
   setInput(mic: string) { return this.audio.setInput(mic); }
   setOutput(speaker: string) { return this.audio.setOutput(speaker); }
+  setTap(tap: AudioBridge['tap']) { this.audio.tap = tap; }
   terminate() { void this.sip.hangup(); }
   answer() { void this.sip.answer(); }
   mute() { void this.sip.mute(true); }

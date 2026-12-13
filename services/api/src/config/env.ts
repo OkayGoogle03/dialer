@@ -41,6 +41,17 @@ export interface AppConfig {
   tenantStatusCacheSeconds: number;
   /** Webhooks and connection tests. allowPrivateTargets is for development and tests only: in production a saved address must be on the public internet. */
   integrations: { allowPrivateTargets: boolean; retryDelayMs: number };
+  /** Live call transcription. The key is a secret from the host environment only; without it the feature cannot be used. */
+  stt: { apiKey?: string; apiUrl: string };
+}
+
+const DEEPGRAM_HOST = /^https:\/\/api(\.(eu|in|au|us))?\.deepgram\.com$/;
+
+/** Only Deepgram's own hosts in production, so a changed setting cannot send the key somewhere else. Tests point it at a local stand-in. */
+function sttUrl(value: string | undefined, production: boolean): string {
+  const url = (value || 'https://api.deepgram.com').replace(/\/+$/, '');
+  if (DEEPGRAM_HOST.test(url) || (!production && /^http:\/\/127\.0\.0\.1:\d+$/.test(url))) return url;
+  throw new Error('Invalid configuration: DEEPGRAM_API_URL must be one of the https://api[.eu|.in|.au|.us].deepgram.com hosts');
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -100,6 +111,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     natsUrl: env.NATS_URL || undefined,
     outboxRelayEnabled: env.OUTBOX_RELAY_ENABLED === 'true',
     tenantStatusCacheSeconds: int('TENANT_STATUS_CACHE_SECONDS', env.TENANT_STATUS_CACHE_SECONDS, 15, 0, 300),
+    stt: { apiKey: env.DEEPGRAM_API_KEY || undefined, apiUrl: sttUrl(env.DEEPGRAM_API_URL, env.NODE_ENV === 'production') },
     integrations: { allowPrivateTargets: env.WEBHOOK_ALLOW_PRIVATE === 'true' && env.NODE_ENV !== 'production', retryDelayMs: int('WEBHOOK_RETRY_DELAY_MS', env.WEBHOOK_RETRY_DELAY_MS, 1000, 0, 60000) },
   };
 }

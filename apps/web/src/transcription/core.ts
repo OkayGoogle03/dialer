@@ -1,0 +1,61 @@
+/* The parts of live transcription that have no browser in them: time keeping, reading the provider's messages, and the list of lines. */
+
+export type Speaker = 'agent' | 'customer';
+export interface Line { key: string; speaker: Speaker; startMs: number; endMs: number; text: string; final: boolean }
+
+/**
+ * The provider counts time only over the audio it received. While nothing is sent (muted, on hold, reconnecting) its clock stands
+ * still, so every piece of audio is noted with the moment of the call it belongs to, and provider times are translated back.
+ */
+export class StreamClock {
+  private parts: { from: number; to: number; callMs: number }[] = [];
+  private sent = 0; // milliseconds of audio given to the current stream
+
+  /** `callMs`: when in the call this piece of audio started. */
+  add(callMs: number, durationMs: number) {
+    const last = this.parts[this.parts.length - 1];
+    // joined while it simply carries on; a gap of more than a quarter second starts a new part
+    if (last && Math.abs(callMs - (last.callMs + (last.to - last.from))) < 250) last.to += durationMs;
+    else this.parts.push({ from: this.sent, to: this.sent + durationMs, callMs });
+    this.sent += durationMs;
+  }
+
+  /** The moment of the call for a time the provider reports (milliseconds into its stream). */
+  toCall(streamMs: number): number {
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      if (streamMs >= p.from) return Math.round(p.callMs + Math.min(streamMs, p.to) - p.from);
+    }
+    return Math.round(this.parts[0]?.callMs ?? streamMs);
+  }
+
+  /** A new connection starts its own clock at zero. */
+  reset() { this.parts = []; this.sent = 0; }
+}
+
+export interface Heard { text: string; final: boolean; startMs: number; endMs: number }
+
+/** One streaming result from the provider, or null for every other kind of message. */
+export function parseResult(raw: string): Heard | null {
+  let m: { type?: string; is_final?: boolean; start?: number; duration?: number; channel?: { alternatives?: { transcript?: string }[] } };
+  try { m = JSON.parse(raw); } catch { return null; }
+  if (m?.type !== 'Results') return null;
+  const text = m.channel?.alternatives?.[0]?.transcript?.trim() ?? '';
+  const startMs = (m.start ?? 0) * 1000;
+  return { text, final: !!m.is_final, startMs, endMs: startMs + (m.duration ?? 0) * 1000 };
+}
+
+/**
+ * The lines on screen. Each speaker has at most one unfinished line, replaced as the words firm up; a final result takes its place.
+ * Lines are ordered by when they were said, so two speakers talking over each other stay readable.
+ */
+export function addHeard(lines: Line[], speaker: Speaker, h: Heard, seq: number): Line[] {
+  const rest = lines.filter((l) => !(l.speaker === speaker && !l.final));
+  if (!h.text) return h.final ? rest : lines;
+  const line: Line = { key: `${speaker}-${h.final ? seq : 'live'}`, speaker, startMs: h.startMs, endMs: h.endMs, text: h.text, final: h.final };
+  return [...rest, line].sort((a, b) => a.startMs - b.startMs);
+}
+
+/** What may be sent right now. Muted: the agent's audio is not sent. On hold: nothing from either side is. */
+export const maySend = (speaker: Speaker, call: { state: string; muted: boolean; held?: boolean }) =>
+  call.state === 'in_call' && !call.held && !(speaker === 'agent' && call.muted);

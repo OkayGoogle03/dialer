@@ -23,7 +23,7 @@ export interface SoftphoneConfig { accounts: SoftphoneAccount[]; dialOptions: Di
 
 export type RegState = 'idle' | 'connecting' | 'registered' | 'failed' | 'unavailable';
 export type CallState = 'idle' | 'dialing' | 'ringing' | 'in_call' | 'incoming';
-export interface ActiveCall { state: CallState; number: string; direction: 'out' | 'in'; startedAt: number | null; muted: boolean; /** the other side is on hold */ held?: boolean; callerName?: string; /** Answer was pressed and the call is being connected */ answering?: boolean; callId: string | null; note: string | null; /** the call server itself is sending ringing audio (183 with media), so no local ringback is played */ earlyMedia?: boolean; /** the note reports a normal / successful end (shown as a success message, not an error) */ noteOk?: boolean }
+export interface ActiveCall { state: CallState; number: string; direction: 'out' | 'in'; startedAt: number | null; muted: boolean; /** the other side is on hold */ held?: boolean; /** the call's record on the server, for received calls too (callId is only set for dialled ones) */ recordId?: string | null; callerName?: string; /** Answer was pressed and the call is being connected */ answering?: boolean; callId: string | null; note: string | null; /** the call server itself is sending ringing audio (183 with media), so no local ringback is played */ earlyMedia?: boolean; /** the note reports a normal / successful end (shown as a success message, not an error) */ noteOk?: boolean }
 
 const IDLE_CALL: ActiveCall = { state: 'idle', number: '', direction: 'out', startedAt: null, muted: false, callId: null, note: null };
 /** Agents pick up an admin's IP change within this time even if the connection never drops. */
@@ -131,12 +131,13 @@ export function useSoftphone() {
 
   const wireSession = useCallback((s: any, base: ActiveCall) => {
     session.current = s;
-    setCall(base);
+    setCall({ ...base, recordId: base.callId });
     // do not wait for the browser to try every network route before sending the offer / answer (iceHurry.ts)
     s.on('icecandidate', createIceHurry({ relayExpected: hasRelay(configRef.current?.iceServers) }));
     s.on('getusermediafailed', (e: any) => setError(`The microphone could not be opened (${e?.name ?? e?.message ?? 'unknown reason'}). Check it under "Microphone and speaker" on the Softphone, and allow the microphone for this site.`));
     // received calls are recorded for the call history
     const log = base.direction === 'in' && accountRef.current ? recordIncoming(api, accountRef.current.id, base.number, base.callerName) : null;
+    void log?.id.then((id) => { if (id && session.current === s) setCall((c) => ({ ...c, recordId: id })); });
     let rejectedHere = false;
     if (log) {
       s.on('accepted', () => log.answered());
@@ -455,7 +456,15 @@ export function useSoftphone() {
 
   const sendDtmf = useCallback((tone: string) => { try { session.current?.sendDTMF(tone); } catch { /* not connected */ } }, []);
 
+  /** Where the sound of the current call can be listened to (live transcription). Stable, so listeners do not restart on every render. */
+  const media = useCallback(() => {
+    const s = session.current;
+    if (!s) return null;
+    if (typeof s.setTap === 'function') return { kind: 'native' as const, session: s };
+    return s.connection ? { kind: 'browser' as const, pc: s.connection as RTCPeerConnection } : null;
+  }, []);
+
   const alerts = useCallAlerts(call, reg === 'registered');
 
-  return { voice, relayConfigured: hasRelay(config?.iceServers), alerts, devices, micId, setMicId, speakerId, setSpeakerId, grantMic, sinkSupported, chooseSound, config, account, accountId: account?.id ?? '', setAccountId, reg, regError, call, error, setError, loaded, dial, dialItem, hangup, answer, mute, hold, sendDtmf, refresh, audio };
+  return { voice, relayConfigured: hasRelay(config?.iceServers), alerts, devices, micId, setMicId, speakerId, setSpeakerId, grantMic, sinkSupported, chooseSound, config, account, accountId: account?.id ?? '', setAccountId, reg, regError, call, error, setError, loaded, dial, dialItem, hangup, answer, mute, hold, media, sendDtmf, refresh, audio };
 }

@@ -20,7 +20,7 @@ export class LeadFileError extends Error {}
 
 /** Splits CSV text into rows. Handles quotes, doubled quotes, line breaks inside quotes, a BOM, and , ; or tab as the separator. */
 export function parseCsv(input: string): string[][] {
-  const text = input.replace(/^﻿/, '');
+  const text = input.replace(/^\uFEFF/, '');
   const first = text.split(/\r?\n/, 1)[0] ?? '';
   const sep = [',', ';', '\t'].map((s) => ({ s, n: first.split(s).length })).sort((a, b) => b.n - a.n)[0].s;
   const rows: string[][] = [];

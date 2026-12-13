@@ -3,7 +3,7 @@ import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextFie
 import { api, ConsentView } from '../api/client';
 import { errText, Notice } from '../components/kit';
 
-const TYPES = [{ value: 'calling', label: 'Calls' }, { value: 'sms', label: 'SMS' }, { value: 'email', label: 'Email' }];
+const TYPES = [{ value: 'calling', label: 'Calls' }, { value: 'sms', label: 'SMS' }, { value: 'email', label: 'Email' }, { value: 'recording', label: 'Transcription' }];
 const STATUS = [{ value: 'granted', label: 'Agreed' }, { value: 'withdrawn', label: 'Withdrawn' }];
 
 export function ConsentPage() {

@@ -26,6 +26,7 @@ const API_GRANTS = {
   sip_providers: 'SELECT',
   subscriptions: 'SELECT',
   platform_admins: 'SELECT',
+  transcription_settings: 'SELECT', // only the platform admin switches transcription on (it costs money)
   audit_logs: 'SELECT, INSERT',
   outbox_events: 'INSERT',
   role_permissions: 'SELECT, INSERT, DELETE',

@@ -136,7 +136,7 @@ export interface LeadDetail extends LeadView { history: LeadHistoryEntry[] }
 export interface LeadPage { items: LeadView[]; total: number; page: number; pageSize: number }
 export interface LeadImportResult { total: number; created: number; duplicates: number; invalid: number; errors: { row: number; reason: string }[] }
 
-export const CONSENT_TYPES = ['calling', 'sms', 'email'] as const;
+export const CONSENT_TYPES = ['calling', 'sms', 'email', 'recording'] as const;
 export type ConsentType = (typeof CONSENT_TYPES)[number];
 export const CALLBACK_STATUSES = ['pending', 'done', 'cancelled'] as const;
 export type CallbackStatus = (typeof CALLBACK_STATUSES)[number];
@@ -168,3 +168,10 @@ export interface CampaignQueue {
 }
 export interface CallerLookup { found: boolean; leadId: string | null; name: string | null; status: LeadStatus | null; campaignName: string | null; assignedToMe: boolean }
 export interface MissedCall { id: string; from: string; at: string; leadName: string | null; agentName: string | null }
+
+export const TRANSCRIPTION_LANGUAGES = ['en', 'hi', 'mr'] as const;
+export type TranscriptionLanguage = (typeof TRANSCRIPTION_LANGUAGES)[number];
+export interface TranscriptionStatus { enabled: boolean; ready: boolean }
+export interface TranscriptionSettingsView { enabled: boolean; languages: string[]; ready: boolean }
+/** What a softphone needs to stream one call's audio for a short while. */
+export interface TranscriptionGrant { provider: string; url: string; protocols: string[]; expiresIn: number; sampleRate: number }

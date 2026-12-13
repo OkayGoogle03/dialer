@@ -1,0 +1,27 @@
+# Live call transcription
+
+State: **Phase 1, a trial.** Live text of an answered call is shown to the agent on the Softphone and the Agent Console. Nothing is saved.
+
+## How it works
+1. The platform admin switches it on per company (Platform → Tenants → Transcription) and picks the languages. Off by default. The API's database user cannot change this setting.
+2. When a call is answered the browser asks `POST /api/v1/transcription/token` for a short-lived token. The server checks: feature on, the call is the person's own and still answered, the customer has not refused (`consents.type = 'recording'`), and no more than 40 tokens for one call. Each token is audited.
+3. The browser opens one stream to Deepgram per speaker. Browser calls: the sent and received tracks through `public/pcm-worklet.js` (16 kHz). Windows app: the engine's own PCM (8 kHz).
+4. Muted: the agent's audio is not sent (the customer's still is). On hold: nothing is sent. Every connection sets `mip_opt_out=true`.
+
+The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` may select a regional Deepgram host.
+
+## Before a real test
+1. Add a dedicated Member-role key with an expiry date to `.env` as `DEEPGRAM_API_KEY`.
+2. `node --env-file=.env scripts/deepgram-probe.mjs` — confirms a browser-style connection accepts the short-lived token, which Deepgram's documentation does not state.
+3. Apply `0021_transcription_settings.sql` to the database the app uses, and grant: `SELECT` to `dialer_api`, `SELECT, INSERT, UPDATE, DELETE` to `dialer_platform`.
+
+## Test a call
+1. Switch transcription on for the company.
+2. Two people, both with headsets, on two test extensions. Sign in, open the Softphone and call.
+3. Speak English and Hindi in turn, then over each other. Check speaker labels and times.
+4. Mute, then hold: no new text for the muted side / either side. Unmute and resume: text continues with correct times.
+5. Change microphone during the call. Drop the network for a few seconds.
+6. Press "Caller said no" on a call to a real phone number: text stops, and the next call to that number is not transcribed.
+
+## Not yet
+Saving, masking, Call History (Phase 2). Metrics, phrase alerts, supervisor view (Phase 3).

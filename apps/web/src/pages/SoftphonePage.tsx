@@ -1,3 +1,4 @@
+import { TranscriptPanel } from '../transcription/TranscriptPanel';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField, confirmDialog } from '@dialer/ui';
@@ -154,6 +155,7 @@ export function SoftphonePage() {
             </form>
           )}
         </Card>
+        <TranscriptPanel />
         <Card title="Recent calls" className="sp-calls">
           <div className="sp-scroll"><DataTable rows={log} rowKey={(c) => c.id} empty="No calls yet."
             columns={[

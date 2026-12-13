@@ -293,7 +293,7 @@ export class ReportsService {
   async csv(actor: AuthUser, key: string, f: ReportFilters) {
     const r = await this.run(actor, key, f);
     const lines = [r.columns.map((c) => csvCell(c.label)).join(','), ...r.rows.map((row) => r.columns.map((c) => csvCell(cellText(c, row[c.key]))).join(','))];
-    return { buffer: Buffer.from(`﻿${lines.join('\r\n')}\r\n`, 'utf8'), filename: `${key}_${r.from}_${r.to}.csv`, type: 'text/csv; charset=utf-8' };
+    return { buffer: Buffer.from(`\uFEFF${lines.join('\r\n')}\r\n`, 'utf8'), filename: `${key}_${r.from}_${r.to}.csv`, type: 'text/csv; charset=utf-8' };
   }
 
   async xlsx(actor: AuthUser, key: string, f: ReportFilters) {

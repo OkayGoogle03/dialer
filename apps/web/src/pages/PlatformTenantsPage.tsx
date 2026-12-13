@@ -28,6 +28,8 @@ export function PlatformTenantsPage() {
     return () => clearTimeout(t);
   }, [load]);
 
+  const [speech, setSpeech] = useState<TenantSummary | null>(null);
+
   async function suspend(t: TenantSummary) {
     const reason = await promptDialog({ title: `Suspend ${t.name}?`, message: 'All its users will be signed out.', inputLabel: 'Reason', minLength: 3, confirmLabel: 'Suspend', danger: true });
     if (!reason || reason.trim().length < 3) return;
@@ -59,6 +61,7 @@ export function PlatformTenantsPage() {
             options={[{ value: '', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'suspended', label: 'Suspended' }, { value: 'closed', label: 'Closed' }]} />
         </div>
       </div>
+      {speech && <TranscriptionSettings key={speech.id} tenant={speech} onClose={() => setSpeech(null)} />}
       <DataTable
         rows={page?.items ?? null}
         error={error}
@@ -72,7 +75,7 @@ export function PlatformTenantsPage() {
           { key: 'created', header: 'Created', render: (t) => new Date(t.createdAt).toLocaleDateString() },
           {
             key: 'actions', header: '', render: (t) => t.isPlatform ? null : t.status === 'active'
-              ? <Button size="small" variant="danger" onClick={() => suspend(t)}>Suspend</Button>
+              ? <div className="row"><Button size="small" variant="secondary" onClick={() => setSpeech(t)}>Transcription</Button><Button size="small" variant="danger" onClick={() => suspend(t)}>Suspend</Button></div>
               : t.status === 'suspended' ? <Button size="small" variant="secondary" onClick={() => reactivate(t)}>Reactivate</Button> : null,
           },
         ]}
@@ -117,6 +120,45 @@ function CreateTenantForm({ onCreated }: { onCreated: () => void }) {
         <TextField label="Admin initial password" type="password" autoComplete="new-password" value={f.adminPassword} onChange={set('adminPassword')} error={errs.adminPassword} hint="At least 12 characters with a letter and a digit." />
         <Button busy={busy}>Create tenant</Button>
       </form>
+    </Card>
+  );
+}
+
+const SPEECH_LANGUAGES = [{ value: 'en', label: 'English' }, { value: 'hi', label: 'Hindi' }, { value: 'mr', label: 'Marathi' }];
+
+/** Live call transcription for one company. Only the platform admin can change it: the platform pays for every minute. */
+function TranscriptionSettings({ tenant, onClose }: { tenant: TenantSummary; onClose: () => void }) {
+  const [f, setF] = useState<{ enabled: boolean; languages: string[]; ready: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.get<{ enabled: boolean; languages: string[]; ready: boolean }>(`/platform/tenants/${tenant.id}/transcription`).then(setF).catch((e) => setError(e instanceof ApiError ? e.message : 'Failed to load'));
+  }, [tenant.id]);
+
+  async function save() {
+    if (!f) return;
+    if (!f.languages.length) return setError('Choose at least one language');
+    setBusy(true); setError(null);
+    try { await api.put(`/platform/tenants/${tenant.id}/transcription`, { enabled: f.enabled, languages: f.languages }); setSaved(true); } catch (e) { setError(e instanceof ApiError ? e.message : 'Save failed'); } finally { setBusy(false); }
+  }
+  const toggle = (v: string) => f && (setSaved(false), setF({ ...f, languages: f.languages.includes(v) ? f.languages.filter((x) => x !== v) : [...f.languages, v] }));
+
+  return (
+    <Card title={`Live transcription: ${tenant.name}`}>
+      {error && <Alert>{error}</Alert>}
+      {saved && <Alert tone="success">Saved. Signed-in agents see the change after they reload.</Alert>}
+      {!f ? <p className="hint">Loading…</p> : (
+        <>
+          {!f.ready && <Alert>The server has no speech-to-text key yet (DEEPGRAM_API_KEY), so nothing is transcribed.</Alert>}
+          <div className="field"><label><input type="checkbox" checked={f.enabled} onChange={(e) => { setSaved(false); setF({ ...f, enabled: e.target.checked }); }} /> Switched on for this company</label></div>
+          <div className="field"><label>Languages spoken on calls</label>
+            <div className="checks">{SPEECH_LANGUAGES.map((l) => <label key={l.value}><input type="checkbox" checked={f.languages.includes(l.value)} onChange={() => toggle(l.value)} /> {l.label}</label>)}</div>
+          </div>
+          <p className="hint">Each call uses two streams (agent and customer), billed by the speech-to-text provider per minute. Call audio is sent to that provider; nothing is stored by Dialer.</p>
+          <div className="row"><Button busy={busy} onClick={save}>Save</Button><Button variant="secondary" onClick={onClose}>Close</Button></div>
+        </>
+      )}
     </Card>
   );
 }

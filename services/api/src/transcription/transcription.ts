@@ -1,0 +1,138 @@
+import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, HttpException, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { TRANSCRIPTION_LANGUAGES, type TranscriptionGrant, type TranscriptionSettingsView, type TranscriptionStatus } from '@dialer/shared-types';
+import { ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsUUID } from 'class-validator';
+import { AuditService } from '../audit/audit.service';
+import type { AuthUser, RequestContext } from '../common/auth/auth.types';
+import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/decorators';
+import { APP_CONFIG, AppConfig } from '../config/env';
+import { Database, PlatformDatabase, Row, SqlRunner } from '../database/database';
+import { dncKey } from '../leads/eligibility';
+import { PlatformAdminGuard } from '../platform/platform.guard';
+import { DeepgramProvider, SpeechToTextError, SpeechToTextProvider } from './provider';
+
+/** How long a token may be used to OPEN a stream. A stream that is open stays open after it; a reconnect asks for a new one. */
+const TOKEN_TTL_SECONDS = 60;
+/** A call reported as answered longer ago than this is treated as stale: its end was probably never reported. */
+const MAX_CALL_HOURS = 4;
+/** Reconnects are normal, endless token requests for one call are not. */
+export const MAX_TOKENS_PER_CALL = 40;
+
+export class TokenDto {
+  @ApiProperty() @IsUUID() callId: string;
+  @ApiProperty({ enum: [8000, 16000] }) @IsIn([8000, 16000]) sampleRate: 8000 | 16000;
+}
+export class SettingsDto {
+  @ApiProperty() @IsBoolean() enabled: boolean;
+  @ApiProperty({ enum: TRANSCRIPTION_LANGUAGES, isArray: true }) @IsArray() @ArrayMinSize(1) @ArrayUnique() @IsIn([...TRANSCRIPTION_LANGUAGES], { each: true }) languages: string[];
+}
+
+const languagesOf = (r: Row | undefined) => String(r?.languages ?? 'en,hi').split(',').filter((l) => (TRANSCRIPTION_LANGUAGES as readonly string[]).includes(l));
+
+@Injectable()
+export class TranscriptionService {
+  private readonly provider: SpeechToTextProvider | null;
+
+  constructor(private readonly db: Database, private readonly platformDb: PlatformDatabase, private readonly audit: AuditService, @Inject(APP_CONFIG) config: AppConfig) {
+    this.provider = config.stt.apiKey ? new DeepgramProvider(config.stt.apiKey, config.stt.apiUrl) : null;
+  }
+
+  private async settings(tx: SqlRunner) {
+    const [r] = await tx.query(`SELECT enabled, languages FROM transcription_settings WHERE tenant_id = :tenantId`);
+    return { enabled: !!r?.enabled, languages: languagesOf(r) };
+  }
+
+  /** Whether the screen should offer transcription at all. */
+  status(actor: AuthUser): Promise<TranscriptionStatus> {
+    return this.db.withTenant(actor.tenantId, async (tx) => ({ enabled: (await this.settings(tx)).enabled, ready: this.provider !== null }));
+  }
+
+  /**
+   * A token for the person's own, answered call, for a company that has the feature, when the customer has not refused.
+   * "Answered" is what the softphone reported (there are no call server events yet), so the other limits matter too.
+   */
+  async token(actor: AuthUser, dto: TokenDto, ctx: RequestContext): Promise<TranscriptionGrant> {
+    const languages = await this.db.withTenant(actor.tenantId, async (tx) => {
+      const s = await this.settings(tx);
+      if (!s.enabled) throw new ForbiddenException('Live transcription is not switched on for your company');
+      const [call] = await tx.query(
+        `SELECT direction, status, from_number, to_number, metadata, ended_at, answered_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${MAX_CALL_HOURS} HOUR) AS stale
+           FROM call_sessions WHERE tenant_id = :tenantId AND id = :id AND user_id = :me`, { id: dto.callId, me: actor.userId });
+      if (!call) throw new NotFoundException('Call not found');
+      if (call.status !== 'answered' || call.ended_at || Number(call.stale) === 1) throw new ConflictException('Transcription is only for a call that is answered and still going on');
+      const meta = typeof call.metadata === 'string' ? JSON.parse(call.metadata) : (call.metadata ?? {});
+      // the number as the person typed it: the dialled one carries the call server's prefix
+      const key = dncKey(String(call.direction === 'inbound' ? call.from_number : (meta.entered ?? call.to_number) ?? ''));
+      if (key) {
+        const [c] = await tx.query(`SELECT status FROM consents WHERE tenant_id = :tenantId AND phone = :p AND type = 'recording' ORDER BY created_at DESC, id DESC LIMIT 1`, { p: key });
+        if (c?.status === 'withdrawn') throw new ForbiddenException('This customer has refused transcription');
+      }
+      const [{ n }] = await tx.query(`SELECT COUNT(*) AS n FROM audit_logs WHERE tenant_id = :tenantId AND entity_type = 'call_session' AND entity_id = :id AND action = 'transcription.token_issued'`, { id: dto.callId });
+      if (Number(n) >= MAX_TOKENS_PER_CALL) throw new HttpException('Too many transcription restarts for this call', 429);
+      if (!this.provider) throw new ServiceUnavailableException('Transcription is not set up on the server yet');
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'transcription.token_issued', entityType: 'call_session', entityId: dto.callId }, ctx);
+      return s.languages;
+    });
+    // outside the transaction: no database connection is held while another service answers
+    const provider = this.provider!;
+    let granted: { token: string; expiresIn: number };
+    try { granted = await provider.grant(TOKEN_TTL_SECONDS); } catch (e) {
+      if (e instanceof SpeechToTextError) throw new ServiceUnavailableException(e.message);
+      throw e;
+    }
+    return { provider: provider.name, expiresIn: granted.expiresIn, sampleRate: dto.sampleRate, ...provider.stream(granted.token, { languages, sampleRate: dto.sampleRate }) };
+  }
+
+  // ---------------------------------------------------------------- platform admin
+  getSettings(tenantId: string): Promise<TranscriptionSettingsView> {
+    return this.platformDb.withPlatform(async (tx) => {
+      await this.tenant(tx, tenantId);
+      const [r] = await tx.query(`SELECT enabled, languages FROM transcription_settings WHERE tenant_id = :t`, { t: tenantId });
+      return { enabled: !!r?.enabled, languages: languagesOf(r), ready: this.provider !== null };
+    });
+  }
+
+  setSettings(actor: AuthUser, tenantId: string, dto: SettingsDto, ctx: RequestContext): Promise<TranscriptionSettingsView> {
+    return this.platformDb.withPlatform(async (tx) => {
+      await this.tenant(tx, tenantId);
+      await tx.execute(
+        `INSERT INTO transcription_settings (tenant_id, enabled, languages, updated_by) VALUES (:t, :e, :l, :u)
+         ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), languages = VALUES(languages), updated_by = VALUES(updated_by)`,
+        { t: tenantId, e: dto.enabled ? 1 : 0, l: dto.languages.join(','), u: actor.userId });
+      await this.audit.logForTenant(tx, tenantId, { actorUserId: actor.userId, actorTenantId: actor.tenantId, action: 'transcription.settings_changed', entityType: 'tenant', entityId: tenantId, metadata: { enabled: dto.enabled, languages: dto.languages } }, ctx);
+      return { enabled: dto.enabled, languages: dto.languages, ready: this.provider !== null };
+    });
+  }
+
+  private async tenant(tx: SqlRunner, id: string) {
+    if (!(await tx.query(`SELECT 1 FROM tenants WHERE id = :t AND deleted_at IS NULL`, { t: id })).length) throw new NotFoundException('Tenant not found');
+  }
+}
+
+@ApiTags('transcription')
+@ApiBearerAuth()
+@Controller({ path: 'transcription', version: '1' })
+export class TranscriptionController {
+  constructor(private readonly svc: TranscriptionService) {}
+
+  @Get('status') @RequirePermissions('calls:make')
+  status(@CurrentUser() u: AuthUser) { return this.svc.status(u); }
+
+  @Post('token') @HttpCode(200) @Throttle({ default: { limit: 30, ttl: 60_000 } }) @RequirePermissions('calls:make')
+  token(@CurrentUser() u: AuthUser, @Body() dto: TokenDto, @ReqContext() ctx: RequestContext) { return this.svc.token(u, dto, ctx); }
+}
+
+@ApiTags('platform')
+@ApiBearerAuth()
+@UseGuards(PlatformAdminGuard)
+@Controller({ path: 'platform/tenants', version: '1' })
+export class PlatformTranscriptionController {
+  constructor(private readonly svc: TranscriptionService) {}
+
+  @Get(':id/transcription')
+  get(@Param('id', ParseUUIDPipe) id: string) { return this.svc.getSettings(id); }
+
+  @Put(':id/transcription')
+  set(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SettingsDto, @ReqContext() ctx: RequestContext) { return this.svc.setSettings(u, id, dto, ctx); }
+}

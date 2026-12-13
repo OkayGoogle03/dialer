@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 import { useSharedSoftphone } from '../softphone/SoftphoneContext';
 import { statusLabel } from './LeadDetail';
+import { TranscriptPanel } from '../transcription/TranscriptPanel';
 
 const STATE_LABEL: Record<string, string> = { logged_out: 'Logged out', available: 'Available', ringing: 'Ringing', in_call: 'In call', after_call_work: 'After-call work', break: 'On break', offline: 'Offline' };
 const CALL_LABEL: Record<string, string> = { idle: 'No call', dialing: 'Dialling…', ringing: 'Ringing…', in_call: 'In call', incoming: 'Incoming call' };
@@ -111,6 +112,7 @@ export function AgentConsolePage() {
         <Alert tone="success">Calling {current.lead.name} in {countdown} seconds. <Button size="small" variant="secondary" onClick={() => setCountdown(null)}>Cancel</Button></Alert>
       )}
       <Inbound sp={sp} />
+      <TranscriptPanel />
 
       {current ? (
         <div className="dash">

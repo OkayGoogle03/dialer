@@ -61,7 +61,7 @@ export class DncService {
   async exportCsv(actor: AuthUser, f: DncQuery) {
     const rows = await this.db.withTenant(actor.tenantId, (tx) => { const { sql, p } = this.filter(f); return tx.query(`${DNC_SQL}${sql} ORDER BY d.created_at DESC, d.id LIMIT 50000`, p); });
     const lines = ['Phone,Reason,Source,Added by,Added on', ...rows.map((r) => [r.phone, csvCell(r.reason), r.source, csvCell(r.user_name), iso(r.created_at)].join(','))];
-    return { csv: `﻿${lines.join('\r\n')}\r\n`, filename: `dnc_${new Date().toISOString().slice(0, 10)}.csv` };
+    return { csv: `\uFEFF${lines.join('\r\n')}\r\n`, filename: `dnc_${new Date().toISOString().slice(0, 10)}.csv` };
   }
 
   /** Adds one number. Returns false when it was already listed. Also tells the lead's history, so an agent opening the lead sees why it cannot be called. */

@@ -119,7 +119,7 @@ export class LeadsService {
     for (const r of rows) {
       lines.push([csvCell(r.name), r.phone, csvCell(r.email), csvCell(r.company), csvCell(r.source), r.status, csvCell(r.campaign_name), csvCell(r.user_name), csvCell(r.remarks), r.created_at.toISOString()].join(','));
     }
-    return { csv: `﻿${lines.join('\r\n')}\r\n`, filename: `leads_${new Date().toISOString().slice(0, 10)}.csv` };
+    return { csv: `\uFEFF${lines.join('\r\n')}\r\n`, filename: `leads_${new Date().toISOString().slice(0, 10)}.csv` };
   }
 
   get(actor: AuthUser, id: string): Promise<LeadDetail> {
