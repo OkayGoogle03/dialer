@@ -39,6 +39,21 @@ export function useTranscription(sp: Softphone) {
     let seq = 0;
     const states: Record<Speaker, StreamState> = { agent: 'connecting', customer: 'connecting' };
     const startedAt = callRef.current.startedAt ?? Date.now();
+    let heardLines: Line[] = [];
+    const saved = new Set<string>();
+    let saving = false;
+    // finished sentences go to Call History every few seconds; at the end, everything that is left
+    const save = async (everything: boolean) => {
+      if (saving || refused.current === callId) return;
+      const due = heardLines.filter((l) => l.final && (everything || !l.open) && !saved.has(l.key)).slice(0, 100);
+      if (!due.length) return;
+      saving = true;
+      try {
+        await api.post(`/transcription/calls/${callId}/lines`, { lines: due.map((l) => ({ speaker: l.speaker, sequence: l.seq, startMs: Math.max(0, Math.round(l.startMs)), endMs: Math.max(0, Math.round(l.endMs)), text: l.text.slice(0, 2000) })) });
+        due.forEach((l) => saved.add(l.key));
+      } catch { /* tried again at the next turn; repeats add nothing on the server */ } finally { saving = false; }
+    };
+    const saver = setInterval(() => void save(false), 4000);
     setLines([]); setProblem(null); setPhase('starting'); setQuiet([]);
     // the last moment each side was heard; time when its audio is not sent (muted, hold, not yet connected) does not count
     const heardAt: Record<Speaker, number> = { agent: Date.now(), customer: Date.now() };
@@ -78,7 +93,10 @@ export function useTranscription(sp: Softphone) {
 
     const streams = (['agent', 'customer'] as const).map((speaker) => new SpeakerStream(speaker, grant, {
       // also after the call has ended: the service sends the last words a moment later
-      heard: (who, h) => { if (mine === shown.current) setLines((l) => addHeard(l, who, h, ++seq)); },
+      heard: (who, h) => {
+        heardLines = addHeard(heardLines, who, h, ++seq);
+        if (mine === shown.current) setLines(heardLines);
+      },
       state: (who, s) => { states[who] = s; show(); },
     }));
     const byName = { agent: streams[0], customer: streams[1] };
@@ -87,6 +105,10 @@ export function useTranscription(sp: Softphone) {
       if (over) return;
       over = true;
       clearInterval(watch);
+      clearInterval(saver);
+      // the last words arrive a moment after the call ends
+      setTimeout(() => void save(true), 2500);
+      setTimeout(() => void save(true), 7000);
       capture?.stop();
       streams.forEach((s) => s.finish());
     }
@@ -118,6 +140,7 @@ export function useTranscription(sp: Softphone) {
   const refuse = useCallback(async () => {
     const c = callRef.current;
     refused.current = c.recordId ?? null;
+    if (c.recordId) api.delete(`/transcription/calls/${c.recordId}/lines`).catch(() => undefined);
     shown.current++; // nothing that is still on its way is shown
     stopRef.current?.();
     setPhase('refused'); setLines([]);

@@ -35,7 +35,8 @@ describe('StreamClock: provider time back to call time', () => {
 describe('parseResult', () => {
   const msg = (o: object) => JSON.stringify({ type: 'Results', start: 1.5, duration: 2, is_final: true, channel: { alternatives: [{ transcript: ' नमस्ते sir ' }] }, ...o });
   it('reads text, times and whether it is final, in any script', () => {
-    expect(parseResult(msg({}))).toEqual({ text: 'नमस्ते sir', final: true, startMs: 1500, endMs: 3500 });
+    expect(parseResult(msg({}))).toEqual({ text: 'नमस्ते sir', final: true, startMs: 1500, endMs: 3500, sentenceEnd: false });
+    expect(parseResult(msg({ speech_final: true }))!.sentenceEnd).toBe(true);
     expect(parseResult(msg({ is_final: false }))!.final).toBe(false);
   });
   it('ignores other messages and rubbish', () => {
@@ -65,12 +66,21 @@ describe('addHeard: the lines on screen', () => {
     expect(l.map((x) => x.text)).toEqual(['first', 'second']);
   });
 
+  it('joins the pieces of one sentence, and starts a new line after it ends or after a long pause', () => {
+    let l: Line[] = addHeard([], 'agent', h('I am calling', 0, true), 1);
+    l = addHeard(l, 'agent', { ...h('about your loan.', 600, true), sentenceEnd: true }, 2);
+    expect(l.map((x) => [x.text, x.open, x.seq])).toEqual([['I am calling about your loan.', false, 1]]);
+    l = addHeard(l, 'agent', h('Are you', 1500, true), 3);
+    l = addHeard(l, 'agent', h('there', 9000, true), 4);
+    expect(l.map((x) => [x.text, x.open])).toEqual([['I am calling about your loan.', false], ['Are you', false], ['there', true]]);
+  });
+
   it('drops an empty final result together with its unfinished line, and gives lines unique keys', () => {
     let l: Line[] = addHeard([], 'agent', h('um', 0, false), 1);
     l = addHeard(l, 'agent', h('', 0, true), 2);
     expect(l).toEqual([]);
     l = addHeard(l, 'agent', h('a', 0, true), 3);
-    l = addHeard(l, 'agent', h('b', 900, true), 4);
+    l = addHeard(l, 'agent', h('b', 9000, true), 4);
     expect(new Set(l.map((x) => x.key)).size).toBe(2);
   });
 });

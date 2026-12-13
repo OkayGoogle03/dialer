@@ -24,7 +24,7 @@ describe('Roles & Teams APIs (TiDB)', () => {
     expect(roles.body.map((r: { key: string }) => r.key).sort()).toEqual(['agent', 'auditor', 'billing_admin', 'supervisor', 'team_leader', 'tenant_admin']);
     expect(roles.body.find((r: { key: string }) => r.key === 'agent').permissions).toEqual(['calls:make', 'calls:read_own', 'campaigns:read', 'contacts:read']);
     const perms = await t.http.get('/api/v1/permissions').set(bearer(admin)).expect(200);
-    expect(perms.body.length).toBe(31);
+    expect(perms.body.length).toBe(32);
   });
 
   it('creates, updates and deletes a custom role; built-in roles can be edited but not deleted, Tenant Admin not even edited', async () => {

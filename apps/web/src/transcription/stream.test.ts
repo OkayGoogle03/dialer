@@ -59,7 +59,7 @@ describe('SpeakerStream', () => {
     FakeSocket.all[1].open();
     s.send(pcm(), 42_000, 100);
     FakeSocket.all[1].onmessage!({ data: JSON.stringify({ type: 'Results', start: 0, duration: 0.1, is_final: true, channel: { alternatives: [{ transcript: 'hi' }] } }) });
-    expect(heard).toEqual([{ text: 'hi', final: true, startMs: 42_000, endMs: 42_100 }]);
+    expect(heard).toEqual([{ text: 'hi', final: true, startMs: 42_000, endMs: 42_100, sentenceEnd: false }]);
   });
 
   it('gives up after a few tries without ever throwing', async () => {

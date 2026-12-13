@@ -1,15 +1,17 @@
-import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, HttpException, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { TRANSCRIPTION_LANGUAGES, type TranscriptionGrant, type TranscriptionSettingsView, type TranscriptionStatus } from '@dialer/shared-types';
-import { ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsString, IsUUID, Length, Max, Min, ValidateNested } from 'class-validator';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser, RequestContext } from '../common/auth/auth.types';
 import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/decorators';
 import { APP_CONFIG, AppConfig } from '../config/env';
-import { Database, PlatformDatabase, Row, SqlRunner } from '../database/database';
+import { Database, newId, PlatformDatabase, Row, SqlRunner } from '../database/database';
 import { dncKey } from '../leads/eligibility';
 import { PlatformAdminGuard } from '../platform/platform.guard';
+import { maskSensitive } from './mask';
 import { DeepgramProvider, SpeechToTextError, SpeechToTextProvider } from './provider';
 
 /** How long a token may be used to OPEN a stream. A stream that is open stays open after it; a reconnect asks for a new one. */
@@ -18,6 +20,19 @@ const TOKEN_TTL_SECONDS = 60;
 const MAX_CALL_HOURS = 4;
 /** Reconnects are normal, endless token requests for one call are not. */
 export const MAX_TOKENS_PER_CALL = 40;
+export const KEEP_DAYS = 90;
+const MAX_LINES_PER_CALL = 3000;
+
+export class LineDto {
+  @ApiProperty({ enum: ['agent', 'customer'] }) @IsIn(['agent', 'customer']) speaker: 'agent' | 'customer';
+  @ApiProperty() @IsInt() @Min(0) @Max(1_000_000) sequence: number;
+  @ApiProperty() @IsInt() @Min(0) @Max(86_400_000) startMs: number;
+  @ApiProperty() @IsInt() @Min(0) @Max(86_400_000) endMs: number;
+  @ApiProperty() @IsString() @Length(1, 2000) text: string;
+}
+export class LinesDto {
+  @ApiProperty({ type: [LineDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => LineDto) lines: LineDto[];
+}
 
 export class TokenDto {
   @ApiProperty() @IsUUID() callId: string;
@@ -84,6 +99,66 @@ export class TranscriptionService {
     return { provider: provider.name, expiresIn: granted.expiresIn, sampleRate: dto.sampleRate, ...provider.stream(granted.token, { languages, sampleRate: dto.sampleRate }) };
   }
 
+  // ---------------------------------------------------------------- saved text
+  private async ownCall(tx: SqlRunner, actor: AuthUser, callId: string) {
+    const [call] = await tx.query(
+      `SELECT direction, from_number, to_number, metadata, answered_at, ended_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 1 HOUR) AS long_over
+         FROM call_sessions WHERE tenant_id = :tenantId AND id = :id AND user_id = :me`, { id: callId, me: actor.userId });
+    if (!call) throw new NotFoundException('Call not found');
+    return call;
+  }
+
+  private async refused(tx: SqlRunner, call: Row) {
+    const meta = typeof call.metadata === 'string' ? JSON.parse(call.metadata) : (call.metadata ?? {});
+    const key = dncKey(String(call.direction === 'inbound' ? call.from_number : (meta.entered ?? call.to_number) ?? ''));
+    if (!key) return false;
+    const [c] = await tx.query(`SELECT status FROM consents WHERE tenant_id = :tenantId AND phone = :p AND type = 'recording' ORDER BY created_at DESC, id DESC LIMIT 1`, { p: key });
+    return c?.status === 'withdrawn';
+  }
+
+  /** Stores finished lines of the person's own answered call. Numbers are masked here; a repeated batch adds nothing. */
+  saveLines(actor: AuthUser, callId: string, dto: LinesDto): Promise<{ saved: number }> {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      if (!(await this.settings(tx)).enabled) throw new ForbiddenException('Live transcription is not switched on for your company');
+      const call = await this.ownCall(tx, actor, callId);
+      if (!call.answered_at || Number(call.long_over) === 1) throw new ConflictException('Lines can only be added to a call that was answered and has not been over for long');
+      if (await this.refused(tx, call)) throw new ForbiddenException('This customer has refused transcription');
+      const [{ n }] = await tx.query(`SELECT COUNT(*) AS n FROM call_transcript_lines WHERE tenant_id = :tenantId AND call_session_id = :c`, { c: callId });
+      if (Number(n) + dto.lines.length > MAX_LINES_PER_CALL) throw new HttpException('This call has too many transcript lines', 429);
+      await tx.execute(`DELETE FROM call_transcript_lines WHERE tenant_id = :tenantId AND created_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${KEEP_DAYS} DAY) LIMIT 500`);
+      let saved = 0;
+      for (const l of dto.lines) {
+        const r = await tx.execute(
+          `INSERT IGNORE INTO call_transcript_lines (id, tenant_id, call_session_id, speaker, sequence, start_ms, end_ms, text) VALUES (:id, :tenantId, :c, :sp, :sq, :s, :e, :t)`,
+          { id: newId(), c: callId, sp: l.speaker, sq: l.sequence, s: l.startMs, e: Math.max(l.startMs, l.endMs), t: maskSensitive(l.text).slice(0, 2000) });
+        saved += r.affectedRows;
+      }
+      return { saved };
+    });
+  }
+
+  /** The customer said no during the call: what was already saved of it is removed. */
+  deleteLines(actor: AuthUser, callId: string, ctx: RequestContext): Promise<void> {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      await this.ownCall(tx, actor, callId);
+      await tx.execute(`DELETE FROM call_transcript_lines WHERE tenant_id = :tenantId AND call_session_id = :c`, { c: callId });
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'transcript.deleted', entityType: 'call_session', entityId: callId }, ctx);
+    });
+  }
+
+  /** An agent reads their own calls; transcripts:read_all reads every agent's. Every read is audited. */
+  readLines(actor: AuthUser, callId: string, ctx: RequestContext): Promise<{ lines: { speaker: string; startMs: number; text: string }[] }> {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      const [call] = await tx.query(`SELECT user_id FROM call_sessions WHERE tenant_id = :tenantId AND id = :id`, { id: callId });
+      if (!call || (call.user_id !== actor.userId && !actor.permissions.has('transcripts:read_all'))) throw new NotFoundException('Transcript not found');
+      const rows = await tx.query(
+        `SELECT speaker, start_ms, text FROM call_transcript_lines WHERE tenant_id = :tenantId AND call_session_id = :c AND created_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${KEEP_DAYS} DAY)
+          ORDER BY start_ms, speaker, sequence LIMIT ${MAX_LINES_PER_CALL}`, { c: callId });
+      if (rows.length) await this.audit.log(tx, { actorUserId: actor.userId, action: 'transcript.read', entityType: 'call_session', entityId: callId }, ctx);
+      return { lines: rows.map((r) => ({ speaker: r.speaker as string, startMs: Number(r.start_ms), text: r.text as string })) };
+    });
+  }
+
   // ---------------------------------------------------------------- platform admin
   getSettings(tenantId: string): Promise<TranscriptionSettingsView> {
     return this.platformDb.withPlatform(async (tx) => {
@@ -121,6 +196,15 @@ export class TranscriptionController {
 
   @Post('token') @HttpCode(200) @Throttle({ default: { limit: 30, ttl: 60_000 } }) @RequirePermissions('calls:make')
   token(@CurrentUser() u: AuthUser, @Body() dto: TokenDto, @ReqContext() ctx: RequestContext) { return this.svc.token(u, dto, ctx); }
+
+  @Post('calls/:id/lines') @HttpCode(200) @RequirePermissions('calls:make')
+  save(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: LinesDto) { return this.svc.saveLines(u, id, dto); }
+
+  @Get('calls/:id/lines') @RequirePermissions('calls:make')
+  read(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) { return this.svc.readLines(u, id, ctx); }
+
+  @Delete('calls/:id/lines') @HttpCode(204) @RequirePermissions('calls:make')
+  remove(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) { return this.svc.deleteLines(u, id, ctx); }
 }
 
 @ApiTags('platform')

@@ -1,7 +1,10 @@
 /* The parts of live transcription that have no browser in them: time keeping, reading the provider's messages, and the list of lines. */
 
 export type Speaker = 'agent' | 'customer';
-export interface Line { key: string; speaker: Speaker; startMs: number; endMs: number; text: string; final: boolean }
+export interface Line { key: string; speaker: Speaker; startMs: number; endMs: number; text: string; final: boolean; seq: number; /** the sentence is still going on */ open?: boolean }
+/** A pause longer than this starts a new line even if the service did not say the sentence had ended. */
+const NEW_LINE_AFTER_MS = 2500;
+const MAX_LINE = 600;
 
 /**
  * The provider counts time only over the audio it received. While nothing is sent (muted, on hold, reconnecting) its clock stands
@@ -33,27 +36,36 @@ export class StreamClock {
   reset() { this.parts = []; this.sent = 0; }
 }
 
-export interface Heard { text: string; final: boolean; startMs: number; endMs: number }
+export interface Heard { text: string; final: boolean; startMs: number; endMs: number; /** the speaker paused: the sentence is over */ sentenceEnd?: boolean }
 
 /** One streaming result from the provider, or null for every other kind of message. */
 export function parseResult(raw: string): Heard | null {
-  let m: { type?: string; is_final?: boolean; start?: number; duration?: number; channel?: { alternatives?: { transcript?: string }[] } };
+  let m: { type?: string; speech_final?: boolean; is_final?: boolean; start?: number; duration?: number; channel?: { alternatives?: { transcript?: string }[] } };
   try { m = JSON.parse(raw); } catch { return null; }
   if (m?.type !== 'Results') return null;
   const text = m.channel?.alternatives?.[0]?.transcript?.trim() ?? '';
   const startMs = (m.start ?? 0) * 1000;
-  return { text, final: !!m.is_final, startMs, endMs: startMs + (m.duration ?? 0) * 1000 };
+  return { text, final: !!m.is_final, startMs, endMs: startMs + (m.duration ?? 0) * 1000, sentenceEnd: !!m.speech_final };
 }
 
 /**
- * The lines on screen. Each speaker has at most one unfinished line, replaced as the words firm up; a final result takes its place.
- * Lines are ordered by when they were said, so two speakers talking over each other stay readable.
+ * The lines on screen. The service sends a sentence in pieces: final pieces of one speaker are joined into one line until the speaker
+ * pauses. The words not yet final are shown separately and replaced as they firm up. Lines are ordered by when they were said.
  */
 export function addHeard(lines: Line[], speaker: Speaker, h: Heard, seq: number): Line[] {
   const rest = lines.filter((l) => !(l.speaker === speaker && !l.final));
-  if (!h.text) return h.final ? rest : lines;
-  const line: Line = { key: `${speaker}-${h.final ? seq : 'live'}`, speaker, startMs: h.startMs, endMs: h.endMs, text: h.text, final: h.final };
-  return [...rest, line].sort((a, b) => a.startMs - b.startMs);
+  const open = [...rest].reverse().find((l) => l.speaker === speaker && l.open);
+  const close = (list: Line[]) => list.map((l) => (l === open ? { ...l, open: false } : l));
+  if (!h.text) {
+    if (!h.final) return lines;
+    return h.sentenceEnd && open ? close(rest) : rest;
+  }
+  const order = (list: Line[]) => list.sort((a, b) => a.startMs - b.startMs);
+  if (!h.final) return order([...rest, { key: `${speaker}-live`, speaker, startMs: h.startMs, endMs: h.endMs, text: h.text, final: false, seq }]);
+  if (open && h.startMs - open.endMs < NEW_LINE_AFTER_MS && open.text.length + h.text.length < MAX_LINE) {
+    return rest.map((l) => (l === open ? { ...l, text: `${l.text} ${h.text}`, endMs: h.endMs, open: !h.sentenceEnd } : l));
+  }
+  return order([...close(rest), { key: `${speaker}-${seq}`, speaker, startMs: h.startMs, endMs: h.endMs, text: h.text, final: true, seq, open: !h.sentenceEnd }]);
 }
 
 /** What may be sent right now. Muted: the agent's audio is not sent. On hold: nothing from either side is. */

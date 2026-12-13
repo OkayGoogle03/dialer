@@ -1,6 +1,6 @@
 # Live call transcription
 
-State: **Phase 1, a trial.** Live text of an answered call is shown to the agent on the Softphone and the Agent Console. Nothing is saved.
+State: **Phase 2.** Live text of an answered call is shown to the agent on the Softphone and the Agent Console, and the finished sentences are saved to Call History (text only, never audio).
 
 ## How it works
 1. The platform admin switches it on per company (Platform → Tenants → Transcription) and picks the languages. Off by default. The API's database user cannot change this setting.
@@ -9,6 +9,13 @@ State: **Phase 1, a trial.** Live text of an answered call is shown to the agent
 4. Muted: the agent's audio is not sent (the customer's still is). On hold: nothing is sent. Every connection sets `mip_opt_out=true`.
 
 The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` may select a regional Deepgram host.
+
+## Saved text
+- The browser sends finished sentences every 4 seconds and the rest after the call ends. A batch sent twice adds nothing.
+- The server hides any run of 4 or more digits (any script) before writing. Numbers spoken as words, or split across two lines, are **not** caught.
+- Read in Call History → Details. Agents read their own; `transcripts:read_all` (Tenant Admin, Supervisor) reads everyone's. Every read is audited.
+- Kept 90 days. "Caller said no" removes what was saved of that call.
+- Needs migration `0022_call_transcripts.sql` and grants: `SELECT, INSERT, DELETE` on `call_transcript_lines` to `dialer_api`, full to `dialer_platform`.
 
 ## Before a real test
 1. Add a dedicated Member-role key with an expiry date to `.env` as `DEEPGRAM_API_KEY`.
@@ -24,4 +31,4 @@ The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` m
 6. Press "Caller said no" on a call to a real phone number: text stops, and the next call to that number is not transcribed.
 
 ## Not yet
-Saving, masking, Call History (Phase 2). Metrics, phrase alerts, supervisor view (Phase 3).
+Metrics, phrase alerts, supervisor view (Phase 3).

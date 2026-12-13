@@ -27,6 +27,7 @@ const API_GRANTS = {
   subscriptions: 'SELECT',
   platform_admins: 'SELECT',
   transcription_settings: 'SELECT', // only the platform admin switches transcription on (it costs money)
+  call_transcript_lines: 'SELECT, INSERT, DELETE', // stored text is never edited
   audit_logs: 'SELECT, INSERT',
   outbox_events: 'INSERT',
   role_permissions: 'SELECT, INSERT, DELETE',

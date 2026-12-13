@@ -26,6 +26,7 @@ describe('Live transcription tokens (TiDB)', () => {
     post: (p: string, b: unknown = {}) => t.http.post(`/api/v1${p}`).set(bearer(tok)).send(b as object),
     put: (p: string, b: unknown) => t.http.put(`/api/v1${p}`).set(bearer(tok)).send(b as object),
     patch: (p: string, b: unknown) => t.http.patch(`/api/v1${p}`).set(bearer(tok)).send(b as object),
+    del: (p: string) => t.http.delete(`/api/v1${p}`).set(bearer(tok)),
   });
   const place = async (destination: string) => (await api(agent).post('/softphone/calls', { accountId, destination }).expect(201)).body.callId as string;
   const move = (callId: string, status: string) => api(agent).patch(`/softphone/calls/${callId}`, { status }).expect(200);
@@ -144,6 +145,47 @@ describe('Live transcription tokens (TiDB)', () => {
     for (let i = 0; i < 40; i++) await oc.query(`INSERT INTO audit_logs (id, tenant_id, action, entity_type, entity_id) VALUES (UUID(), ?, 'transcription.token_issued', 'call_session', ?)`, [tenantA, id]);
     await oc.end();
     await ask(agent, id).expect(429);
+    await move(id, 'completed');
+  });
+
+  it('saves lines once, with numbers hidden, and shows them only to the agent and permitted readers', async () => {
+    const id = await answered('9555577777');
+    const lines = [
+      { speaker: 'agent', sequence: 1, startMs: 0, endMs: 900, text: 'आपका ओटीपी ४८२९१३ है' },
+      { speaker: 'customer', sequence: 2, startMs: 1000, endMs: 2500, text: 'My card is 4111 1111 1111 1111' },
+    ];
+    expect((await api(agent).post(`/transcription/calls/${id}/lines`, { lines }).expect(200)).body).toEqual({ saved: 2 });
+    // the same batch again (a retry) adds nothing
+    expect((await api(agent).post(`/transcription/calls/${id}/lines`, { lines }).expect(200)).body).toEqual({ saved: 0 });
+    await move(id, 'completed');
+    // the last batch arrives just after the call ends
+    await api(agent).post(`/transcription/calls/${id}/lines`, { lines: [{ speaker: 'agent', sequence: 3, startMs: 3000, endMs: 3500, text: 'Thank you' }] }).expect(200);
+
+    const mine = (await api(agent).get(`/transcription/calls/${id}/lines`).expect(200)).body.lines;
+    expect(mine.map((l: { text: string }) => l.text)).toEqual(['आपका ओटीपी •••••• है', 'My card is •••• •••• •••• ••••', 'Thank you']);
+    expect((await api(admin).get(`/transcription/calls/${id}/lines`).expect(200)).body.lines).toHaveLength(3); // tenant admin reads all
+    await api(agent2).get(`/transcription/calls/${id}/lines`).expect(404); // another agent
+    await api(adminB).get(`/transcription/calls/${id}/lines`).expect(404); // another company
+    await api(agent2).post(`/transcription/calls/${id}/lines`, { lines }).expect(404);
+    await api(admin).post(`/transcription/calls/${id}/lines`, { lines }).expect(404); // nobody writes for an agent
+    await api(agent).post(`/transcription/calls/${id}/lines`, { lines: [{ speaker: 'robot', sequence: 1, startMs: 0, endMs: 1, text: 'x' }] }).expect(400);
+    await api(agent).post(`/transcription/calls/${id}/lines`, { lines: [] }).expect(400);
+
+    const oc = await ownerConnection();
+    const [rows] = await oc.query(`SELECT action, COUNT(*) AS n FROM audit_logs WHERE tenant_id = ? AND entity_id = ? AND action = 'transcript.read' GROUP BY action`, [tenantA, id]);
+    await oc.end();
+    expect(Number((rows as { n: number }[])[0].n)).toBe(2);
+  });
+
+  it('removes what was saved when the customer refuses, and takes nothing more', async () => {
+    const id = await answered('9555588888');
+    const line = { speaker: 'customer', sequence: 1, startMs: 0, endMs: 500, text: 'hello' };
+    await api(agent).post(`/transcription/calls/${id}/lines`, { lines: [line] }).expect(200);
+    await api(agent).post('/consents', { phone: '9555588888', type: 'recording', status: 'withdrawn', source: 'said no' }).expect(201);
+    await api(agent2).del(`/transcription/calls/${id}/lines`).expect(404);
+    await api(agent).del(`/transcription/calls/${id}/lines`).expect(204);
+    await api(agent).post(`/transcription/calls/${id}/lines`, { lines: [{ ...line, sequence: 2 }] }).expect(403);
+    expect((await api(agent).get(`/transcription/calls/${id}/lines`).expect(200)).body.lines).toEqual([]);
     await move(id, 'completed');
   });
 

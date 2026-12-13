@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Button, Card, DataTable, PageHeader, TextField } from '@dialer/ui';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { errText } from '../components/kit';
 
 type Tab = 'all' | 'received' | 'dialled';
@@ -44,15 +44,45 @@ function Details({ c, onClose }: { c: HistoryCall; onClose: () => void }) {
     ['Total time', span(c.totalSeconds)],
     ['End reason', c.hangupCause ?? '—'],
   ];
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { ref.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [c.id]);
+  const close = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    close.current?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('keydown', key); if (before?.isConnected) before.focus(); };
+  }, [c.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div ref={ref}>
-      <Card title="Call details" className="stack">
+    <div className="modal-back" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal wide" role="dialog" aria-modal="true" aria-label="Call details" tabIndex={-1} ref={close}>
+        <div className="modal-head" style={{ justifyContent: 'space-between' }}><h2>Call details</h2><Button size="small" variant="secondary" onClick={onClose}>Close</Button></div>
         <dl className="call-details">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-        <div><Button size="small" variant="secondary" onClick={onClose}>Close details</Button></div>
-      </Card>
+        <Transcript callId={c.id} />
+      </div>
     </div>
+  );
+}
+
+/** The saved text of the call, for the agent who made it and people allowed to read every agent's. */
+function Transcript({ callId }: { callId: string }) {
+  const [lines, setLines] = useState<{ speaker: string; startMs: number; text: string }[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    setLines(null); setProblem(null);
+    api.get<{ lines: { speaker: string; startMs: number; text: string }[] }>(`/transcription/calls/${callId}/lines`)
+      .then((r) => setLines(r.lines))
+      .catch((e) => setProblem(e instanceof ApiError && e.status === 404 ? 'You can read the transcripts of your own calls only.' : errText(e, 'Could not load the transcript')));
+  }, [callId]);
+  const at = (ms: number) => `${String(Math.floor(ms / 60_000)).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+  return (
+    <>
+      <h3 style={{ margin: '16px 0 8px', fontSize: 15 }}>Transcript</h3>
+      {problem ? <p className="hint">{problem}</p> : lines === null ? <p className="hint">Loading…</p> : lines.length === 0 ? <p className="hint">No transcript was saved for this call.</p> : (
+        lines.map((l, i) => (
+          <p key={i} style={{ margin: '0 0 6px' }}><span className="hint">{at(l.startMs)} </span><strong>{l.speaker === 'agent' ? 'Agent' : 'Customer'}: </strong><span lang="mul">{l.text}</span></p>
+        ))
+      )}
+    </>
   );
 }
 

@@ -24,7 +24,7 @@ export function TranscriptPanel() {
       <div className="row" style={{ alignItems: 'center', marginBottom: 8 }}>
         <Badge tone={t.phase === 'live' ? 'ok' : t.phase === 'unavailable' ? 'off' : undefined}>{LABEL[t.phase]}</Badge>
         {running && <Button size="small" variant="secondary" onClick={no}>Caller said no</Button>}
-        <span className="hint">Not saved. Mute and hold are not sent.</span>
+        <span className="hint">Saved to Call History, with card and account numbers hidden.</span>
       </div>
       {t.problem && <p className="hint" role="status">{t.problem}</p>}
       {t.quiet.includes('customer') && <Alert>No sound has arrived from the other side for a while. If you cannot hear them either, the call audio is the problem, not the transcript.</Alert>}

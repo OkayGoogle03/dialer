@@ -155,7 +155,7 @@ function TranscriptionSettings({ tenant, onClose }: { tenant: TenantSummary; onC
           <div className="field"><label>Languages spoken on calls</label>
             <div className="checks">{SPEECH_LANGUAGES.map((l) => <label key={l.value}><input type="checkbox" checked={f.languages.includes(l.value)} onChange={() => toggle(l.value)} /> {l.label}</label>)}</div>
           </div>
-          <p className="hint">Each call uses two streams (agent and customer), billed by the speech-to-text provider per minute. Call audio is sent to that provider; nothing is stored by Dialer.</p>
+          <p className="hint">Each call uses two streams (agent and customer), billed by the speech-to-text provider per minute. Call audio is sent to that provider. Dialer keeps the text for 90 days, never the audio.</p>
           <div className="row"><Button busy={busy} onClick={save}>Save</Button><Button variant="secondary" onClick={onClose}>Close</Button></div>
         </>
       )}

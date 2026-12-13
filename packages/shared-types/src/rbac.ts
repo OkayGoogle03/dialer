@@ -14,6 +14,7 @@ export const PERMISSIONS = [
   'calls:read_all',
   'calls:monitor',
   'recordings:read',
+  'transcripts:read_all',
   'recordings:export',
   'contacts:read',
   'contacts:manage',
@@ -50,7 +51,7 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
   {
     key: 'supervisor',
     name: 'Supervisor',
-    permissions: ['tenant:read', 'users:read', 'calls:make', 'calls:read_all', 'calls:monitor', 'recordings:read', 'contacts:read', 'contacts:manage', 'campaigns:read', 'campaigns:manage', 'queues:manage', 'reports:read', 'reports:export', 'master_data:read', 'caller_import:manage'],
+    permissions: ['tenant:read', 'users:read', 'calls:make', 'calls:read_all', 'calls:monitor', 'recordings:read', 'transcripts:read_all', 'contacts:read', 'contacts:manage', 'campaigns:read', 'campaigns:manage', 'queues:manage', 'reports:read', 'reports:export', 'master_data:read', 'caller_import:manage'],
   },
   {
     key: 'team_leader',
