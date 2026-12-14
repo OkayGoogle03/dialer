@@ -18,6 +18,10 @@ export class SpeechToTextError extends Error {}
 
 const GRANT_TIMEOUT_MS = 8000;
 
+/** Banking words the model is told to expect. Without them "KYC" or "PAN" is often written as something that sounds like it. */
+const BANK_TERMS = ['KYC', 'KYC status', 'Aadhaar', 'PAN card', 'OTP', 'ATM PIN', 'CVV', 'UPI', 'ATM', 'net banking', 'mobile banking', 'account balance', 'statement', 'passbook',
+  'EMI', 'loan', 'credit card', 'debit card', 'cheque book', 'IFSC code', 'nominee', 'refund', 'transaction', 'fixed deposit', 'verification'];
+
 export class DeepgramProvider implements SpeechToTextProvider {
   readonly name = 'deepgram';
 
@@ -47,6 +51,7 @@ export class DeepgramProvider implements SpeechToTextProvider {
       interim_results: 'true', punctuate: 'true', smart_format: 'true',
       mip_opt_out: 'true', // the audio and text are not used to train the provider's models
     });
+    const hints = () => { for (const term of BANK_TERMS) p.append('keyterm', term); };
     // The multilingual mode only takes hints: it can answer in any language it knows (Urdu or Telugu script for a few words of Hindi).
     // So a fixed language is used where one covers what the company speaks: the Hindi model also takes down the English mixed into it.
     const spoken = new Set(opts.languages);
@@ -54,6 +59,7 @@ export class DeepgramProvider implements SpeechToTextProvider {
     if (fixed) {
       p.set('language', fixed);
       p.set('endpointing', '300'); // a line ends after a real pause, not between two words
+      if (fixed === 'hi' || fixed === 'en-IN') hints();
     } else {
       p.set('language', 'multi');
       p.set('endpointing', '100'); // what the provider advises for switching languages

@@ -13,7 +13,7 @@ export class SuggestedReplyDto {
   @ApiProperty() @IsString() @Length(2, 80) topic: string;
   /** what the customer says to bring these up; none: shown for a question no other topic covers */
   @ApiProperty({ type: [String] }) @IsArray() @ArrayMaxSize(60) @IsString({ each: true }) @Length(1, 60, { each: true }) words: string[];
-  @ApiProperty({ type: [String] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(6) @IsString({ each: true }) @Length(2, 300, { each: true }) replies: string[];
+  @ApiProperty({ type: [String] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(36) @IsString({ each: true }) @Length(2, 300, { each: true }) replies: string[];
 }
 
 const tidy = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ');

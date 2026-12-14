@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { suggest } from '../transcription/suggest';
+import { languageOf } from '../transcription/language';
+import { repliesNext, repliesNow, suggest } from '../transcription/suggest';
 import { STARTER_REPLIES } from './starterReplies';
 
 /** As the server returns them: by topic name. */
@@ -97,13 +98,21 @@ describe('ready-made bank replies', () => {
       expect(t.words.length).toBeLessThanOrEqual(60);
       expect(t.words.every((w) => w.length <= 60)).toBe(true);
       expect(t.replies.length).toBeGreaterThanOrEqual(2);
-      expect(t.replies.length).toBeLessThanOrEqual(6);
+      expect(repliesNow(t.replies).length).toBeLessThanOrEqual(18);
+      expect(repliesNext(t.replies).length).toBeLessThanOrEqual(18);
       expect(t.replies.every((r) => r.length <= 300)).toBe(true);
     }
   });
+  it.each(topics.map((t) => [t.topic, t] as const))('writes each reply of %s in all three languages, unmixed', (_, t) => {
+    for (const list of [repliesNow(t.replies), repliesNext(t.replies)]) {
+      list.forEach((reply, i) => expect([reply, languageOf(reply)]).toEqual([reply, (['en', 'hi', 'hinglish'] as const)[i % 3]]));
+      expect(list.length % 3).toBe(0);
+    }
+    for (const reply of t.replies) if (/\p{Script=Devanagari}/u.test(reply)) expect(reply).not.toMatch(/[A-Za-z]/);
+  });
   it('promises no amount or number of days, and never asks for a secret', () => {
     for (const reply of topics.flatMap((t) => t.replies)) {
-      expect(reply).not.toMatch(/₹|\brupees?\b|\d+\s*(working\s+)?(days?|hours?|दिन|घंटे)/i);
+      expect(reply).not.toMatch(/₹|\brupees?\b|\d+\s*(working\s+)?(days?|hours?|din|ghante|दिन|घंटे)/i);
       expect(reply).not.toMatch(/(?<!not )(?<!never )\b(tell|give|share|send) (me|us) (your|the) (PIN|OTP|CVV|password|card number)/i);
     }
   });

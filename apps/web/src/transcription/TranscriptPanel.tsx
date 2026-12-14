@@ -27,7 +27,7 @@ export function TranscriptPanel() {
       {t.alerts.length > 0 && <div className="row talk-flags" role="status"><span className="hint">Said in this call:</span>{t.alerts.map((a) => <PhraseBadge key={a.phrase} flag={a} />)}</div>}
       {t.quiet.includes('customer') && <Alert>No sound has arrived from the other side for a while. If you cannot hear them either, the call audio is the problem, not the transcript.</Alert>}
       {t.quiet.includes('agent') && <Alert>No sound from your microphone for a while. Check it under "Microphone and speaker".</Alert>}
-      {t.suggestion && <SuggestedReplies suggestion={t.suggestion} name={t.other ?? 'Customer'} />}
+      {t.suggestion && <SuggestedReplies suggestion={t.suggestion} earlier={t.earlier} name={t.other ?? 'Customer'} />}
       <TalkLines lines={t.lines} names={{ agent: 'You', customer: t.other ?? 'Customer' }} mine="agent" flags={t.alerts}
         empty={running ? 'Words appear here as they are spoken.' : 'No words were heard.'} />
     </Card>

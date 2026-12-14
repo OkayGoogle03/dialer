@@ -7,13 +7,14 @@ State: **Phase 3.** Live text of an answered call is shown to the agent and save
 2. When a call is answered the browser asks `POST /api/v1/transcription/token` for a short-lived token. The server checks: feature on, the call is the person's own and still answered, the customer has not refused (`consents.type = 'recording'`), and no more than 40 tokens for one call. Each token is audited.
 3. The browser opens one stream to Deepgram per speaker. Browser calls: the sent and received tracks through `public/pcm-worklet.js` (16 kHz). Windows app: the engine's own PCM (8 kHz).
 4. Muted: the agent's audio is not sent (the customer's still is). On hold: nothing is sent. Every connection sets `mip_opt_out=true`.
+5. For Hindi and English the model is given banking words to expect (`keyterm`: KYC, UPI, PAN card and others, in `provider.ts`). Deepgram charges this as an add-on (listed at $0.0013 a minute for each stream on 2026-12-14, on top of the stream itself).
 
 The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` may select a regional Deepgram host.
 
 ## Saved text
 - The browser sends finished sentences every 1.5 seconds and the rest after the call ends. A batch sent twice adds nothing.
 - The server hides any run of 4 or more digits (any script) before writing. Numbers spoken as words, or split across two lines, are **not** caught.
-- Read in Call History → Details (a page of its own: the call, Agent and Customer side by side, the conversation). Agents read their own; `transcripts:read_all` (Tenant Admin, Supervisor) reads everyone's. Every read is audited; a screen that keeps asking during a call is audited once per 15 minutes.
+- Read in Call History → Details (a page of its own: the call, Agent and Customer side by side, the conversation). Agents read their own; `transcripts:read_all` (Tenant Admin, Supervisor) reads everyone's. The page opens with a summary: what the customer asked and what was answered, taken word for word from the saved text (no AI), and the topics it was about. Every read is audited; a screen that keeps asking during a call is audited once per 15 minutes.
 - During a call both people see the same text: each browser asks for it every 2 seconds. It is built from both devices, each person from their own microphone, with what was only heard over the call filling any gap.
 - Kept 90 days. "Caller said no" removes what was saved of that call.
 - Needs migration `0022_call_transcripts.sql` and grants: `SELECT, INSERT, DELETE` on `call_transcript_lines` to `dialer_api`, full to `dialer_platform`.
@@ -39,11 +40,21 @@ The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` m
 - A call between two of your own users is listed twice, once for each person.
 - Needs migration `0023_talk_measures_and_alerts.sql` and grants to `dialer_api`: `SELECT, INSERT, UPDATE` on `alert_phrases`; `SELECT, INSERT, DELETE` on `call_alerts`; `SELECT, INSERT, UPDATE, DELETE` on `call_metrics`. Full to `dialer_platform`. Apply before deploying: Call History reads `call_alerts`.
 
+## Reply language
+
+The language of the customer's latest sentence of three words or more decides which replies are shown: English; Hindi (Devanagari); or Hinglish (Hindi and English mixed, or Hindi in Latin letters). Ready-made replies are written in all three, each in one script only. A topic with nothing in that language shows the nearest it has.
+
+## Sentence colours
+- Blue: what the customer says. Green: the agent gave a result or a next step. Orange: could not find it, or answered about something else. Red: refused or has no access, so it may need escalating. Anything else (greetings, questions, "let me check") stays plain.
+- Decided in the browser from the words used (`tone.ts`), no AI: a way of saying it that is not on the lists stays plain. "Off the subject" only catches a reply about a different matter (card and money, loan, KYC, deposit, login). Alert phrases are still marked in bold, without their own colour in the bubbles.
+
 ## Suggested replies
-- Administration → Suggested Replies (`tenant:manage`): topics, each with the words that bring it up and up to 6 replies; at most 50 topics. "Add ready-made replies" adds a starting set for a bank's calls in English and Hindi (card, account, UPI, ATM, loan, KYC, complaint and similar). They promise no amounts or days and never ask for a PIN or OTP; check each against the bank's own policy.
+- Administration → Suggested Replies (`tenant:manage`): topics, each with the words that bring it up up to 6 replies, and up to 6 lines for after checking (stored with `>` in front); at most 50 topics. "Add ready-made replies" adds a starting set for a bank's calls in English and Hindi (card, account, UPI, ATM, loan, KYC, complaint and similar). They promise no amounts or days and never ask for a PIN or OTP; check each against the bank's own policy.
 - Words joined with `+` ("card + lost") must all be in the sentence, in any order.
 - It matches words, not meaning. Measured on the BANKING77 test questions (public, CC BY 4.0, English, a UK-style app bank; not kept in this repository): of the half not read while adding words, the right topic was shown for 66% of the questions the set has a topic for (first for 61%), up from 32% before. The rest mostly showed the general replies or nothing; 4% showed an unrelated topic. Unrecognised cash withdrawals are the weakest (7 of 20). Hindi has not been measured this way. Keep adding words from real calls.
 - During a transcribed call the browser matches the customer's sentences against those words and shows up to two topics above the conversation. A question or complaint no topic covers shows the topics that have no words. Ordinary talk leaves the last suggestion in place.
+- It reads the last turns, not only the last sentence: a further question that names no topic stays with the topic named up to two customer turns before. Once the agent says they are checking or asks the customer to wait, the "after checking" lines are shown instead.
+- The last three suggestions are shown, oldest first. The two before the current one are closed until the agent opens one; the current one is at the bottom, open.
 - No AI is used and nothing is sent anywhere else: the agent sees only what was written. The system says nothing to the customer.
 - Needs migration `0025_suggested_replies.sql` and grants: `SELECT, INSERT, UPDATE, DELETE` on `suggested_replies` to `dialer_api` and `dialer_platform`. Apply before deploying.
 

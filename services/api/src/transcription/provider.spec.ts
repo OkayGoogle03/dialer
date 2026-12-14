@@ -34,6 +34,14 @@ describe('DeepgramProvider stream address', () => {
     expect(mr.searchParams.getAll('language_hint')).toEqual([]);
   });
 
+  it('tells the Hindi and English models the banking words to expect, and leaves the others alone', () => {
+    const terms = (languages: string[]) => new URL(p.stream('t', { languages, sampleRate: 16000 }).url).searchParams.getAll('keyterm');
+    expect(terms(['en', 'hi'])).toEqual(expect.arrayContaining(['KYC status', 'UPI', 'PAN card']));
+    expect(terms(['en'])).toEqual(terms(['en', 'hi']));
+    expect(terms(['mr'])).toEqual([]);
+    expect(terms(['en', 'hi', 'mr'])).toEqual([]);
+  });
+
   it('never puts the account key in the address or the sub-protocols', () => {
     const s = p.stream('short-token', { languages: ['en', 'hi'], sampleRate: 16000 });
     expect(JSON.stringify(s)).not.toContain('secret-key');

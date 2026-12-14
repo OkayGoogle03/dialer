@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import type { TranscriptView } from '@dialer/shared-types';
+import type { SuggestedReplyView, TranscriptView } from '@dialer/shared-types';
 import { Alert, Badge, Button, Card, PageHeader } from '@dialer/ui';
 import { api, ApiError } from '../api/client';
 import { errText } from '../components/kit';
 import { PhraseBadge, TalkLines } from '../transcription/TalkLines';
+import { CallRecap } from '../transcription/CallRecap';
 import { TalkSides } from '../transcription/TalkSummary';
 import { HistoryCall, RESULT, span, when } from './callHistory';
 
@@ -17,6 +18,9 @@ export function CallDetailsPage() {
   const [view, setView] = useState<TranscriptView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [textProblem, setTextProblem] = useState<string | null>(null);
+  // only used to name what the call was about; the summary is shown without them too
+  const [topics, setTopics] = useState<SuggestedReplyView[]>([]);
+  useEffect(() => { api.get<SuggestedReplyView[]>('/transcription/replies').then(setTopics).catch(() => undefined); }, []);
 
   useEffect(() => {
     setCall(null); setView(null); setProblem(null); setTextProblem(null);
@@ -55,7 +59,8 @@ export function CallDetailsPage() {
           <dl className="call-details">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         </Card>
       )}
-      {view?.measures && <Card title="Summary"><TalkSides view={view} names={names} /></Card>}
+      {view && view.lines.length > 0 && <Card title="Summary" className="stack"><CallRecap lines={view.lines} topics={topics} names={names} /></Card>}
+      {view?.measures && <Card title="Talk measures" className="stack"><TalkSides view={view} names={names} /></Card>}
       <Card title="Transcript">
         {textProblem ? <p className="hint">{textProblem}</p> : !view ? <p className="hint">Loading…</p>
           : <TalkLines lines={view.lines} names={names} mine="agent" flags={view.alerts} empty="No transcript was saved for this call." />}

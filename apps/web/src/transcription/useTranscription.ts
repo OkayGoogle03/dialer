@@ -6,7 +6,7 @@ import type { Softphone } from '../softphone/SoftphoneContext';
 import { Capture, captureBrowser, captureNative } from './capture';
 import { addHeard, closeIdle, hasSound, Line, maySend, quietSpeakers, Speaker, withShared } from './core';
 import { SpeakerStream, StreamState } from './stream';
-import { suggest } from './suggest';
+import { before, remember, suggest, Suggestion } from './suggest';
 
 export type Phase = 'off' | 'starting' | 'live' | 'paused' | 'unavailable' | 'ended' | 'refused';
 
@@ -24,6 +24,7 @@ export function useTranscription(sp: Softphone) {
   // the text the server holds for this call, and which of this device's lines it already covers
   const [server, setServer] = useState<{ view: TranscriptView; saved: ReadonlySet<string> } | null>(null);
   const [replies, setReplies] = useState<SuggestedReplyView[]>([]);
+  const [seen, setSeen] = useState<Suggestion[]>([]); // what has been offered in this call
   const callRef = useRef(sp.call);
   callRef.current = sp.call;
   const stopRef = useRef<(() => void) | null>(null);
@@ -105,7 +106,7 @@ export function useTranscription(sp: Softphone) {
       } catch { /* asked again in a moment */ } finally { fetching = false; }
     }
     const poller = setInterval(() => void refresh(), 2000);
-    setLines([]); setServer(null); setProblem(null); setPhase('starting'); setQuiet([]);
+    setLines([]); setServer(null); setSeen([]); setProblem(null); setPhase('starting'); setQuiet([]);
     // the last moment each side was heard; time when its audio is not sent (muted, hold, not yet connected) does not count
     const heardAt: Record<Speaker, number> = { agent: Date.now(), customer: Date.now() };
     const watch = setInterval(() => {
@@ -197,7 +198,7 @@ export function useTranscription(sp: Softphone) {
     if (c.recordId) api.delete(`/transcription/calls/${c.recordId}/lines`).catch(() => undefined);
     shown.current++; // nothing that is still on its way is shown
     stopRef.current?.();
-    setPhase('refused'); setLines([]); setServer(null);
+    setPhase('refused'); setLines([]); setServer(null); setSeen([]);
     try {
       await api.post('/consents', { phone: c.number, type: 'recording', status: 'withdrawn', source: 'Said no during the call' });
       setProblem(null);
@@ -211,8 +212,12 @@ export function useTranscription(sp: Softphone) {
   const alerts = useMemo(() => [...new Map((server?.view.alerts ?? []).map((a) => [a.phrase, a])).values()], [server]);
   // only while the call goes on: afterwards there is nobody to answer
   const suggestion = useMemo(() => (phase === 'live' || phase === 'starting' ? suggest(text, replies) : null), [phase, text, replies]);
+  // only finished sentences are remembered: words still being heard change what is offered from moment to moment
+  const settled = useMemo(() => (phase === 'live' || phase === 'starting' ? suggest(text.filter((l) => !l.pending), replies) : null), [phase, text, replies]);
+  useEffect(() => { if (settled) setSeen((list) => remember(list, settled)); }, [settled]);
+  const earlier = suggestion ? before(seen, suggestion) : [];
   return {
-    enabled, suggestion, unchecked: unchecked && sp.call.state === 'in_call', lines: text, phase: paused ? ('paused' as const) : phase, problem,
+    enabled, suggestion, earlier, unchecked: unchecked && sp.call.state === 'in_call', lines: text, phase: paused ? ('paused' as const) : phase, problem,
     quiet: phase === 'live' ? quiet : [], alerts, refuse, other: sp.call.callerName,
   };
 }
