@@ -94,3 +94,24 @@ describe('earlier suggestions', () => {
     expect(shown(before(seen, offer('ATM')))).toEqual(['KYC:true', 'said again:false']);
   });
 });
+
+describe('reading the turns before together', () => {
+  const topic = (id: string, words: string[]) => ({ id, topic: id, words, replies: [`About ${id}.`] });
+  const set = [topic('Card limit', ['limit']), topic('Charges', ['charges', 'fees']), topic('KYC', ['KYC']), topic('Other', [])];
+  const names = (...lines: ReturnType<typeof customer | typeof agent>[]) => suggest(lines, set)?.topics.map((t) => t.topic);
+  const fees = customer('Why have these fees been taken?');
+
+  it('keeps the matter being talked about beside a new one that carries on from it', () => {
+    expect(names(fees, agent('It is for your transfers.'), customer('So what is the limit?'))).toEqual(['Card limit', 'Charges']);
+    expect(names(customer('What is my limit?'))).toEqual(['Card limit']);
+  });
+  it('answers a question that names nothing from what either side was talking about', () => {
+    expect(names(customer('Hello, I have a doubt.'), agent('Is it about your KYC?'), customer('How long will it take?'))).toEqual(['KYC', 'Other']);
+    // the customer's own matter outweighs one the agent mentioned
+    expect(names(fees, agent('Your KYC is fine.'), customer('How long will it take?'))).toEqual(['Charges', 'Other']);
+  });
+  it('lets go of what is more than five turns back', () => {
+    const chat = [agent('One.'), customer('Yes.'), agent('Two.'), customer('Yes.'), agent('Three.')];
+    expect(names(fees, ...chat, customer('When do you open?'))).toEqual(['Other']);
+  });
+});

@@ -31,6 +31,8 @@ const SUBJECTS: string[][] = [
 // a PAN card is an identity paper, not a bank card
 const subjects = (text: string) => SUBJECTS.flatMap((words, i) => (says(i === 0 ? text : text.replace(/pan card|पैन कार्ड/giu, ' '), words) ? [i] : []));
 
+const FEES = ['fee', 'fees', 'charge', 'charges', 'deducted', 'फीस', 'शुल्क', 'चार्ज'];
+
 /** The sentences of a turn that state something: questions, and saying one is about to check, are not answers. */
 const statements = (text: string) => text.split(/(?<=[.?!।？])\s+/).filter((s) => !/[?？]\s*$/.test(s) && !(isChecking(s) && !says(s, RESOLVED))).join(' ');
 
@@ -50,7 +52,9 @@ export function tones(lines: (Said & { pending?: boolean })[]): (Tone | null)[] 
   return lines.map(({ speaker, text, pending }) => {
     if (speaker === 'customer') {
       const about = subjects(text);
-      if (about.length && (isAsking(text) || !asked.length)) asked = about;
+      // a question about a fee can rightly be answered by talking of cards, transfers or limits
+      if (says(text, FEES)) asked = [];
+      else if (about.length && (isAsking(text) || !asked.length)) asked = about;
       return 'query';
     }
     // words still being heard change from moment to moment: coloured once they have settled

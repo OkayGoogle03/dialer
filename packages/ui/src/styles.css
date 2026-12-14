@@ -319,6 +319,8 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .recap-part { margin: 0 0 12px; overflow-wrap: anywhere; }
 .recap-part h4 { margin: 0 0 2px; font-size: 13px; }
 .recap-part p { margin: 0; }
+.recap-part ol { margin: 4px 0 0; padding-left: 20px; }
+.recap-part li { padding: 2px 0; }
 .recap-full { padding: 8px 0 0; border-radius: 0; background: none; box-shadow: none; border-top: 1px solid var(--border); }
 .recap-full summary { font-size: 13px; color: var(--text-muted); }
 .recap-full .recap { margin-top: 10px; }

@@ -14,7 +14,7 @@ The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` m
 ## Saved text
 - The browser sends finished sentences every 1.5 seconds and the rest after the call ends. A batch sent twice adds nothing.
 - The server hides any run of 4 or more digits (any script) before writing. Numbers spoken as words, or split across two lines, are **not** caught.
-- Read in Call History → Details (a page of its own: the call, Agent and Customer side by side, the conversation). Agents read their own; `transcripts:read_all` (Tenant Admin, Supervisor) reads everyone's. The page opens with a Customer summary and an Agent summary of one or two sentences each, put together by rules from the saved text (no AI): the topics called about, how each was answered (next step given, not resolved, declined) and quotes. The questions and answers word for word are under it. Every read is audited; a screen that keeps asking during a call is audited once per 15 minutes.
+- Read in Call History → Details (a page of its own: the call, Agent and Customer side by side, the conversation). Agents read their own; `transcripts:read_all` (Tenant Admin, Supervisor) reads everyone's. The page opens with a Customer summary and an Agent summary, put together by rules from the saved text (no AI): the topics called about, then every question or point the customer raised and, under the same number, what the agent answered (or that they only said they would check, or declined). Both are quotes. The questions and answers word for word are under it. Every read is audited; a screen that keeps asking during a call is audited once per 15 minutes.
 - During a call both people see the same text: each browser asks for it every 2 seconds. It is built from both devices, each person from their own microphone, with what was only heard over the call filling any gap.
 - Kept 90 days. "Caller said no" removes what was saved of that call.
 - Needs migration `0022_call_transcripts.sql` and grants: `SELECT, INSERT, DELETE` on `call_transcript_lines` to `dialer_api`, full to `dialer_platform`.
@@ -43,6 +43,10 @@ The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` m
 ## Ready-made replies
 
 Administrators can add a set for a bank, an insurer or an online shop (Suggested Replies, "Kind of business"). The general topics (complaint, upset customer, manager, language, call later, end of call, any other question) come with every set. A topic already on the list is left as it is. A company can hold 100 topics.
+
+## Conversation context
+
+Suggestions read the sentence being answered with the five turns of both sides before it. A new topic the customer names is shown first; if the sentence carries on from before ("so what is the limit?"), the matter already being discussed stays beside it. A question that names nothing is answered for what those turns were about. It is rules, not AI: it follows the topics' words, not meaning.
 
 ## Reply language
 

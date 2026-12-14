@@ -1,54 +1,58 @@
 /*
- * The call in two short paragraphs: what the customer called about, and what the agent did. Put together by rules from the saved
- * words (topics, and how each answer went), so it quotes rather than rephrases. No AI.
+ * The call for each side: every thing the customer asked or raised, and what the agent answered to each, numbered alike. Put
+ * together by rules from the saved words, so it quotes rather than rephrases. No AI.
  */
 import type { SuggestedReplyView } from '@dialer/shared-types';
-import { calledAbout, exchanges, isChecking, Said, topicsIn } from './suggest';
-import { Tone, tones } from './tone';
+import { calledAbout, exchanges, isAsking, isChecking, Said } from './suggest';
+import { tones } from './tone';
 
-const QUOTE_WORDS = 20;
-const quote = (text: string) => {
+const quote = (text: string, max: number) => {
   const words = text.trim().replace(/[\s.!।]+$/, '').split(/\s+/);
-  return `“${words.slice(0, QUOTE_WORDS).join(' ')}${words.length > QUOTE_WORDS ? '…' : ''}”`;
+  return `“${words.slice(0, max).join(' ')}${words.length > max ? '…' : ''}”`;
 };
+const sentences = (text: string) => text.split(/(?<=[.?!।？])\s+/).map((s) => s.trim()).filter(Boolean);
+const isQuestion = (s: string) => /[?？]$/.test(s);
 
-function customerSummary(lines: Said[], topics: SuggestedReplyView[]): string {
-  const asked = exchanges(lines, topics).map((x) => x.asked);
-  if (!asked.length) return 'No question or request was found in the saved text.';
+/** What the customer wanted to know in this turn: its questions, or all of it when none was put as one. */
+const theQuestion = (asked: string) => sentences(asked).filter(isQuestion).join(' ') || asked;
+
+/** Thanks, greetings and "please wait" carry no answer. */
+const POLITE = /धन्यवाद|शुक्रिया|thank you|thanks|^(hello|हेलो|नमस्ते)/i;
+const answerIn = (replied: string) => sentences(replied)
+  .filter((s) => !isQuestion(s) && !isChecking(s) && !POLITE.test(s) && s.split(/\s+/).length >= 4)
+  .join(' ');
+
+const wordsOf = (text: string) => new Set((text.toLowerCase().match(/[\p{L}\p{M}]{3,}/gu) ?? []));
+/** The same thing asked again, in other words. */
+const again = (a: string, b: string) => { const next = wordsOf(b); return [...wordsOf(a)].filter((w) => next.has(w)).length >= 2; };
+
+export interface Point { asked: string; answered: string }
+
+function points(lines: Said[], topics: SuggestedReplyView[]): Point[] {
+  const list = exchanges(lines, topics).map((x) => ({ asked: theQuestion(x.asked), replied: x.replied, answer: answerIn(x.replied) }));
+  // a question that had to be asked again before it was answered is one point, not two
+  const open = list.filter((p, i) => !(p.answer === '' && list[i + 1] && isAsking(p.asked) && again(p.asked, list[i + 1].asked)));
+  return open.map(({ asked, replied, answer }) => {
+    let answered: string;
+    const tone = tones([{ speaker: 'agent', text: replied }])[0];
+    if (tone === 'refused') answered = `Declined, needs escalation: ${quote(replied, 30)}`;
+    else if (answer) answered = quote(answer, 40);
+    else if (tone === 'unresolved') answered = `Could not resolve it: ${quote(replied, 30)}`;
+    else if (isChecking(replied)) answered = 'Said they would check; no answer was heard.';
+    else answered = replied ? 'No clear answer was heard.' : 'No reply was heard.';
+    return { asked: quote(asked, 30), answered };
+  });
+}
+
+export function callSummary(lines: Said[], topics: SuggestedReplyView[] = []) {
+  const list = points(lines, topics);
   const about = calledAbout(lines, topics);
-  const first = about.length ? `Called about: ${about.join('; ')}.` : `Asked: ${quote(asked[0])}.`;
-  if (about.length) return `${first} In their words: ${quote(asked[0])}.`;
-  return asked.length > 1 ? `${first} Later asked: ${quote(asked[asked.length - 1])}.` : first;
+  const answered = list.filter((p) => p.answered.startsWith('“')).length;
+  const customer = !list.length ? 'No question or request was found in the saved text.'
+    : `${about.length ? `Called about: ${about.join('; ')}. ` : ''}Raised ${list.length === 1 ? 'one point' : `${list.length} points`}:`;
+  const agent = !lines.some((l) => l.speaker === 'agent') ? 'No reply from the agent was heard.'
+    : !list.length ? 'There was no question or request to answer.'
+    : answered === list.length ? `Answered ${list.length === 1 ? 'it' : `all ${list.length}`}:`
+    : `Answered ${answered} of ${list.length}:`;
+  return { customer, agent, points: list };
 }
-
-const SAID: [Tone, (matters: string) => string][] = [
-  ['resolved', (m) => `gave an answer or next step on ${m}`],
-  ['unresolved', (m) => `could not resolve ${m}`],
-  ['refused', (m) => `declined ${m} (needs escalation)`],
-];
-
-function agentSummary(lines: Said[], topics: SuggestedReplyView[]): string {
-  if (!lines.some((l) => l.speaker === 'agent')) return 'No reply from the agent was heard.';
-  const colours = tones(lines);
-  const outcome = new Map<string, Tone>(); // by matter; a later answer replaces an earlier one
-  let matter = 'the request';
-  let step = '';
-  lines.forEach((l, i) => {
-    if (l.speaker === 'customer') { matter = topicsIn(l.text, topics)[0]?.topic ?? matter; return; }
-    const tone = colours[i];
-    if (!tone) return;
-    outcome.set(matter, tone);
-    if (tone === 'resolved') step = l.text;
-  });
-  const parts = SAID.flatMap(([tone, say]) => {
-    const matters = [...outcome].filter(([, t]) => t === tone).map(([m]) => m);
-    return matters.length ? [say(matters.join(', '))] : [];
-  });
-  if (!parts.length) {
-    return lines.some((l) => l.speaker === 'agent' && isChecking(l.text)) ? 'Said they would check, but no result or next step was heard.' : 'Replied, but no clear result or next step was heard.';
-  }
-  const done = parts.join('; ');
-  return `${done[0].toUpperCase()}${done.slice(1)}.${step ? ` Told the customer: ${quote(step)}.` : ''}`;
-}
-
-export const callSummary = (lines: Said[], topics: SuggestedReplyView[] = []) => ({ customer: customerSummary(lines, topics), agent: agentSummary(lines, topics) });

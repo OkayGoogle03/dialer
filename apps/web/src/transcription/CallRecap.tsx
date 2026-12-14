@@ -9,8 +9,13 @@ export function CallRecap({ lines, topics, names }: { lines: Said[]; topics: Sug
   const summary = callSummary(lines, topics);
   return (
     <>
-      <section className="recap-part"><h4>Customer summary</h4><p lang="mul">{summary.customer}</p></section>
-      <section className="recap-part"><h4>Agent summary</h4><p lang="mul">{summary.agent}</p></section>
+      {(['Customer', 'Agent'] as const).map((side) => (
+        <section className="recap-part" key={side}>
+          <h4>{side} summary</h4>
+          <p>{side === 'Customer' ? summary.customer : summary.agent}</p>
+          {summary.points.length > 0 && <ol>{summary.points.map((p, i) => <li key={i} lang="mul">{side === 'Customer' ? p.asked : p.answered}</li>)}</ol>}
+        </section>
+      ))}
       {list.length > 0 && (
       <details className="recap-full">
       <summary>Questions and answers, word for word</summary>

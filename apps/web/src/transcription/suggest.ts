@@ -21,7 +21,7 @@ export const isAsking = (text: string) => /[?？]/.test(text) || ASKING.some((w)
 
 /** What an agent says on going to look something up. After it, the useful line is the one that follows the check. */
 const CHECKING = ['let me check', 'i will check', "i'll check", 'let me see', 'let me look', 'checking', 'please hold', 'please wait', 'hold on', 'one moment', 'one minute', 'a moment', 'short hold', 'on hold', 'bear with me',
-  'चेक करता', 'चेक करती', 'चेक कर रहा', 'चेक कर रही', 'चेक करके', 'check करता', 'check करती', 'check कर रहा', 'check कर रही', 'check करके', 'देखता', 'देखती', 'देख रहा', 'देख रही', 'इंतज़ार', 'इंतजार', 'होल्ड', 'hold', 'रुकिए', 'एक मिनट'];
+  'चेक करता', 'चेक करती', 'देखकर', 'line पर बने', 'लाइन पर बने', 'चेक कर रहा', 'चेक कर रही', 'चेक करके', 'check करता', 'check करती', 'check कर रहा', 'check कर रही', 'check करके', 'देखता', 'देखती', 'देख रहा', 'देख रही', 'इंतज़ार', 'इंतजार', 'होल्ड', 'hold', 'रुकिए', 'एक मिनट'];
 export const isChecking = (text: string) => CHECKING.some((w) => saysPhrase(text, w));
 
 /** A reply written with ">" in front is for after the agent has checked. */
@@ -45,8 +45,17 @@ export function turns(lines: Said[]): Turn[] {
 
 /** More topics than this at once is too much to read while talking. */
 const MAX_SHOWN = 2;
-/** A question that names no topic is taken to be about one named this many of the customer's turns before it. */
-const LOOK_BACK = 2;
+/** Turns of both sides read with the one being answered: this many just before it. */
+const CONTEXT = 5;
+
+/** Words that carry on from what was being talked about: "so what is the limit?", "और उसके लिए?" */
+const REFERS_BACK = /^\s*(तो|और|फिर|अच्छा|लेकिन|then|so|and|but|okay|ok)(?![\p{L}\p{M}])|(?<![\p{L}\p{M}])(इसका|इसके|इसकी|इसमें|उसका|उसके|उसकी|उसमें)(?![\p{L}\p{M}])/iu;
+
+/** What the turns before were about, the strongest first. The customer's words count double the agent's, and newer turns more. */
+function talkedAbout(before: Turn[], topics: SuggestedReplyView[]): SuggestedReplyView[] {
+  const weight = (t: SuggestedReplyView) => before.reduce((sum, turn, age) => sum + covered(turn.text, t.words) * (turn.speaker === 'customer' ? 2 : 1) * (age + 1), 0);
+  return topics.map((t) => ({ t, n: weight(t) })).filter((m) => m.n).sort((a, b) => b.n - a.n).map((m) => m.t);
+}
 
 export interface Suggestion {
   /** what the customer said that these answer; empty when only the agent has named the matter */
@@ -58,27 +67,30 @@ export interface Suggestion {
 
 /**
  * What to offer the agent, read from the last turns of the conversation. A customer's sentence that uses a topic's words brings up
- * that topic. A further question that names none stays with the topic just spoken about, with the general replies beside it. Once
- * the agent has said they are checking, the lines for after the check are offered. Ordinary talk ("okay", "thank you") leaves the
- * last suggestion where it is, so it does not vanish while the agent is reading it.
+ * that topic; where two fit equally, the one already being talked about comes first, and a sentence that carries on ("so what is
+ * the limit?") keeps that matter beside the new one. A question that names none is answered for what the last turns, the agent's
+ * included, were about, with the general replies beside it. Once the agent has said they are checking, the lines for after the
+ * check are offered. Ordinary talk ("okay", "thank you") leaves the last suggestion where it is, so it does not vanish while the
+ * agent is reading it.
  */
 export function suggest(lines: Said[], topics: SuggestedReplyView[]): Suggestion | null {
   const general = topics.filter((t) => !t.words.length);
   const all = turns(lines);
-  let question = -1; // the newest question that names no topic
-  let at = -1; // the turn that named one
+  let current = all.length - 1; // the turn being answered
+  while (current >= 0 && !(all[current].speaker === 'customer' && (topicsIn(all[current].text, topics).length || isAsking(all[current].text)))) current--;
+
   let found: SuggestedReplyView[] = [];
-  let earlier = 0;
-  for (let i = all.length - 1; i >= 0; i--) {
-    const { speaker, text } = all[i];
-    if (speaker !== 'customer') continue;
-    if (question >= 0 && ++earlier > LOOK_BACK) break;
+  let question = false; // it names no topic of its own
+  if (current >= 0) {
+    const { text } = all[current];
+    const context = talkedAbout(all.slice(Math.max(0, current - CONTEXT), current), topics);
     const matched = topicsIn(text, topics);
-    if (matched.length) { found = matched; at = i; break; }
-    if (question < 0 && isAsking(text)) question = i;
+    const rank = (t: SuggestedReplyView) => { const i = context.indexOf(t); return i < 0 ? context.length : i; };
+    found = [...matched].sort((a, b) => covered(text, b.words) - covered(text, a.words) || rank(a) - rank(b));
+    if (!matched.length) { question = true; found = context.slice(0, 1); }
+    else if (REFERS_BACK.test(text) && context.length && !found.slice(0, MAX_SHOWN).includes(context[0])) found = [found[0], context[0]];
   }
 
-  const current = question >= 0 ? question : at; // the turn being answered
   // the agent going to check, after that turn
   const checks = all.slice(current + 1).filter((t) => t.speaker === 'agent' && isChecking(t.text));
   // what was not caught from the customer is often repeated by the agent: "let me check your KYC"
@@ -95,7 +107,7 @@ export function suggest(lines: Said[], topics: SuggestedReplyView[]): Suggestion
       if (replies.length) return { said, topics: [{ ...t, replies }], next: true };
     }
   }
-  const shown = (question >= 0 ? [...found.slice(0, 1), ...general] : found)
+  const shown = (question ? [...found.slice(0, 1), ...general] : found)
     .map((t) => ({ ...t, replies: inLanguage(repliesNow(t.replies), lang) })).filter((t) => t.replies.length).slice(0, MAX_SHOWN);
   return shown.length ? { said, topics: shown, next: false } : null;
 }
@@ -114,7 +126,8 @@ export interface Exchange { startMs: number; asked: string; replied: string }
 /** A sentence this long is taken to say what the customer wants even when it is not put as a question. */
 const TELLING_WORDS = 5;
 /** A longer sentence that only agrees, or says they will wait, is not a request. */
-const agreeing = (text: string) => /^\s*(yes|yeah|ok|okay|sure|alright|fine|no problem|हां|हाँ|जी|ठीक|अच्छा)(?![\p{L}\p{M}])/iu.test(text) || isChecking(text);
+const closing = (text: string) => /धन्यवाद|शुक्रिया|thank you|thanks/i.test(text) && !isAsking(text);
+const agreeing = (text: string) => closing(text) || /^\s*(yes|yeah|ok|okay|sure|alright|fine|no problem|हां|हाँ|जी|ठीक|अच्छा)(?![\p{L}\p{M}])/iu.test(text) || isChecking(text);
 
 /**
  * The call as what the customer asked or said they wanted, each with what the agent answered. Taken word for word from the saved
@@ -134,4 +147,4 @@ export function exchanges(lines: Said[], topics: SuggestedReplyView[] = []): Exc
 
 /** The matters the customer raised, by topic name, in the order they came up. */
 export const calledAbout = (lines: Said[], topics: SuggestedReplyView[]) =>
-  [...new Set(turns(lines).filter((t) => t.speaker === 'customer').flatMap((t) => topicsIn(t.text, topics).slice(0, 1).map((m) => m.topic)))];
+  [...new Set(turns(lines).filter((t) => t.speaker === 'customer').flatMap((t) => topicsIn(t.text, topics).slice(0, 2).map((m) => m.topic)))];
