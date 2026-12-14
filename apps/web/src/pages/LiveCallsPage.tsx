@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { LiveCallView, TranscriptView } from '@dialer/shared-types';
 import { Alert, Badge, Button, Card, DataTable, PageHeader } from '@dialer/ui';
 import { api } from '../api/client';
 import { errText, Notice } from '../components/kit';
+import { TalkLines } from '../transcription/TalkLines';
 import { talkText } from '../transcription/TalkSummary';
 
 const EVERY_MS = 2000;
-const clock = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
-
 /** Asks again two seconds after each answer, so a slow network never piles requests up. */
 function usePolled<T>(path: string | null, fallback: string) {
   const [state, setState] = useState<{ path: string; data?: T; problem?: string } | null>(null);
@@ -59,18 +58,12 @@ export function LiveCallsPage() {
 function Follow({ callId, title }: { callId: string; title: string }) {
   const got = usePolled<TranscriptView>(`/transcription/live/${callId}`, 'Could not load the text');
   const view = got?.data;
-  const box = useRef<HTMLDivElement>(null);
-  // stays at the newest words unless the reader has scrolled up
-  useEffect(() => { const el = box.current; if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80) el.scrollTop = el.scrollHeight; }, [view?.lines.length]);
   return (
     <Card title={title}>
       {got?.problem && <p className="hint" role="status">{got.problem}</p>}
       {view?.measures && <p className="hint">{talkText(view.measures)}</p>}
-      <div ref={box} aria-live="polite" style={{ maxHeight: 320, overflowY: 'auto' }}>
-        {!view ? <p className="hint">Loading…</p> : view.lines.length === 0 ? <p className="hint">No text for this call yet.</p> : view.lines.map((l, i) => (
-          <p key={i} style={{ margin: '0 0 6px' }}><span className="hint">{clock(l.startMs)} </span><strong>{l.speaker === 'agent' ? 'Agent' : 'Customer'}: </strong><span lang="mul">{l.text}</span></p>
-        ))}
-      </div>
+      {!view ? <p className="hint">Loading…</p> : <TalkLines lines={view.lines} names={{ agent: 'Agent', customer: 'Customer' }} mine="agent"
+        phrases={[...new Set(view.alerts.map((a) => a.phrase))]} empty="No text for this call yet." />}
     </Card>
   );
 }

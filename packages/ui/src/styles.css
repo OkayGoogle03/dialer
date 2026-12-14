@@ -291,6 +291,24 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .call-details dt { font-size: 12px; color: var(--text-muted); }
 .call-details dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 
+/* a call's words as a conversation: this person on the right, the other on the left */
+.talk-head { align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.talk { display: flex; flex-direction: column; gap: 8px; min-height: 120px; max-height: 420px; overflow-y: auto; padding: 12px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-inset); }
+.talk-line { align-self: flex-start; max-width: 80%; padding: 7px 12px; border-radius: 4px 14px 14px 14px; background: var(--surface-2); box-shadow: var(--shadow-soft); overflow-wrap: anywhere; }
+.talk-line.mine { align-self: flex-end; border-radius: 14px 4px 14px 14px; background: color-mix(in srgb, var(--brand-primary) 14%, var(--surface-2)); }
+.talk-line.pending { opacity: .65; font-style: italic; }
+.talk-who { display: block; font-size: 11.5px; color: var(--text-muted); font-style: normal; }
+.talk mark { background: color-mix(in srgb, var(--danger) 22%, transparent); color: inherit; border-radius: 4px; padding: 0 2px; }
+.talk-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 8px; }
+.talk-side { padding: 12px 14px; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-inset); }
+.talk-side h4 { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+.talk-side dl { margin: 8px 0 0; display: grid; gap: 4px; }
+.talk-side dl div { display: flex; justify-content: space-between; gap: 10px; }
+.talk-side dt { color: var(--text-muted); font-size: 13px; }
+.talk-side dd { margin: 0; font-weight: 600; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.talk-share { height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 18%, transparent); overflow: hidden; }
+.talk-share i { display: block; height: 100%; background: var(--brand-primary); }
+
 /* ---------- app drop-down (select.tsx) */
 .select { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-width: 180px; text-align: left; cursor: pointer;
   font: inherit; color: var(--text); padding: 10px 14px; border-radius: 12px; border: 1px solid transparent; background: color-mix(in srgb, var(--bg) 70%, var(--surface)); box-shadow: var(--shadow-inset); }

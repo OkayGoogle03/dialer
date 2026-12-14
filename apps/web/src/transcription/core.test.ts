@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addHeard, hasSound, Line, maySend, parseResult, quietSpeakers, StreamClock } from './core';
+import { addHeard, closeIdle, hasSound, Line, maySend, parseResult, quietSpeakers, StreamClock, withShared } from './core';
 
 describe('StreamClock: provider time back to call time', () => {
   it('follows the call while audio is continuous', () => {
@@ -105,5 +105,27 @@ describe('noticing a silent side', () => {
     expect(quietSpeakers({ agent: 0, customer: 0 }, 5000)).toEqual([]);
     expect(quietSpeakers({ agent: 9000, customer: 0 }, 12_000)).toEqual(['customer']);
     expect(quietSpeakers({ agent: 0, customer: 0 }, 10_000)).toEqual(['agent', 'customer']);
+  });
+});
+
+describe('the shared text during a call', () => {
+  const local = (key: string, speaker: 'agent' | 'customer', startMs: number, text: string, more: Partial<Line> = {}): Line => ({ key, speaker, startMs, endMs: startMs + 500, text, final: true, seq: 1, ...more });
+  const server = (speaker: 'agent' | 'customer', startMs: number, text: string) => ({ speaker, startMs, endMs: startMs + 1000, text });
+
+  it('shows the server\'s lines, then only what this device has that is not in them yet', () => {
+    const shown = withShared(
+      [server('agent', 0, 'hello'), server('customer', 2000, 'their own words')],
+      [local('a1', 'agent', 0, 'hello'), local('c1', 'customer', 2100, 'heard words'), local('a2', 'agent', 5000, 'new'), local('c2', 'customer', 6000, 'heard later', { final: false })],
+      new Set(['a1']),
+    );
+    expect(shown.map((l) => [l.text, !!l.pending])).toEqual([['hello', false], ['their own words', false], ['new', false], ['heard later', true]]);
+  });
+
+  it('closes a sentence left open, but not while its speaker is still being heard', () => {
+    const open = [local('a1', 'agent', 0, 'one', { open: true })];
+    expect(closeIdle(open, 2000)).toBe(open);
+    expect(closeIdle(open, 3600)[0].open).toBe(false);
+    const talking = [...open, local('a-live', 'agent', 3000, 'two', { final: false })];
+    expect(closeIdle(talking, 9000)).toBe(talking);
   });
 });

@@ -15,6 +15,7 @@ import { PlatformOverviewPage } from './pages/PlatformOverviewPage';
 import { CallServersPage } from './pages/CallServersPage';
 import { CallListsPage } from './pages/CallListsPage';
 import { CallHistoryPage } from './pages/CallHistoryPage';
+import { CallDetailsPage } from './pages/CallDetailsPage';
 import { DownloadPage } from './pages/DownloadPage';
 import { SoftphonePage } from './pages/SoftphonePage';
 import { LeadsPage } from './pages/LeadsPage';
@@ -78,6 +79,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="agent-console" element={<RequireAuth perm="calls:make"><AgentConsolePage /></RequireAuth>} />
             <Route path="softphone" element={<RequireAuth perm="calls:make"><SoftphonePage /></RequireAuth>} />
             <Route path="call-history" element={<RequireAuth perm="calls:make"><CallHistoryPage /></RequireAuth>} />
+            <Route path="call-history/:id" element={<RequireAuth perm="calls:make"><CallDetailsPage /></RequireAuth>} />
             <Route path="live-calls" element={<RequireAuth perm="transcripts:read_all"><LiveCallsPage /></RequireAuth>} />
             <Route path="alert-phrases" element={<RequireAuth perm="tenant:manage"><AlertPhrasesPage /></RequireAuth>} />
             <Route path="download" element={<DownloadPage />} />

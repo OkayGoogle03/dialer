@@ -176,7 +176,7 @@ export interface TranscriptionSettingsView { enabled: boolean; languages: string
 /** Worked out from the saved lines of a call. Times are those of the lines, so they are close, not exact. */
 export interface TalkMeasures { agentTalkMs: number; customerTalkMs: number; silenceCount: number; silenceMs: number; overlapCount: number; overlapMs: number }
 export interface PhraseHit { phrase: string; speaker: 'agent' | 'customer'; startMs: number }
-export interface TranscriptView { lines: { speaker: 'agent' | 'customer'; startMs: number; text: string }[]; measures: TalkMeasures | null; alerts: PhraseHit[] }
+export interface TranscriptView { lines: { speaker: 'agent' | 'customer'; startMs: number; endMs: number; text: string }[]; measures: TalkMeasures | null; alerts: PhraseHit[] }
 export interface AlertPhraseView { id: string; phrase: string; createdAt: string }
 /** One answered call that is going on now, for the supervisor's screen. */
 export interface LiveCallView { callId: string; agentName: string | null; direction: 'received' | 'dialled'; number: string | null; answeredAt: string; measures: TalkMeasures | null; phrases: string[] }

@@ -11,9 +11,10 @@ State: **Phase 3.** Live text of an answered call is shown to the agent and save
 The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` may select a regional Deepgram host.
 
 ## Saved text
-- The browser sends finished sentences every 4 seconds and the rest after the call ends. A batch sent twice adds nothing.
+- The browser sends finished sentences every 1.5 seconds and the rest after the call ends. A batch sent twice adds nothing.
 - The server hides any run of 4 or more digits (any script) before writing. Numbers spoken as words, or split across two lines, are **not** caught.
-- Read in Call History → Details. Agents read their own; `transcripts:read_all` (Tenant Admin, Supervisor) reads everyone's. Every read is audited.
+- Read in Call History → Details (a page of its own: the call, Agent and Customer side by side, the conversation). Agents read their own; `transcripts:read_all` (Tenant Admin, Supervisor) reads everyone's. Every read is audited; a screen that keeps asking during a call is audited once per 15 minutes.
+- During a call both people see the same text: each browser asks for it every 2 seconds. It is built from both devices, each person from their own microphone, with what was only heard over the call filling any gap.
 - Kept 90 days. "Caller said no" removes what was saved of that call.
 - Needs migration `0022_call_transcripts.sql` and grants: `SELECT, INSERT, DELETE` on `call_transcript_lines` to `dialer_api`, full to `dialer_platform`.
 
@@ -38,4 +39,4 @@ The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` m
 - Needs migration `0023_talk_measures_and_alerts.sql` and grants to `dialer_api`: `SELECT, INSERT, UPDATE` on `alert_phrases`; `SELECT, INSERT, DELETE` on `call_alerts`; `SELECT, INSERT, UPDATE, DELETE` on `call_metrics`. Full to `dialer_platform`. Apply before deploying: Call History reads `call_alerts`.
 
 ## Not built
-Summaries, sentiment and scoring.
+Written (AI) summaries, sentiment and scoring. The Summary on a call's page is counted from the text: talk time, sentences, words and alert phrases per side.

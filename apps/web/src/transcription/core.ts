@@ -79,3 +79,27 @@ export const hasSound = (pcm: Int16Array) => pcm.some((v) => v > SOUND_PEAK || v
 export const QUIET_AFTER_MS = 10_000;
 /** Speakers whose audio is being sent but has carried no sound for a while. `since`: the last moment each one was heard (or could not be). */
 export const quietSpeakers = (since: Record<Speaker, number>, now: number): Speaker[] => (['agent', 'customer'] as const).filter((s) => now - since[s] >= QUIET_AFTER_MS);
+
+/** A sentence nobody added to for this long is over, even when the service never said so. */
+const IDLE_AFTER_MS = 3000;
+/** Closes such sentences, so they are saved (and checked for alert phrases) while the call goes on. The same list when nothing changes. */
+export function closeIdle(lines: Line[], nowMs: number): Line[] {
+  const idle = (l: Line) => !!l.open && nowMs - l.endMs >= IDLE_AFTER_MS && !lines.some((x) => x.speaker === l.speaker && !x.final);
+  return lines.some(idle) ? lines.map((l) => (idle(l) ? { ...l, open: false } : l)) : lines;
+}
+
+export interface ShownLine { key: string; speaker: Speaker; startMs: number; text: string; /** still being written */ pending?: boolean }
+
+/**
+ * What the screen shows during a call: the text the server holds (the same for both people), then this device's words that are not
+ * in it yet. `saved` are the keys of this device's lines that the server's text already includes or has dropped as a repeat.
+ */
+export function withShared(shared: { speaker: Speaker; startMs: number; endMs: number; text: string }[], local: Line[], saved: ReadonlySet<string>): ShownLine[] {
+  // what was heard of the other person gives way to their own words for the same moments
+  const theirEnd = Math.max(-1, ...shared.filter((l) => l.speaker === 'customer').map((l) => l.endMs));
+  const mine = local.filter((l) => !saved.has(l.key) && (l.speaker === 'agent' || l.startMs >= theirEnd));
+  return [
+    ...shared.map((l, i) => ({ key: `s-${l.speaker}-${l.startMs}-${i}`, speaker: l.speaker, startMs: l.startMs, text: l.text })),
+    ...mine.map((l) => ({ key: l.key, speaker: l.speaker, startMs: l.startMs, text: l.text, pending: !l.final })),
+  ].sort((a, b) => a.startMs - b.startMs);
+}

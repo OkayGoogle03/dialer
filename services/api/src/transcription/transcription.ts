@@ -14,6 +14,7 @@ import { PlatformAdminGuard } from '../platform/platform.guard';
 import { measure, usesPhrase } from './analysis';
 import { maskSensitive } from './mask';
 import { DeepgramProvider, SpeechToTextError, SpeechToTextProvider } from './provider';
+import { TWIN_OF } from './twin';
 
 /** How long a token may be used to OPEN a stream. A stream that is open stays open after it; a reconnect asks for a new one. */
 const TOKEN_TTL_SECONDS = 60;
@@ -26,6 +27,8 @@ const MAX_LINES_PER_CALL = 3000;
 const MAX_PHRASES = 100;
 /** A supervisor's screen asks every two seconds; reading one call is written down once in this long. */
 const LIVE_AUDIT_MINUTES = 15;
+/** What was heard over the call is left out when the speaker's own microphone has words this close to it: it is the same speech. */
+const SAME_SPEECH_MS = 1000;
 
 export class LineDto {
   @ApiProperty({ enum: ['agent', 'customer'] }) @IsIn(['agent', 'customer']) speaker: 'agent' | 'customer';
@@ -55,14 +58,15 @@ const languagesOf = (r: Row | undefined) => String(r?.languages ?? 'en,hi').spli
 
 /**
  * One transcript from the two records of a call between two users, so both show the same text. Each person's words are taken from
- * their own microphone, which is clearer than what the other side heard over the call; what was heard fills in when that is missing.
+ * their own microphone, which is clearer than what the other side heard over the call. What was only heard fills the places the
+ * microphone has nothing for, so words are not lost when one device transcribed only part of the call, or none of it.
  * The other record's "agent" is this record's "customer".
  */
 export function combine(own: Row[], other: Row[]): Row[] {
   const of = (list: Row[], speaker: string, as: string) => list.filter((r) => r.speaker === speaker).map((r): Row => ({ ...r, speaker: as }));
-  const mine = of(own, 'agent', 'agent');
-  const theirs = of(other, 'agent', 'customer');
-  return [...(mine.length ? mine : of(other, 'customer', 'agent')), ...(theirs.length ? theirs : of(own, 'customer', 'customer'))]
+  const fill = (mic: Row[], heard: Row[]) => [...mic, ...heard.filter((h) => !mic.some((m) =>
+    Number(h.start_ms) < Number(m.end_ms) + SAME_SPEECH_MS && Number(h.end_ms) > Number(m.start_ms) - SAME_SPEECH_MS))];
+  return [...fill(of(own, 'agent', 'agent'), of(other, 'customer', 'agent')), ...fill(of(other, 'agent', 'customer'), of(own, 'customer', 'customer'))]
     .sort((x, y) => Number(x.start_ms) - Number(y.start_ms));
 }
 
@@ -190,10 +194,14 @@ export class TranscriptionService {
     });
   }
 
-  /** An agent reads their own calls; transcripts:read_all reads every agent's. Every read is audited. */
-  readLines(actor: AuthUser, callId: string, ctx: RequestContext, live = false): Promise<TranscriptView> {
+  /**
+   * An agent reads their own calls; transcripts:read_all reads every agent's. Every read is audited. A screen that keeps asking while
+   * the call goes on (and for the minute after it) is written down once in a while, not at every question.
+   */
+  readLines(actor: AuthUser, callId: string, ctx: RequestContext): Promise<TranscriptView> {
     return this.db.withTenant(actor.tenantId, async (tx) => {
-      const [call] = await tx.query(`SELECT user_id FROM call_sessions WHERE tenant_id = :tenantId AND id = :id`, { id: callId });
+      const [call] = await tx.query(`SELECT user_id, status = 'answered' AND (ended_at IS NULL OR ended_at > DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 1 MINUTE)) AS going
+           FROM call_sessions WHERE tenant_id = :tenantId AND id = :id`, { id: callId });
       if (!call || (call.user_id !== actor.userId && !actor.permissions.has('transcripts:read_all'))) throw new NotFoundException('Transcript not found');
       const linesOf = (id: string) => tx.query(
         `SELECT speaker, start_ms, end_ms, text FROM call_transcript_lines WHERE tenant_id = :tenantId AND call_session_id = :c AND created_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${KEEP_DAYS} DAY)
@@ -201,11 +209,10 @@ export class TranscriptionService {
       const own = await linesOf(callId);
       // Both people are your own users: the same call is recorded twice (dialled and received), each device with its own text.
       const [twin] = await tx.query(
-        `SELECT y.id FROM call_sessions x JOIN call_sessions y ON y.tenant_id = :tenantId AND y.id <> x.id AND y.direction <> x.direction AND y.from_number = x.from_number AND y.to_number = x.to_number
-            AND ABS(TIMESTAMPDIFF(SECOND, x.started_at, y.started_at)) <= 15 AND JSON_UNQUOTE(JSON_EXTRACT(y.metadata, '$.callServerId')) = JSON_UNQUOTE(JSON_EXTRACT(x.metadata, '$.callServerId'))
-          WHERE x.tenant_id = :tenantId AND x.id = :id LIMIT 1`, { id: callId });
+        `SELECT y.id FROM call_sessions x JOIN call_sessions y ON y.tenant_id = :tenantId AND ${TWIN_OF}
+          WHERE x.tenant_id = :tenantId AND x.id = :id ORDER BY ABS(TIMESTAMPDIFF(MICROSECOND, x.started_at, y.started_at)) LIMIT 1`, { id: callId });
       const rows = combine(own, twin ? await linesOf(twin.id as string) : []);
-      if (rows.length && !(live && await this.readLately(tx, actor, callId))) await this.audit.log(tx, { actorUserId: actor.userId, action: 'transcript.read', entityType: 'call_session', entityId: callId }, ctx);
+      if (rows.length && !(Number(call.going) === 1 && await this.readLately(tx, actor, callId))) await this.audit.log(tx, { actorUserId: actor.userId, action: 'transcript.read', entityType: 'call_session', entityId: callId }, ctx);
       const hitsOf = (id: string) => tx.query(
         `SELECT p.phrase, a.speaker, a.start_ms FROM call_alerts a JOIN alert_phrases p ON p.tenant_id = :tenantId AND p.id = a.phrase_id
           WHERE a.tenant_id = :tenantId AND a.call_session_id = :c ORDER BY a.start_ms LIMIT 200`, { c: id });
@@ -216,7 +223,7 @@ export class TranscriptionService {
         if (!hits.some((x) => x.phrase === h.phrase && x.speaker === speaker)) hits.push({ ...h, speaker });
       }
       return {
-        lines: rows.map((r) => ({ speaker: r.speaker as 'agent' | 'customer', startMs: Number(r.start_ms), text: r.text as string })),
+        lines: rows.map((r) => ({ speaker: r.speaker as 'agent' | 'customer', startMs: Number(r.start_ms), endMs: Number(r.end_ms), text: r.text as string })),
         measures: rows.length ? measure(spoken(rows)) : null,
         alerts: hits.map((h): PhraseHit => ({ phrase: h.phrase as string, speaker: h.speaker as 'agent' | 'customer', startMs: Number(h.start_ms) })).sort((a, b) => a.startMs - b.startMs),
       };
@@ -329,7 +336,7 @@ export class TranscriptionController {
 
   /** The same text as above, for a screen that keeps asking while the call goes on. */
   @Get('live/:id') @Throttle({ default: { limit: 120, ttl: 60_000 } }) @RequirePermissions('transcripts:read_all')
-  follow(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) { return this.svc.readLines(u, id, ctx, true); }
+  follow(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) { return this.svc.readLines(u, id, ctx); }
 
   @Get('phrases') @RequirePermissions('tenant:manage')
   phrases(@CurrentUser() u: AuthUser) { return this.svc.listPhrases(u); }

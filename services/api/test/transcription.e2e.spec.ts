@@ -232,7 +232,10 @@ describe('Live transcription tokens (TiDB)', () => {
     expect(view.measures).toEqual({ agentTalkMs: 5000, customerTalkMs: 3000, silenceCount: 1, silenceMs: 4000, overlapCount: 1, overlapMs: 1000 });
     expect(view.alerts.map((a: { speaker: string; startMs: number }) => [a.speaker, a.startMs])).toEqual([['customer', 3000], ['customer', 3000]]);
     const history = (await api(agent).get('/call-history').expect(200)).body.items;
-    expect(history.find((c: { id: string }) => c.id === id).flagged).toBe(true);
+    expect(history.find((c: { id: string }) => c.id === id).alerts).toEqual(['Money Refund', 'शिकायत'].sort());
+    expect((await api(agent).get(`/call-history/${id}`).expect(200)).body).toMatchObject({ id, alerts: ['Money Refund', 'शिकायत'].sort() });
+    await api(agent2).get(`/call-history/${id}`).expect(404);
+    await api(adminB).get(`/call-history/${id}`).expect(404);
 
     await api(agent).get('/transcription/live').expect(403);
     await api(agent).get(`/transcription/live/${id}`).expect(403);

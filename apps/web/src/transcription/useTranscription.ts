@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { TranscriptionGrant, TranscriptionStatus } from '@dialer/shared-types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { TranscriptionGrant, TranscriptionStatus, TranscriptView } from '@dialer/shared-types';
 import { api, ApiError } from '../api/client';
 import { errText } from '../components/kit';
 import type { Softphone } from '../softphone/SoftphoneContext';
 import { Capture, captureBrowser, captureNative } from './capture';
-import { addHeard, hasSound, Line, maySend, quietSpeakers, Speaker } from './core';
+import { addHeard, closeIdle, hasSound, Line, maySend, quietSpeakers, Speaker, withShared } from './core';
 import { SpeakerStream, StreamState } from './stream';
 
 export type Phase = 'off' | 'starting' | 'live' | 'paused' | 'unavailable' | 'ended' | 'refused';
@@ -15,23 +15,34 @@ export type Phase = 'off' | 'starting' | 'live' | 'paused' | 'unavailable' | 'en
  */
 export function useTranscription(sp: Softphone) {
   const [enabled, setEnabled] = useState(false);
+  const [unchecked, setUnchecked] = useState(false); // the server could not yet be asked whether transcription is on
   const [lines, setLines] = useState<Line[]>([]);
   const [phase, setPhase] = useState<Phase>('off');
   const [problem, setProblem] = useState<string | null>(null);
   const [quiet, setQuiet] = useState<Speaker[]>([]);
-  const [alerts, setAlerts] = useState<string[]>([]);
+  // the text the server holds for this call, and which of this device's lines it already covers
+  const [server, setServer] = useState<{ view: TranscriptView; saved: ReadonlySet<string> } | null>(null);
   const callRef = useRef(sp.call);
   callRef.current = sp.call;
   const stopRef = useRef<(() => void) | null>(null);
   const refused = useRef<string | null>(null);
   const shown = useRef(0); // which call's words may be written on screen
 
-  // asked when signed in, and again as a call starts if the answer was no or never came (a phone that was offline or asleep at that moment).
-  // The server checks again for every token.
+  // Asked when signed in, again as every call starts if the answer was no, and repeated until there is an answer: a phone that was
+  // offline or asleep at that moment must not stay without a transcript. The server checks again for every token.
   const calling = sp.call.state !== 'idle';
   useEffect(() => {
     if (enabled) return;
-    api.get<TranscriptionStatus>('/transcription/status').then((s) => setEnabled(s.enabled && s.ready)).catch(() => undefined);
+    let over = false;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = () => {
+      api.get<TranscriptionStatus>('/transcription/status')
+        .then((s) => { if (!over) { setEnabled(s.enabled && s.ready); setUnchecked(false); } })
+        .catch(() => { if (over) return; setUnchecked(true); timer = setTimeout(ask, Math.min(10_000, 2000 * ++tries)); });
+    };
+    ask();
+    return () => { over = true; clearTimeout(timer); };
   }, [calling]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const callId = sp.call.state === 'in_call' ? sp.call.recordId ?? null : null;
@@ -55,14 +66,29 @@ export function useTranscription(sp: Softphone) {
       if (!due.length) return;
       saving = true;
       try {
-        const done = await api.post<{ alerts?: string[] }>(`/transcription/calls/${callId}/lines`, { lines: due.map((l) => ({ speaker: l.speaker, sequence: l.seq, startMs: Math.max(0, Math.round(l.startMs)), endMs: Math.max(0, Math.round(l.endMs)), text: l.text.slice(0, 2000) })) });
+        await api.post(`/transcription/calls/${callId}/lines`, { lines: due.map((l) => ({ speaker: l.speaker, sequence: l.seq, startMs: Math.max(0, Math.round(l.startMs)), endMs: Math.max(0, Math.round(l.endMs)), text: l.text.slice(0, 2000) })) });
         due.forEach((l) => saved.add(l.key));
-        const found = done.alerts ?? [];
-        if (found.length && mine === shown.current) setAlerts((a) => [...new Set([...a, ...found])]);
+        void refresh();
       } catch { /* tried again at the next turn; repeats add nothing on the server */ } finally { saving = false; }
     };
-    const saver = setInterval(() => void save(false), 4000);
-    setLines([]); setProblem(null); setPhase('starting'); setQuiet([]); setAlerts([]);
+    const saver = setInterval(() => {
+      const next = closeIdle(heardLines, Date.now() - startedAt);
+      if (next !== heardLines) { heardLines = next; if (mine === shown.current) setLines(next); }
+      void save(false);
+    }, 1500);
+    // both people read the same text from the server: what either device saved, each person from their own microphone
+    let fetching = false;
+    async function refresh() {
+      if (fetching || refused.current === callId) return;
+      fetching = true;
+      const included = new Set(saved);
+      try {
+        const view = await api.get<TranscriptView>(`/transcription/calls/${callId}/lines`);
+        if (mine === shown.current) setServer({ view, saved: included });
+      } catch { /* asked again in a moment */ } finally { fetching = false; }
+    }
+    const poller = setInterval(() => void refresh(), 2000);
+    setLines([]); setServer(null); setProblem(null); setPhase('starting'); setQuiet([]);
     // the last moment each side was heard; time when its audio is not sent (muted, hold, not yet connected) does not count
     const heardAt: Record<Speaker, number> = { agent: Date.now(), customer: Date.now() };
     const watch = setInterval(() => {
@@ -114,9 +140,12 @@ export function useTranscription(sp: Softphone) {
       over = true;
       clearInterval(watch);
       clearInterval(saver);
+      clearInterval(poller);
       // the last words arrive a moment after the call ends
       setTimeout(() => void save(true), 2500);
       setTimeout(() => void save(true), 7000);
+      // the other person's last words reach the server a little later still
+      [4000, 9000, 14_000].forEach((ms) => setTimeout(() => void refresh(), ms));
       capture?.stop();
       streams.forEach((s) => s.finish());
     }
@@ -151,7 +180,7 @@ export function useTranscription(sp: Softphone) {
     if (c.recordId) api.delete(`/transcription/calls/${c.recordId}/lines`).catch(() => undefined);
     shown.current++; // nothing that is still on its way is shown
     stopRef.current?.();
-    setPhase('refused'); setLines([]); setAlerts([]);
+    setPhase('refused'); setLines([]); setServer(null);
     try {
       await api.post('/consents', { phone: c.number, type: 'recording', status: 'withdrawn', source: 'Said no during the call' });
       setProblem(null);
@@ -161,7 +190,12 @@ export function useTranscription(sp: Softphone) {
   }, []);
 
   const paused = phase === 'live' && (sp.call.held || sp.call.muted);
-  return { enabled, lines, phase: paused ? ('paused' as const) : phase, problem, quiet: phase === 'live' ? quiet : [], alerts, refuse };
+  const text = useMemo(() => withShared(server?.view.lines ?? [], lines, server?.saved ?? new Set()), [server, lines]);
+  const alerts = useMemo(() => [...new Set((server?.view.alerts ?? []).map((a) => a.phrase))], [server]);
+  return {
+    enabled, unchecked: unchecked && sp.call.state === 'in_call', lines: text, phase: paused ? ('paused' as const) : phase, problem,
+    quiet: phase === 'live' ? quiet : [], alerts, refuse, other: sp.call.callerName,
+  };
 }
 
 export type Transcription = ReturnType<typeof useTranscription>;
