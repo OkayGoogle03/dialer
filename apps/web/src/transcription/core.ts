@@ -110,6 +110,10 @@ export function withShared(shared: { speaker: Speaker; startMs: number; endMs: n
 const FIRST: PhraseCategory[] = ['risk', 'sensitive', 'request'];
 const pattern = (phrase: string) => phrase.normalize('NFC').trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s,.\\-]+');
 
+/** Whether the text uses the word or phrase, as whole words and whatever its capitals. */
+export const saysPhrase = (text: string, phrase: string) =>
+  !!phrase.trim() && new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${pattern(phrase)}(?![\\p{L}\\p{M}\\p{N}])`, 'iu').test(text.normalize('NFC'));
+
 /**
  * A sentence cut at the flagged phrases in it, and the group that colours the whole sentence (null: an ordinary one). Whole words
  * only, the same rule the server flags by.

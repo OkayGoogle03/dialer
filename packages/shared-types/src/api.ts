@@ -181,6 +181,8 @@ export type PhraseCategory = (typeof PHRASE_CATEGORIES)[number];
 export interface FlaggedPhrase { phrase: string; category: PhraseCategory }
 export interface PhraseHit { phrase: string; category: PhraseCategory; speaker: 'agent' | 'customer'; startMs: number }
 export interface TranscriptView { lines: { speaker: 'agent' | 'customer'; startMs: number; endMs: number; text: string }[]; measures: TalkMeasures | null; alerts: PhraseHit[] }
+/** A ready answer the company wrote; `words` empty: offered for a question no other topic covers. */
+export interface SuggestedReplyView { id: string; topic: string; words: string[]; replies: string[] }
 export interface AlertPhraseView { id: string; phrase: string; category: PhraseCategory; createdAt: string }
 /** One answered call that is going on now, for the supervisor's screen. */
 export interface LiveCallView { callId: string; agentName: string | null; direction: 'received' | 'dialled'; number: string | null; answeredAt: string; measures: TalkMeasures | null; phrases: FlaggedPhrase[] }

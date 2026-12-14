@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { TranscriptionGrant, TranscriptionStatus, TranscriptView } from '@dialer/shared-types';
+import type { SuggestedReplyView, TranscriptionGrant, TranscriptionStatus, TranscriptView } from '@dialer/shared-types';
 import { api, ApiError } from '../api/client';
 import { errText } from '../components/kit';
 import type { Softphone } from '../softphone/SoftphoneContext';
 import { Capture, captureBrowser, captureNative } from './capture';
 import { addHeard, closeIdle, hasSound, Line, maySend, quietSpeakers, Speaker, withShared } from './core';
 import { SpeakerStream, StreamState } from './stream';
+import { suggest } from './suggest';
 
 export type Phase = 'off' | 'starting' | 'live' | 'paused' | 'unavailable' | 'ended' | 'refused';
 
@@ -22,6 +23,7 @@ export function useTranscription(sp: Softphone) {
   const [quiet, setQuiet] = useState<Speaker[]>([]);
   // the text the server holds for this call, and which of this device's lines it already covers
   const [server, setServer] = useState<{ view: TranscriptView; saved: ReadonlySet<string> } | null>(null);
+  const [replies, setReplies] = useState<SuggestedReplyView[]>([]);
   const callRef = useRef(sp.call);
   callRef.current = sp.call;
   const stopRef = useRef<(() => void) | null>(null);
@@ -47,6 +49,21 @@ export function useTranscription(sp: Softphone) {
 
   const callId = sp.call.state === 'in_call' ? sp.call.recordId ?? null : null;
   const media = sp.media;
+
+  // read again for every call, so a change by the administrator is there from the next one
+  useEffect(() => {
+    if (!enabled || !callId) return;
+    let over = false;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = () => {
+      api.get<SuggestedReplyView[]>('/transcription/replies')
+        .then((r) => { if (!over) setReplies(r); })
+        .catch(() => { if (!over && ++tries < 4) timer = setTimeout(load, 3000 * tries); });
+    };
+    load();
+    return () => { over = true; clearTimeout(timer); };
+  }, [enabled, callId]);
 
   useEffect(() => {
     if (!enabled || !callId || refused.current === callId) return;
@@ -192,8 +209,10 @@ export function useTranscription(sp: Softphone) {
   const paused = phase === 'live' && (sp.call.held || sp.call.muted);
   const text = useMemo(() => withShared(server?.view.lines ?? [], lines, server?.saved ?? new Set()), [server, lines]);
   const alerts = useMemo(() => [...new Map((server?.view.alerts ?? []).map((a) => [a.phrase, a])).values()], [server]);
+  // only while the call goes on: afterwards there is nobody to answer
+  const suggestion = useMemo(() => (phase === 'live' || phase === 'starting' ? suggest(text, replies) : null), [phase, text, replies]);
   return {
-    enabled, unchecked: unchecked && sp.call.state === 'in_call', lines: text, phase: paused ? ('paused' as const) : phase, problem,
+    enabled, suggestion, unchecked: unchecked && sp.call.state === 'in_call', lines: text, phase: paused ? ('paused' as const) : phase, problem,
     quiet: phase === 'live' ? quiet : [], alerts, refuse, other: sp.call.callerName,
   };
 }

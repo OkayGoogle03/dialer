@@ -267,6 +267,25 @@ describe('Live transcription tokens (TiDB)', () => {
     expect((await api(agent).get(`/transcription/calls/${id}/lines`).expect(200)).body).toEqual({ lines: [], measures: null, alerts: [] });
   });
 
+  it('lets an administrator write suggested replies and every caller read them', async () => {
+    const body = { topic: ' Refund ', words: ['refund', 'refund', 'रिफंड'], replies: ['I will check, one moment.', 'मैं चेक करता हूँ'] };
+    await api(agent).post('/transcription/replies', body).expect(403);
+    await api(admin).post('/transcription/replies', { ...body, replies: [] }).expect(400);
+    const made = (await api(admin).post('/transcription/replies', body).expect(201)).body;
+    expect(made).toMatchObject({ topic: 'Refund', words: ['refund', 'रिफंड'], replies: body.replies });
+    await api(admin).post('/transcription/replies', { ...body, topic: 'REFUND' }).expect(409);
+    expect((await api(agent).get('/transcription/replies').expect(200)).body).toEqual([made]);
+    // another company neither sees nor touches them
+    expect((await api(adminB).get('/transcription/replies').expect(200)).body).toEqual([]);
+    await api(adminB).put(`/transcription/replies/${made.id}`, body).expect(404);
+    await api(adminB).del(`/transcription/replies/${made.id}`).expect(404);
+    await api(agent).put(`/transcription/replies/${made.id}`, body).expect(403);
+    const changed = (await api(admin).put(`/transcription/replies/${made.id}`, { topic: 'Refunds', words: [], replies: ['One moment, please.'] }).expect(200)).body;
+    expect((await api(agent).get('/transcription/replies').expect(200)).body).toEqual([changed]);
+    await api(admin).del(`/transcription/replies/${made.id}`).expect(204);
+    expect((await api(agent).get('/transcription/replies').expect(200)).body).toEqual([]);
+  });
+
   it('says so when the server has no key', async () => {
     delete process.env.DEEPGRAM_API_KEY;
     const bare = await startApp();

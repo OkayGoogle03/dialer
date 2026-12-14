@@ -28,6 +28,7 @@ import { AgentController, AgentService } from './agent/agent';
 import { ReportsController, ReportsService } from './reports/reports';
 import { IntegrationsController, IntegrationsService } from './integrations/integrations';
 import { PlatformTranscriptionController, TranscriptionController, TranscriptionService } from './transcription/transcription';
+import { SuggestedRepliesController, SuggestedRepliesService } from './transcription/replies';
 import { CallbacksController, CallbacksService } from './leads/callbacks';
 import { ConsentsController, DncController, DncService } from './leads/dnc';
 import { TenantsController } from './tenants/tenants.controller';
@@ -102,7 +103,7 @@ export function createAppModule(d: AppDeps): DynamicModule {
       JwtModule.register({ secret: d.config.jwtAccessSecret, signOptions: { algorithm: 'HS256', issuer: 'project-dialer' }, verifyOptions: { issuer: 'project-dialer' } }),
       ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 300 }]),
     ],
-    controllers: [HealthController, AuthController, UsersController, TenantsController, RolesController, TeamsController, LeadsController, CampaignsController, DispositionsController, DncController, ConsentsController, CallbacksController, AgentController, ReportsController, IntegrationsController, TranscriptionController, PlatformTranscriptionController, PlatformController,
+    controllers: [HealthController, AuthController, UsersController, TenantsController, RolesController, TeamsController, LeadsController, CampaignsController, DispositionsController, DncController, ConsentsController, CallbacksController, AgentController, ReportsController, IntegrationsController, TranscriptionController, PlatformTranscriptionController, SuggestedRepliesController, PlatformController,
       ProvidersController, TrunksController, DidsController, ProcessesController, CallServersController, AssignmentsController, CallerImportController, DialerController, SoftphoneController, CallHistoryController, AppInfoController, CallListsController],
     providers: [
       AuditService,
@@ -121,6 +122,7 @@ export function createAppModule(d: AppDeps): DynamicModule {
       ReportsService,
       IntegrationsService,
       TranscriptionService,
+      SuggestedRepliesService,
       PlatformService,
       PlatformAdminGuard,
       SecretsService, ConnectivityService,
