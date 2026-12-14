@@ -1,10 +1,10 @@
 import { FormEvent, useCallback, useEffect, useId, useState } from 'react';
 import type { SuggestedReplyView } from '@dialer/shared-types';
-import { Alert, Button, Card, DataTable, PageHeader, TextField, confirmDialog } from '@dialer/ui';
+import { Alert, Button, Card, DataTable, PageHeader, SelectField, TextField, confirmDialog } from '@dialer/ui';
 import { api, ApiError } from '../api/client';
 import { errText, Notice } from '../components/kit';
 import { NEXT_MARK, repliesNext, repliesNow } from '../transcription/suggest';
-import { STARTER_REPLIES } from './starterReplies';
+import { READY_SETS } from './readySets';
 
 const PATH = '/transcription/replies';
 
@@ -17,6 +17,7 @@ export function SuggestedRepliesPage() {
   const [replies, setReplies] = useState('');
   const [after, setAfter] = useState('');
   const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState(READY_SETS[0].value);
   const [error, setError] = useState<string | null>(null);
   const repliesId = useId();
 
@@ -44,7 +45,7 @@ export function SuggestedRepliesPage() {
   async function addStarter() {
     setBusy(true); setError(null);
     try {
-      for (const s of STARTER_REPLIES) {
+      for (const s of READY_SETS.find((x) => x.value === kind)!.topics) {
         try { await api.post(PATH, s); } catch (err) {
           if (!(err instanceof ApiError) || err.status !== 409) throw err; // that topic is already there: left as it is
         }
@@ -80,9 +81,14 @@ export function SuggestedRepliesPage() {
           <div className="row">
             <Button disabled={busy || !ready}>{editing ? 'Save changes' : 'Add topic'}</Button>
             {editing && <Button type="button" variant="secondary" onClick={clear}>Cancel</Button>}
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => void addStarter()}>{busy ? 'Please wait…' : 'Add ready-made replies'}</Button>
           </div>
         </form>
+      </Card>
+      <Card title="Ready-made replies" className="stack">
+        <div className="stack" style={{ maxWidth: 640 }}>
+          <SelectField label="Kind of business" value={kind} onChange={(e) => setKind(e.target.value)} options={READY_SETS.map(({ value, label }) => ({ value, label }))} />
+          <div className="row"><Button type="button" variant="secondary" disabled={busy} onClick={() => void addStarter()}>{busy ? 'Please wait…' : 'Add ready-made replies'}</Button></div>
+        </div>
       </Card>
       <Card title="Topics" className="stack">
         <DataTable rows={rows} rowKey={(r) => r.id} empty="No replies yet, so agents are offered nothing."

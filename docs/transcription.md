@@ -40,6 +40,10 @@ The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` m
 - A call between two of your own users is listed twice, once for each person.
 - Needs migration `0023_talk_measures_and_alerts.sql` and grants to `dialer_api`: `SELECT, INSERT, UPDATE` on `alert_phrases`; `SELECT, INSERT, DELETE` on `call_alerts`; `SELECT, INSERT, UPDATE, DELETE` on `call_metrics`. Full to `dialer_platform`. Apply before deploying: Call History reads `call_alerts`.
 
+## Ready-made replies
+
+Administrators can add a set for a bank, an insurer or an online shop (Suggested Replies, "Kind of business"). The general topics (complaint, upset customer, manager, language, call later, end of call, any other question) come with every set. A topic already on the list is left as it is. A company can hold 100 topics.
+
 ## Reply language
 
 The language of the customer's latest sentence of three words or more decides which replies are shown: English; Hindi (Devanagari); or Hinglish (Hindi and English mixed, or Hindi in Latin letters). Ready-made replies are written in all three, each in one script only. A topic with nothing in that language shows the nearest it has.
@@ -49,7 +53,7 @@ The language of the customer's latest sentence of three words or more decides wh
 - Decided in the browser from the words used (`tone.ts`), no AI: a way of saying it that is not on the lists stays plain. "Off the subject" only catches a reply about a different matter (card and money, loan, KYC, deposit, login). Alert phrases are still marked in bold, without their own colour in the bubbles.
 
 ## Suggested replies
-- Administration → Suggested Replies (`tenant:manage`): topics, each with the words that bring it up up to 6 replies, and up to 6 lines for after checking (stored with `>` in front); at most 50 topics. "Add ready-made replies" adds a starting set for a bank's calls in English and Hindi (card, account, UPI, ATM, loan, KYC, complaint and similar). They promise no amounts or days and never ask for a PIN or OTP; check each against the bank's own policy.
+- Administration → Suggested Replies (`tenant:manage`): topics, each with the words that bring it up, up to 18 replies and up to 18 lines for after checking (stored with `>` in front); at most 100 topics. "Add ready-made replies" adds the set for the chosen kind of business (below). The replies promise no amounts or days and never ask for a PIN or OTP; check each against the company's own policy.
 - Words joined with `+` ("card + lost") must all be in the sentence, in any order.
 - It matches words, not meaning. Measured on the BANKING77 test questions (public, CC BY 4.0, English, a UK-style app bank; not kept in this repository): of the half not read while adding words, the right topic was shown for 66% of the questions the set has a topic for (first for 61%), up from 32% before. The rest mostly showed the general replies or nothing; 4% showed an unrelated topic. Unrecognised cash withdrawals are the weakest (7 of 20). Hindi has not been measured this way. Keep adding words from real calls.
 - During a transcribed call the browser matches the customer's sentences against those words and shows up to two topics above the conversation. A question or complaint no topic covers shows the topics that have no words. Ordinary talk leaves the last suggestion in place.

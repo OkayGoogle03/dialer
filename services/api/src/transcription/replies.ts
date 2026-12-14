@@ -7,7 +7,7 @@ import type { AuthUser, RequestContext } from '../common/auth/auth.types';
 import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/decorators';
 import { Database, newId, Row, SqlRunner } from '../database/database';
 
-const MAX_TOPICS = 50;
+const MAX_TOPICS = 100;
 
 export class SuggestedReplyDto {
   @ApiProperty() @IsString() @Length(2, 80) topic: string;
