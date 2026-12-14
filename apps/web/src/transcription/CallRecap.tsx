@@ -1,15 +1,19 @@
 import type { SuggestedReplyView } from '@dialer/shared-types';
 import { clock } from './TalkLines';
-import { calledAbout, exchanges, Said } from './suggest';
+import { exchanges, Said } from './suggest';
+import { callSummary } from './summary';
 
-/** What the customer asked and what was answered, in the order of the call. The words are the saved ones: nothing is rewritten. */
+/** A short summary for each side, with the questions and answers in the order of the call behind it. */
 export function CallRecap({ lines, topics, names }: { lines: Said[]; topics: SuggestedReplyView[]; names: { agent: string; customer: string } }) {
   const list = exchanges(lines, topics);
-  const about = calledAbout(lines, topics);
-  if (!list.length) return <p className="hint" style={{ margin: 0 }}>No question or request from {names.customer} was found in the saved text.</p>;
+  const summary = callSummary(lines, topics);
   return (
     <>
-      {about.length > 0 && <p className="recap-about"><span className="hint">Called about:</span> <strong>{about.join(', ')}</strong></p>}
+      <section className="recap-part"><h4>Customer summary</h4><p lang="mul">{summary.customer}</p></section>
+      <section className="recap-part"><h4>Agent summary</h4><p lang="mul">{summary.agent}</p></section>
+      {list.length > 0 && (
+      <details className="recap-full">
+      <summary>Questions and answers, word for word</summary>
       <ol className="recap">
         {list.map((x, i) => (
           <li key={i}>
@@ -18,6 +22,8 @@ export function CallRecap({ lines, topics, names }: { lines: Said[]; topics: Sug
           </li>
         ))}
       </ol>
+      </details>
+      )}
     </>
   );
 }

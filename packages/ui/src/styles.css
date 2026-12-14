@@ -316,7 +316,12 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .replies summary { cursor: pointer; padding: 8px 0; font-size: 12.5px; color: var(--text-muted); }
 .replies details ul { padding-bottom: 4px; }
 .reply-list { margin: 0; padding-left: 18px; white-space: normal; min-width: 240px; }
-.recap-about { margin: 0 0 8px; }
+.recap-part { margin: 0 0 12px; overflow-wrap: anywhere; }
+.recap-part h4 { margin: 0 0 2px; font-size: 13px; }
+.recap-part p { margin: 0; }
+.recap-full { padding: 8px 0 0; border-radius: 0; background: none; box-shadow: none; border-top: 1px solid var(--border); }
+.recap-full summary { font-size: 13px; color: var(--text-muted); }
+.recap-full .recap { margin-top: 10px; }
 .recap { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-height: 420px; overflow-y: auto; }
 .recap li { padding: 10px 12px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-soft); overflow-wrap: anywhere; }
 .recap p { margin: 0; }
