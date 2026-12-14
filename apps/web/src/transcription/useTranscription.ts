@@ -191,7 +191,7 @@ export function useTranscription(sp: Softphone) {
 
   const paused = phase === 'live' && (sp.call.held || sp.call.muted);
   const text = useMemo(() => withShared(server?.view.lines ?? [], lines, server?.saved ?? new Set()), [server, lines]);
-  const alerts = useMemo(() => [...new Set((server?.view.alerts ?? []).map((a) => a.phrase))], [server]);
+  const alerts = useMemo(() => [...new Map((server?.view.alerts ?? []).map((a) => [a.phrase, a])).values()], [server]);
   return {
     enabled, unchecked: unchecked && sp.call.state === 'in_call', lines: text, phase: paused ? ('paused' as const) : phase, problem,
     quiet: phase === 'live' ? quiet : [], alerts, refuse, other: sp.call.callerName,

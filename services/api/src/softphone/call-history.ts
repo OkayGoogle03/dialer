@@ -1,5 +1,6 @@
 import { Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { FlaggedPhrase, PhraseCategory } from '@dialer/shared-types';
 import type { AuthUser } from '../common/auth/auth.types';
 import { CurrentUser } from '../common/auth/decorators';
 import { Database, Row, SqlRunner } from '../database/database';
@@ -96,7 +97,7 @@ export class CallHistoryService {
           entered: m.entered ?? null, prefix: m.prefix || null, processName: m.process?.name ?? null, fromCallList: !!m.listItemId,
           callServerName: serverName.get(m.callServerId) ?? null, agentName: r.agent_name ?? null, agentEmail: r.agent_email ?? null,
           result: resultKind({ direction: r.direction, status: r.status, answered: !!r.answered_at, cause: r.hangup_cause, outcome: outcome?.status ?? null, ageMs: Date.now() - new Date(r.started_at).getTime() }),
-          note: outcome?.note ?? null, hangupCause: r.hangup_cause, alerts: [...(alerts.get(r.id as string) ?? [])].sort(),
+          note: outcome?.note ?? null, hangupCause: r.hangup_cause, alerts: [...(alerts.get(r.id as string) ?? [])].map(([phrase, category]): FlaggedPhrase => ({ phrase, category })).sort((a, b) => a.phrase.localeCompare(b.phrase)),
         };
       }) };
     });
@@ -104,18 +105,18 @@ export class CallHistoryService {
 
   /** The alert phrases used on each of these calls, whichever of the two devices of an internal call caught them. */
   private async alertsOf(tx: SqlRunner, ids: string[]) {
-    const found = new Map<string, Set<string>>();
+    const found = new Map<string, Map<string, PhraseCategory>>();
     if (!ids.length) return found;
     const p = Object.fromEntries(ids.map((id, i) => [`c${i}`, id]));
     const these = ids.map((_, i) => `:c${i}`).join(', ');
     const own = await tx.query(
-      `SELECT a.call_session_id AS id, ph.phrase FROM call_alerts a JOIN alert_phrases ph ON ph.tenant_id = :tenantId AND ph.id = a.phrase_id
+      `SELECT a.call_session_id AS id, ph.phrase, ph.category FROM call_alerts a JOIN alert_phrases ph ON ph.tenant_id = :tenantId AND ph.id = a.phrase_id
         WHERE a.tenant_id = :tenantId AND a.call_session_id IN (${these})`, p);
     const other = await tx.query(
-      `SELECT x.id, ph.phrase FROM call_sessions x JOIN call_sessions y ON y.tenant_id = :tenantId AND ${TWIN_OF}
+      `SELECT x.id, ph.phrase, ph.category FROM call_sessions x JOIN call_sessions y ON y.tenant_id = :tenantId AND ${TWIN_OF}
          JOIN call_alerts a ON a.tenant_id = :tenantId AND a.call_session_id = y.id JOIN alert_phrases ph ON ph.tenant_id = :tenantId AND ph.id = a.phrase_id
         WHERE x.tenant_id = :tenantId AND x.id IN (${these})`, p);
-    for (const r of [...own, ...other]) found.set(r.id as string, (found.get(r.id as string) ?? new Set()).add(r.phrase as string));
+    for (const r of [...own, ...other]) found.set(r.id as string, (found.get(r.id as string) ?? new Map<string, PhraseCategory>()).set(r.phrase as string, r.category as PhraseCategory));
     return found;
   }
 }

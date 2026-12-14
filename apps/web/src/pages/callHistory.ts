@@ -1,3 +1,5 @@
+import type { FlaggedPhrase } from '@dialer/shared-types';
+
 /* What the Call History list and the page of one call share. */
 export type Result = 'answered' | 'missed' | 'rejected' | 'no_answer' | 'not_connected' | 'in_progress' | 'unknown';
 export interface HistoryCall {
@@ -6,7 +8,7 @@ export interface HistoryCall {
   otherNumber: string | null; otherName: string | null; myExtension: string | null; entered: string | null; prefix: string | null; processName: string | null; fromCallList: boolean;
   callServerName: string | null; agentName: string | null; agentEmail: string | null; result: Result; note: string | null; hangupCause: string | null;
   /** alert phrases used during the call */
-  alerts: string[];
+  alerts: FlaggedPhrase[];
 }
 export const RESULT: Record<Result, { label: string; tone?: 'ok' | 'off' }> = {
   answered: { label: 'Answered', tone: 'ok' }, missed: { label: 'Missed', tone: 'off' }, rejected: { label: 'Rejected', tone: 'off' },

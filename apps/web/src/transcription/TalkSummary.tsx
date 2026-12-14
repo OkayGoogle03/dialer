@@ -1,5 +1,5 @@
 import type { TalkMeasures, TranscriptView } from '@dialer/shared-types';
-import { Badge } from '@dialer/ui';
+import { PhraseBadge } from './TalkLines';
 
 const secs = (ms: number) => `${Math.round(ms / 1000)} s`;
 
@@ -25,7 +25,7 @@ export function TalkSides({ view, names }: { view: TranscriptView; names: { agen
       <div className="talk-sides">
         {(['agent', 'customer'] as const).map((s) => {
           const lines = view.lines.filter((l) => l.speaker === s);
-          const said = [...new Set(view.alerts.filter((a) => a.speaker === s).map((a) => a.phrase))];
+          const said = [...new Map(view.alerts.filter((a) => a.speaker === s).map((a) => [a.phrase, a])).values()];
           const share = talk ? (s === 'agent' ? agentShare : 100 - agentShare) : 0;
           return (
             <section key={s} className="talk-side" aria-label={names[s]}>
@@ -35,7 +35,7 @@ export function TalkSides({ view, names }: { view: TranscriptView; names: { agen
                 <div><dt>Talk time</dt><dd>{secs(s === 'agent' ? m.agentTalkMs : m.customerTalkMs)} · {share}%</dd></div>
                 <div><dt>Sentences</dt><dd>{lines.length}</dd></div>
                 <div><dt>Words</dt><dd>{lines.reduce((n, l) => n + words(l.text), 0)}</dd></div>
-                <div><dt>Alert phrases</dt><dd>{said.length ? said.map((p) => <Badge key={p} tone="off">{p}</Badge>) : 'None'}</dd></div>
+                <div><dt>Alert phrases</dt><dd>{said.length ? said.map((p) => <PhraseBadge key={p.phrase} flag={p} />) : 'None'}</dd></div>
               </dl>
             </section>
           );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addHeard, closeIdle, hasSound, Line, maySend, parseResult, quietSpeakers, StreamClock, withShared } from './core';
+import { addHeard, closeIdle, flagSentence, hasSound, Line, maySend, parseResult, quietSpeakers, StreamClock, withShared } from './core';
 
 describe('StreamClock: provider time back to call time', () => {
   it('follows the call while audio is continuous', () => {
@@ -127,5 +127,24 @@ describe('the shared text during a call', () => {
     expect(closeIdle(open, 3600)[0].open).toBe(false);
     const talking = [...open, local('a-live', 'agent', 3000, 'two', { final: false })];
     expect(closeIdle(talking, 9000)).toBe(talking);
+  });
+});
+
+describe('the colour of a sentence', () => {
+  const flags = [{ phrase: 'refund', category: 'risk' as const }, { phrase: 'debit card', category: 'sensitive' as const }, { phrase: 'KYC', category: 'request' as const }, { phrase: 'आधार', category: 'request' as const }];
+  const of = (text: string) => flagSentence(text, flags).category;
+
+  it('is the group of the phrase said, red before blue before green, and none for ordinary talk', () => {
+    expect(of('What is my KYC status?')).toBe('request');
+    expect(of('मेरा आधार स्टेटस')).toBe('request');
+    expect(of('my Debit  Card and KYC')).toBe('sensitive');
+    expect(of('refund to my debit card')).toBe('risk');
+    expect(of('Hello, how are you?')).toBeNull();
+    expect(of('refunded already')).toBeNull();
+  });
+
+  it('marks each phrase in its own colour and keeps the words between', () => {
+    expect(flagSentence('refund my debit card now', flags).parts.filter((p) => p.category).map((p) => [p.text, p.category])).toEqual([['refund', 'risk'], ['debit card', 'sensitive']]);
+    expect(flagSentence('refund my debit card now', flags).parts.map((p) => p.text).join('')).toBe('refund my debit card now');
   });
 });

@@ -1,3 +1,5 @@
+import type { FlaggedPhrase, PhraseCategory } from '@dialer/shared-types';
+
 /* The parts of live transcription that have no browser in them: time keeping, reading the provider's messages, and the list of lines. */
 
 export type Speaker = 'agent' | 'customer';
@@ -102,4 +104,21 @@ export function withShared(shared: { speaker: Speaker; startMs: number; endMs: n
     ...shared.map((l, i) => ({ key: `s-${l.speaker}-${l.startMs}-${i}`, speaker: l.speaker, startMs: l.startMs, text: l.text })),
     ...mine.map((l) => ({ key: l.key, speaker: l.speaker, startMs: l.startMs, text: l.text, pending: !l.final })),
   ].sort((a, b) => a.startMs - b.startMs);
+}
+
+/** When a sentence has phrases of more than one group, the first of these decides its colour. */
+const FIRST: PhraseCategory[] = ['risk', 'sensitive', 'request'];
+const pattern = (phrase: string) => phrase.normalize('NFC').trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s,.\\-]+');
+
+/**
+ * A sentence cut at the flagged phrases in it, and the group that colours the whole sentence (null: an ordinary one). Whole words
+ * only, the same rule the server flags by.
+ */
+export function flagSentence(text: string, flags: FlaggedPhrase[]): { category: PhraseCategory | null; parts: { text: string; category: PhraseCategory | null }[] } {
+  if (!flags.length) return { category: null, parts: [{ text, category: null }] };
+  // the longer phrase first, so "debit card" is not cut as "card"
+  const list = [...flags].sort((a, b) => b.phrase.length - a.phrase.length);
+  const cut = text.normalize('NFC').split(new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(${list.map((f) => pattern(f.phrase)).join('|')})(?![\\p{L}\\p{M}\\p{N}])`, 'iu'));
+  const parts = cut.map((piece, i) => ({ text: piece, category: i % 2 ? list.find((f) => new RegExp(`^(?:${pattern(f.phrase)})$`, 'iu').test(piece))?.category ?? 'risk' : null }));
+  return { category: FIRST.find((c) => parts.some((p) => p.category === c)) ?? null, parts };
 }

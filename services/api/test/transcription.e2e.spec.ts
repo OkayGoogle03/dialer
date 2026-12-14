@@ -214,7 +214,10 @@ describe('Live transcription tokens (TiDB)', () => {
     const refund = (await api(admin).post('/transcription/phrases', { phrase: '  Money   Refund ' }).expect(201)).body;
     expect(refund.phrase).toBe('Money Refund');
     await api(admin).post('/transcription/phrases', { phrase: 'money refund' }).expect(409);
-    await api(admin).post('/transcription/phrases', { phrase: 'शिकायत' }).expect(201);
+    await api(admin).post('/transcription/phrases', { phrase: 'शिकायत', category: 'request' }).expect(201);
+    await api(admin).post('/transcription/phrases', { phrase: 'PIN', category: 'purple' }).expect(400);
+    expect(refund.category).toBe('risk');
+    const flags = [{ phrase: 'Money Refund', category: 'risk' }, { phrase: 'शिकायत', category: 'request' }];
     await api(adminB).del(`/transcription/phrases/${refund.id}`).expect(404);
     expect((await api(adminB).get('/transcription/phrases').expect(200)).body).toEqual([]);
 
@@ -232,8 +235,8 @@ describe('Live transcription tokens (TiDB)', () => {
     expect(view.measures).toEqual({ agentTalkMs: 5000, customerTalkMs: 3000, silenceCount: 1, silenceMs: 4000, overlapCount: 1, overlapMs: 1000 });
     expect(view.alerts.map((a: { speaker: string; startMs: number }) => [a.speaker, a.startMs])).toEqual([['customer', 3000], ['customer', 3000]]);
     const history = (await api(agent).get('/call-history').expect(200)).body.items;
-    expect(history.find((c: { id: string }) => c.id === id).alerts).toEqual(['Money Refund', 'शिकायत'].sort());
-    expect((await api(agent).get(`/call-history/${id}`).expect(200)).body).toMatchObject({ id, alerts: ['Money Refund', 'शिकायत'].sort() });
+    expect(history.find((c: { id: string }) => c.id === id).alerts).toEqual(flags);
+    expect((await api(agent).get(`/call-history/${id}`).expect(200)).body).toMatchObject({ id, alerts: flags });
     await api(agent2).get(`/call-history/${id}`).expect(404);
     await api(adminB).get(`/call-history/${id}`).expect(404);
 
@@ -242,7 +245,8 @@ describe('Live transcription tokens (TiDB)', () => {
     const live = (await api(admin).get('/transcription/live').expect(200)).body;
     const mine = live.calls.find((c: { callId: string }) => c.callId === id);
     expect(mine).toMatchObject({ agentName: 'Agent One', direction: 'dialled', measures: view.measures });
-    expect(mine.phrases.sort()).toEqual(['Money Refund', 'शिकायत'].sort());
+    expect(mine.phrases).toEqual(expect.arrayContaining(flags));
+    expect(mine.phrases).toHaveLength(2);
     expect((await api(adminB).get('/transcription/live').expect(200)).body.calls).toEqual([]);
     await api(adminB).get(`/transcription/live/${id}`).expect(404);
     // a screen that keeps asking is written down once, not every two seconds

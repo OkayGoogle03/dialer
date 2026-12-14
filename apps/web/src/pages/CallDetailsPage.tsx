@@ -4,7 +4,7 @@ import type { TranscriptView } from '@dialer/shared-types';
 import { Alert, Badge, Button, Card, PageHeader } from '@dialer/ui';
 import { api, ApiError } from '../api/client';
 import { errText } from '../components/kit';
-import { TalkLines } from '../transcription/TalkLines';
+import { PhraseBadge, TalkLines } from '../transcription/TalkLines';
 import { TalkSides } from '../transcription/TalkSummary';
 import { HistoryCall, RESULT, span, when } from './callHistory';
 
@@ -44,7 +44,6 @@ export function CallDetailsPage() {
     ['End reason', call.hangupCause ?? '—'],
   ];
   const names = { agent: call?.agentName ?? 'Agent', customer: call?.otherName ?? 'Customer' };
-  const phrases = [...new Set((view?.alerts ?? []).map((a) => a.phrase))];
 
   return (
     <>
@@ -52,14 +51,14 @@ export function CallDetailsPage() {
       {problem && <Alert>{problem}</Alert>}
       {call && (
         <Card title={`${call.direction === 'received' ? 'From' : 'To'} ${call.otherName ?? call.otherNumber ?? 'Unknown'}`} className="stack">
-          <div className="row"><Badge tone={RESULT[call.result].tone}>{RESULT[call.result].label}</Badge>{call.alerts.map((p) => <Badge key={p} tone="off">Alert: {p}</Badge>)}</div>
+          <div className="row"><Badge tone={RESULT[call.result].tone}>{RESULT[call.result].label}</Badge>{call.alerts.map((p) => <PhraseBadge key={p.phrase} flag={p} />)}</div>
           <dl className="call-details">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         </Card>
       )}
       {view?.measures && <Card title="Summary"><TalkSides view={view} names={names} /></Card>}
       <Card title="Transcript">
         {textProblem ? <p className="hint">{textProblem}</p> : !view ? <p className="hint">Loading…</p>
-          : <TalkLines lines={view.lines} names={names} mine="agent" phrases={phrases} empty="No transcript was saved for this call." />}
+          : <TalkLines lines={view.lines} names={names} mine="agent" flags={view.alerts} empty="No transcript was saved for this call." />}
       </Card>
     </>
   );

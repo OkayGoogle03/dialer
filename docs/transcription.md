@@ -33,6 +33,7 @@ The key is `DEEPGRAM_API_KEY` in the host environment only. `DEEPGRAM_API_URL` m
 
 ## Talk measures and phrase alerts
 - Worked out on the server from the saved lines: share of talk per side, silences over 3 seconds, talking over each other for more than 0.5 seconds. A line is a sentence, pauses inside it included, so the figures are close, not exact.
+- Each phrase has a colour group: red (refund, fraud), blue (card, PIN, blocking), green (balance, KYC, Aadhaar). A sentence with none stays plain. Needs migration `0024_alert_phrase_category.sql`; apply before deploying.
 - Phrases: Administration → Alert Phrases (`tenant:manage`), at most 100. Whole words, capitals ignored. English heard as Hindi script needs its own spelling. A phrase split across two lines is missed. A removed phrase keeps its old alerts.
 - Calling → Live Calls (`transcripts:read_all`): answered calls in progress, asked for every 2 seconds. Text appears once a sentence is finished and saved. Reading a call there is audited once per 15 minutes.
 - A call between two of your own users is listed twice, once for each person.

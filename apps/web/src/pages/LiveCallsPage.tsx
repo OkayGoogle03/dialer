@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { LiveCallView, TranscriptView } from '@dialer/shared-types';
-import { Alert, Badge, Button, Card, DataTable, PageHeader } from '@dialer/ui';
+import { Alert, Button, Card, DataTable, PageHeader } from '@dialer/ui';
 import { api } from '../api/client';
 import { errText, Notice } from '../components/kit';
-import { TalkLines } from '../transcription/TalkLines';
+import { PhraseBadge, TalkLines } from '../transcription/TalkLines';
 import { talkText } from '../transcription/TalkSummary';
 
 const EVERY_MS = 2000;
@@ -46,7 +46,7 @@ export function LiveCallsPage() {
             { key: 'a', header: 'Agent', render: (c) => <strong>{c.agentName ?? '—'}</strong> },
             { key: 'n', header: 'From / To', render: (c) => <>{c.direction === 'received' ? 'From' : 'To'} {c.number ?? '—'}</> },
             { key: 's', header: 'Answered', render: (c) => new Date(c.answeredAt).toLocaleTimeString() },
-            { key: 'p', header: 'Phrase alerts', render: (c) => (c.phrases.length ? <div className="row">{c.phrases.map((p) => <Badge key={p} tone="off">{p}</Badge>)}</div> : '—') },
+            { key: 'p', header: 'Phrase alerts', render: (c) => (c.phrases.length ? <div className="row">{c.phrases.map((p) => <PhraseBadge key={p.phrase} flag={p} />)}</div> : '—') },
             { key: 'v', header: '', render: (c) => <Button size="small" variant="secondary" aria-expanded={open === c.callId} onClick={() => setOpen(open === c.callId ? null : c.callId)}>{open === c.callId ? 'Hide' : 'Follow'}</Button> },
           ]} />
       </Card>
@@ -63,7 +63,7 @@ function Follow({ callId, title }: { callId: string; title: string }) {
       {got?.problem && <p className="hint" role="status">{got.problem}</p>}
       {view?.measures && <p className="hint">{talkText(view.measures)}</p>}
       {!view ? <p className="hint">Loading…</p> : <TalkLines lines={view.lines} names={{ agent: 'Agent', customer: 'Customer' }} mine="agent"
-        phrases={[...new Set(view.alerts.map((a) => a.phrase))]} empty="No text for this call yet." />}
+        flags={view.alerts} empty="No text for this call yet." />}
     </Card>
   );
 }

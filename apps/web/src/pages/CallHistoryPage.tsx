@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Alert, Badge, Button, Card, DataTable, PageHeader, TextField } from '@dialer/ui';
 import { api } from '../api/client';
 import { errText } from '../components/kit';
+import { PhraseBadge } from '../transcription/TalkLines';
 import { HistoryCall, RESULT, span, when } from './callHistory';
 
 type Tab = 'all' | 'received' | 'dialled';
@@ -74,7 +75,7 @@ export function CallHistoryPage() {
             { key: 'm', header: data?.everyone ? 'Agent / line' : 'My line', render: (c) => <>{data?.everyone ? c.agentName ?? '—' : c.myExtension ?? '—'}<div className="hint">{data?.everyone ? `${c.myExtension ?? '—'} · ` : ''}{c.callServerName ?? '—'}</div></> },
             { key: 'r', header: 'Result', render: (c) => <><Badge tone={RESULT[c.result].tone}>{RESULT[c.result].label}</Badge>{c.note && <div className="hint">{c.note}</div>}</> },
             { key: 'k', header: 'Talk time', render: (c) => span(c.talkSeconds) },
-            { key: 'p', header: 'Alerts', render: (c) => (c.alerts.length ? <div className="row">{c.alerts.map((p) => <Badge key={p} tone="off">{p}</Badge>)}</div> : '—') },
+            { key: 'p', header: 'Alerts', render: (c) => (c.alerts.length ? <div className="row">{c.alerts.map((p) => <PhraseBadge key={p.phrase} flag={p} />)}</div> : '—') },
             { key: 'a', header: '', render: (c) => <Button size="small" variant="secondary" onClick={() => openCall(c.id)}>Details</Button> },
           ]} />
         <div className="row">

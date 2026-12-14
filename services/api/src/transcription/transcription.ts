@@ -1,9 +1,9 @@
 import { Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { TRANSCRIPTION_LANGUAGES, type AlertPhraseView, type LiveCallView, type PhraseHit, type TalkMeasures, type TranscriptView, type TranscriptionGrant, type TranscriptionSettingsView, type TranscriptionStatus } from '@dialer/shared-types';
+import { PHRASE_CATEGORIES, TRANSCRIPTION_LANGUAGES, type PhraseCategory, type AlertPhraseView, type LiveCallView, type PhraseHit, type TalkMeasures, type TranscriptView, type TranscriptionGrant, type TranscriptionSettingsView, type TranscriptionStatus } from '@dialer/shared-types';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsString, IsUUID, Length, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, Min, ValidateNested } from 'class-validator';
 import { AuditService } from '../audit/audit.service';
 import type { AuthUser, RequestContext } from '../common/auth/auth.types';
 import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/decorators';
@@ -43,6 +43,7 @@ export class LinesDto {
 
 export class PhraseDto {
   @ApiProperty() @IsString() @Length(2, 100) phrase: string;
+  @ApiProperty({ enum: PHRASE_CATEGORIES, required: false }) @IsOptional() @IsIn([...PHRASE_CATEGORIES]) category?: PhraseCategory;
 }
 
 export class TokenDto {
@@ -214,7 +215,7 @@ export class TranscriptionService {
       const rows = combine(own, twin ? await linesOf(twin.id as string) : []);
       if (rows.length && !(Number(call.going) === 1 && await this.readLately(tx, actor, callId))) await this.audit.log(tx, { actorUserId: actor.userId, action: 'transcript.read', entityType: 'call_session', entityId: callId }, ctx);
       const hitsOf = (id: string) => tx.query(
-        `SELECT p.phrase, a.speaker, a.start_ms FROM call_alerts a JOIN alert_phrases p ON p.tenant_id = :tenantId AND p.id = a.phrase_id
+        `SELECT p.phrase, p.category, a.speaker, a.start_ms FROM call_alerts a JOIN alert_phrases p ON p.tenant_id = :tenantId AND p.id = a.phrase_id
           WHERE a.tenant_id = :tenantId AND a.call_session_id = :c ORDER BY a.start_ms LIMIT 200`, { c: id });
       const hits: Row[] = [...await hitsOf(callId)];
       // the other record's "agent" is this record's "customer"; a phrase both devices caught is listed once
@@ -225,7 +226,7 @@ export class TranscriptionService {
       return {
         lines: rows.map((r) => ({ speaker: r.speaker as 'agent' | 'customer', startMs: Number(r.start_ms), endMs: Number(r.end_ms), text: r.text as string })),
         measures: rows.length ? measure(spoken(rows)) : null,
-        alerts: hits.map((h): PhraseHit => ({ phrase: h.phrase as string, speaker: h.speaker as 'agent' | 'customer', startMs: Number(h.start_ms) })).sort((a, b) => a.startMs - b.startMs),
+        alerts: hits.map((h): PhraseHit => ({ phrase: h.phrase as string, category: h.category as PhraseCategory, speaker: h.speaker as 'agent' | 'customer', startMs: Number(h.start_ms) })).sort((a, b) => a.startMs - b.startMs),
       };
     });
   }
@@ -247,35 +248,36 @@ export class TranscriptionService {
           WHERE c.tenant_id = :tenantId AND c.status = 'answered' AND c.ended_at IS NULL AND c.answered_at > DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${MAX_CALL_HOURS} HOUR)
           ORDER BY c.answered_at DESC LIMIT 100`);
       const hits = rows.length ? await tx.query(
-        `SELECT DISTINCT a.call_session_id, p.phrase FROM call_alerts a JOIN alert_phrases p ON p.tenant_id = :tenantId AND p.id = a.phrase_id
+        `SELECT DISTINCT a.call_session_id, p.phrase, p.category FROM call_alerts a JOIN alert_phrases p ON p.tenant_id = :tenantId AND p.id = a.phrase_id
           WHERE a.tenant_id = :tenantId AND a.created_at > DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${MAX_CALL_HOURS} HOUR)`) : [];
       return {
         enabled: true,
         calls: rows.map((r): LiveCallView => ({
           callId: r.id as string, agentName: (r.display_name as string) ?? null, direction: r.direction === 'inbound' ? 'received' : 'dialled',
           number: ((r.direction === 'inbound' ? r.from_number : r.to_number) as string) ?? null, answeredAt: new Date(r.answered_at as string).toISOString(),
-          measures: r.agent_talk_ms === null ? null : measuresOf(r), phrases: hits.filter((h) => h.call_session_id === r.id).map((h) => h.phrase as string),
+          measures: r.agent_talk_ms === null ? null : measuresOf(r), phrases: hits.filter((h) => h.call_session_id === r.id).map((h) => ({ phrase: h.phrase as string, category: h.category as PhraseCategory })),
         })),
       };
     });
   }
 
   listPhrases(actor: AuthUser): Promise<AlertPhraseView[]> {
-    return this.db.withTenant(actor.tenantId, async (tx) => (await tx.query(`SELECT id, phrase, created_at FROM alert_phrases WHERE tenant_id = :tenantId AND status = 'active' ORDER BY phrase`))
-      .map((r) => ({ id: r.id as string, phrase: r.phrase as string, createdAt: new Date(r.created_at as string).toISOString() })));
+    return this.db.withTenant(actor.tenantId, async (tx) => (await tx.query(`SELECT id, phrase, category, created_at FROM alert_phrases WHERE tenant_id = :tenantId AND status = 'active' ORDER BY phrase`))
+      .map((r) => ({ id: r.id as string, phrase: r.phrase as string, category: r.category as PhraseCategory, createdAt: new Date(r.created_at as string).toISOString() })));
   }
 
   addPhrase(actor: AuthUser, dto: PhraseDto, ctx: RequestContext): Promise<AlertPhraseView> {
     const phrase = dto.phrase.normalize('NFC').trim().replace(/\s+/g, ' ');
     if (phrase.length < 2) throw new ConflictException('Type a word or phrase of at least two characters');
+    const category = dto.category ?? 'risk';
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const active = await tx.query(`SELECT phrase FROM alert_phrases WHERE tenant_id = :tenantId AND status = 'active'`);
       if (active.some((r) => String(r.phrase).toLowerCase() === phrase.toLowerCase())) throw new ConflictException('That phrase is already on the list');
       if (active.length >= MAX_PHRASES) throw new ConflictException(`The list can hold ${MAX_PHRASES} phrases. Remove one first.`);
       const id = newId();
-      await tx.execute(`INSERT INTO alert_phrases (id, tenant_id, phrase, created_by) VALUES (:id, :tenantId, :p, :u)`, { id, p: phrase, u: actor.userId });
+      await tx.execute(`INSERT INTO alert_phrases (id, tenant_id, phrase, category, created_by) VALUES (:id, :tenantId, :p, :cat, :u)`, { id, p: phrase, cat: category, u: actor.userId });
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'alert_phrase.added', entityType: 'alert_phrase', entityId: id }, ctx);
-      return { id, phrase, createdAt: new Date().toISOString() };
+      return { id, phrase, category, createdAt: new Date().toISOString() };
     });
   }
 
