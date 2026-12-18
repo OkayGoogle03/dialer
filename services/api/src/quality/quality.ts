@@ -140,7 +140,7 @@ export class QualityService {
   /** Scores recent calls that have a transcript and no score yet, a batch at a time. */
   async scorePending(actor: AuthUser, ctx: RequestContext): Promise<{ scored: number; remaining: number }> {
     return this.db.withTenant(actor.tenantId, async (tx) => {
-      if (!(await this.load(tx)).length) return { scored: 0, remaining: 0 };
+      if (!(await this.load(tx)).length) throw new BadRequestException('Write a scorecard first: Quality, Scorecard, Add a starter scorecard');
       const ids = await this.unscored(tx, BATCH);
       let scored = 0;
       for (const id of ids) if (typeof (await this.score(tx, actor.userId, id)) === 'object') scored++;

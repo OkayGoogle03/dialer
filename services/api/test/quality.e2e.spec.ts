@@ -73,6 +73,7 @@ describe('Quality scoring of transcribed calls (TiDB)', () => {
     await api(admin).put('/quality/criteria', { criteria: [says, says] }).expect(400); // same name twice
     await api(admin).put('/quality/criteria', { criteria: [{ ...says, weight: 0 }] }).expect(400);
     await api(admin).post('/quality/calls/00000000-0000-4000-8000-000000000000/evaluate').expect(400); // no scorecard yet
+    await api(admin).post('/quality/score-pending').expect(400); // nor can a batch be scored
     expect((await api(admin).put('/quality/criteria', { criteria: [says] }).expect(200)).body).toEqual([says]);
     await api(admin).post('/quality/criteria/starter').expect(409); // there is one already
     await api(admin).put('/quality/criteria', { criteria: [] }).expect(200);
