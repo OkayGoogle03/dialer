@@ -80,7 +80,8 @@ export class AuthController {
         permissions: [...user.permissions].sort(),
         isPlatformAdmin: user.isPlatformAdmin,
         twoStep: { enabled: !!two, required: !!sec?.require_two_step, setupRequired: user.twoStepSetupRequired === true },
-        maskNumbers: !!sec?.mask_numbers,
+        // the people who see every agent's calls always see full numbers
+        maskNumbers: !!sec?.mask_numbers && !user.permissions.has('calls:read_all') && !user.isPlatformAdmin,
       };
     });
   }

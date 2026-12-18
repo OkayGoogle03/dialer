@@ -28,7 +28,7 @@ Where this document says "no AI", the feature is made from word lists and counti
 | 3rd-party bots, agent assist | Not built | |
 | Cloud deployment | Built | Web on Vercel, database on TiDB |
 | On-premises and hybrid deployment | Not built | Not packaged |
-| Number masking | Partly | Numbers are masked in saved transcripts; not on the agent's screen |
+| Number masking | Built | Company choice (Administration, Security): agents see +919••••••210 in lists, history, exports and on a live call; supervisors see full numbers. The browser still receives the number at call time, and each reveal for a call is audited |
 | End-to-end encryption of voice and data | Partly | HTTPS for the app; credentials encrypted at rest; voice security depends on the call server (WSS) |
 | VAPT, PCI-DSS certification | Not built | Certification, not code |
 | New channels: voice, email, chat, social | Partly | Voice and web chat; email and social not built |
@@ -41,7 +41,7 @@ Where this document says "no AI", the feature is made from word lists and counti
 | CTI and ACD engine | Partly | Softphone through the call server and live call events; no call queues (ACD) |
 | Browser-based interface | Built | |
 | Roles and rights-based login | Built | Roles with permissions, teams |
-| Multi-factor authentication, Google sign-on | Not built | |
+| Multi-factor authentication, Google sign-on | Partly | Two-step login with an authenticator app (can be required for everyone), recovery codes. Google sign-on not built: it needs an OAuth client from a Google account |
 | Password reset by the user | Not built | Needs a mail account; an administrator resets it |
 | Agent OS Windows and Linux | Partly | Windows desktop app; any other system through the browser |
 | Unified agent | Partly | Calls and chats on one console; email and social not built |
@@ -76,7 +76,7 @@ Not built: deterministic and Gen-AI voice bots; deterministic and LLM email resp
 
 | Item | Status | Note |
 |---|---|---|
-| Analyze 100% of interactions | Partly | Every call with a transcript, when a supervisor scores it or presses "Score new calls"; not automatic; calls only |
+| Analyze 100% of interactions | Built for calls | Every call with a transcript is scored as it ends when the company turns it on (Administration, Security); chats are not scored |
 | Auto-generated score | Built | 0 to 100 from the company's scorecard, with every criterion explained |
 | Keyword analytics | Built | Phrases to say or avoid, at the start, the end or anywhere |
 | Voice analytics | Not built | No audio is kept |

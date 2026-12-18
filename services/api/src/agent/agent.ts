@@ -10,6 +10,7 @@ import { DispositionsService } from '../leads/dispositions';
 import { dncKey } from '../leads/eligibility';
 import { istDay, retireExhausted, RULES_ALLOW } from '../leads/dialing-rules';
 import { LeadsService } from '../leads/leads';
+import { numberMasker } from '../leads/mask-numbers';
 import { AGENT_STATES, AgentState, canSetManually, currentState, writeState } from './agent-state';
 
 /** Campaign calling hours are the tenant's local clock. Until tenants have their own time zone this is India Standard Time (UTC+5:30). */
@@ -17,6 +18,10 @@ export const CAMPAIGN_UTC_OFFSET_MINUTES = 330;
 export const localHhmm = (now = Date.now()) => new Date(now + CAMPAIGN_UTC_OFFSET_MINUTES * 60_000).toISOString().slice(11, 16);
 
 export class SetStateDto { @ApiProperty({ enum: AGENT_STATES }) @IsIn([...AGENT_STATES]) state: AgentState }
+export class DialTargetDto {
+  @ApiPropertyOptional() @IsOptional() @IsUUID() leadId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() callId?: string;
+}
 export class NextLeadDto { @ApiPropertyOptional() @IsOptional() @IsUUID() campaignId?: string }
 
 // Reusable pieces of the "who may be called next" rule. Each table reference carries its own :tenantId.
@@ -119,6 +124,27 @@ export class AgentService {
     return { lead, campaign: out.campaign, dispositions: out.dispositions, reason: found.reason };
   }
 
+  /**
+   * The number to call, for the Call button on a lead or a missed call. When numbers are hidden the screen shows them masked, so the
+   * real one is given only now, to the agent the lead or the missed call belongs to, and each time is written to the audit log.
+   */
+  dialTarget(actor: AuthUser, dto: DialTargetDto, ctx: RequestContext): Promise<{ number: string }> {
+    if (!!dto.leadId === !!dto.callId) throw new BadRequestException('Give a lead or a missed call');
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      let number: string | null = null;
+      if (dto.leadId) {
+        const [l] = await tx.query(`SELECT phone, assigned_user_id FROM leads WHERE tenant_id = :tenantId AND id = :id AND record_status = 1`, { id: dto.leadId });
+        if (l && (l.assigned_user_id === actor.userId || actor.permissions.has('contacts:manage'))) number = l.phone as string;
+      } else {
+        const [c] = await tx.query(`SELECT from_number FROM call_sessions WHERE tenant_id = :tenantId AND id = :id AND direction = 'inbound' AND user_id = :me`, { id: dto.callId, me: actor.userId });
+        if (c) number = c.from_number as string;
+      }
+      if (!number) throw new NotFoundException('Nothing to call');
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'number.revealed_for_call', entityType: dto.leadId ? 'lead' : 'call', entityId: (dto.leadId ?? dto.callId)! }, ctx);
+      return { number };
+    });
+  }
+
   /** Who is calling: the lead behind a phone number, so the agent sees the customer while the phone rings. */
   lookup(actor: AuthUser, raw: string): Promise<CallerLookup> {
     return this.db.withTenant(actor.tenantId, async (tx) => {
@@ -143,7 +169,8 @@ export class AgentService {
       const keys = [...new Set(rows.map((r) => dncKey(r.from_number as string)).filter((k): k is string => !!k))];
       const names = new Map<string, string>();
       if (keys.length) for (const l of await tx.query(`SELECT phone, name FROM leads WHERE tenant_id = :tenantId AND record_status = 1 AND phone IN (:k)`, { k: keys })) names.set(l.phone as string, l.name as string);
-      return rows.map((r) => ({ id: r.id, from: r.from_number, at: new Date(r.started_at).toISOString(), leadName: names.get(dncKey(r.from_number) ?? '') ?? null, agentName: r.display_name ?? null }));
+      const mask = await numberMasker(tx, actor);
+      return rows.map((r) => ({ id: r.id, from: mask(r.from_number) ?? '', at: new Date(r.started_at).toISOString(), leadName: names.get(dncKey(r.from_number) ?? '') ?? null, agentName: r.display_name ?? null }));
     });
   }
 
@@ -181,6 +208,9 @@ export class AgentController {
 
   @Get('missed-calls') @RequirePermissions('calls:make')
   missed(@CurrentUser() u: AuthUser) { return this.svc.missedCalls(u); }
+
+  @Post('dial-target') @HttpCode(200) @RequirePermissions('calls:make')
+  dialTarget(@CurrentUser() u: AuthUser, @Body() dto: DialTargetDto, @ReqContext() ctx: RequestContext) { return this.svc.dialTarget(u, dto, ctx); }
 
   @Post('next-lead') @HttpCode(200) @RequirePermissions('calls:make')
   next(@CurrentUser() u: AuthUser, @Body() dto: NextLeadDto, @ReqContext() ctx: RequestContext) { return this.svc.nextLead(u, dto.campaignId, ctx); }

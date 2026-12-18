@@ -11,6 +11,7 @@ import { BulkBar, useSelection } from '../components/selection';
 import { SoundPicker } from '../softphone/SoundPicker';
 import { CallAudioStatus } from '../softphone/CallAudioStatus';
 import { CallAlertSettings } from '../softphone/CallAlertSettings';
+import { useShownNumber } from '../lib/mask';
 
 interface LogCall { processName?: string | null; id: string; status: string; from: string; dialed: string; entered: string | null; prefix: string | null; startedAt: string; durationSeconds: number | null; hangupCause: string | null; outcome?: { status: 'success' | 'not_success'; note: string } | null }
 
@@ -29,6 +30,7 @@ function Timer({ since }: { since: number | null }) {
 /** Browser softphone: registers the agent's own SIP account with the call server, like X-Lite. Calls are dialled manually. */
 export function SoftphonePage() {
   const sp = useSharedSoftphone();
+  const shown = useShownNumber();
   // opening this screen re-reads the settings, as before (a live registration is not restarted)
   const { refresh } = sp;
   useEffect(() => { void refresh(); }, [refresh]);
@@ -121,14 +123,14 @@ export function SoftphonePage() {
           )}
           {sp.call.state === 'incoming' ? (
             <div className="stack">
-              <Alert tone="success">Incoming call from {sp.call.callerName ? `${sp.call.callerName} (${sp.call.number})` : sp.call.number}</Alert>
+              <Alert tone="success">Incoming call from {sp.call.callerName ? `${sp.call.callerName} (${shown(sp.call.number)})` : shown(sp.call.number)}</Alert>
               <div className="row"><Button busy={!!sp.call.answering} disabled={!!sp.call.answering} onClick={sp.answer}>{sp.call.answering ? 'Answering…' : 'Answer'}</Button><Button variant="danger" onClick={sp.hangup}>Reject</Button></div>
             </div>
           ) : (
             <form onSubmit={submit} noValidate style={{ maxWidth: 360 }}>
               <SelectField label="Prefix" value={option} onChange={(e) => setOption(e.target.value)} disabled={busy}
                 options={prefixOptions} />
-              <TextField label="Number" value={busy ? sp.call.number : number} onChange={(e) => setNumber(e.target.value)} disabled={busy} autoComplete="off" inputMode="tel"
+              <TextField label="Number" value={busy ? shown(sp.call.number) : number} onChange={(e) => setNumber(e.target.value)} disabled={busy} autoComplete="off" inputMode="tel"
                 hint={!busy && preview ? `Will dial: ${preview}` : busy ? 'Dialled number' : typed && option === 'auto' ? 'The prefix is taken from your Call Lists if this number is in one; otherwise it is dialled as typed' : 'National number, or +E.164 for international (no prefix added)'} />
               <div className="dialpad" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, margin: '12px 0' }}>
                 {PAD.map((k) => <Button key={k} type="button" variant="secondary" onClick={() => press(k)}>{k}</Button>)}

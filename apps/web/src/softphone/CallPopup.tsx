@@ -6,6 +6,7 @@ import { clampPosition, Point } from './popupPosition';
 import { SoundPicker } from './SoundPicker';
 import { CallAudioStatus } from './CallAudioStatus';
 import type { Softphone } from './SoftphoneContext';
+import { useShownNumber } from '../lib/mask';
 
 const TITLE: Record<string, string> = { dialing: 'Dialling…', ringing: 'Ringing…', in_call: 'In call', incoming: 'Incoming call' };
 
@@ -22,6 +23,7 @@ function Elapsed({ since }: { since: number }) {
  */
 export function CallPopup({ sp }: { sp: Softphone }) {
   const { call } = sp;
+  const shown = useShownNumber();
   const onPhoneScreen = ['/softphone', '/agent-console'].includes(useLocation().pathname);
   const visible = call.state === 'incoming' || (call.state !== 'idle' && !onPhoneScreen);
   const box = useRef<HTMLDivElement>(null);
@@ -62,8 +64,8 @@ export function CallPopup({ sp }: { sp: Softphone }) {
         <GripHorizontal size={18} aria-hidden />
       </div>
       <div className="call-pop-body">
-        <strong>{call.callerName || (incoming ? 'Unknown caller' : call.number)}</strong>
-        <div className="hint">{call.direction === 'in' ? 'From' : 'To'} {call.number}{sp.account ? ` · ${sp.account.callServer.name} · your line ${sp.account.sipId}` : ''}</div>
+        <strong>{call.callerName || (incoming ? 'Unknown caller' : shown(call.number))}</strong>
+        <div className="hint">{call.direction === 'in' ? 'From' : 'To'} {shown(call.number)}{sp.account ? ` · ${sp.account.callServer.name} · your line ${sp.account.sipId}` : ''}</div>
         {sp.error && <Alert>{sp.error}</Alert>}
         {/* the red button is always the second one, and the buttons are never re-used between the two states: a double click on Answer must not
             land on Hang up */}

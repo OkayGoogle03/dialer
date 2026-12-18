@@ -1,3 +1,4 @@
+import { numberMasker } from '../leads/mask-numbers';
 import { Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { FlaggedPhrase, PhraseCategory } from '@dialer/shared-types';
@@ -56,13 +57,15 @@ export class CallHistoryService {
     if (!everyone && !actor.permissions.has('calls:make')) throw new ForbiddenException('Missing permission: calls:make');
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const p: Record<string, unknown> = {};
+      const mask = await numberMasker(tx, actor);
       let where = ` AND JSON_UNQUOTE(JSON_EXTRACT(c.metadata, '$.source')) = 'softphone'`;
       if (!everyone) { where += ' AND c.user_id = :me'; p.me = actor.userId; }
       if (id) { where += ' AND c.id = :id'; p.id = id; }
       if (q.from) { where += ' AND c.started_at >= :from'; p.from = new Date(q.from); }
       if (q.to) { where += ' AND c.started_at <= :to'; p.to = new Date(q.to); }
       if (q.search) {
-        where += ` AND (LOWER(CONCAT_WS(' ', c.from_number, c.to_number, JSON_UNQUOTE(JSON_EXTRACT(c.metadata, '$.entered')), JSON_UNQUOTE(JSON_EXTRACT(c.metadata, '$.callerName')),
+        // numbers hidden from this person are not searched either: it would give them away one guess at a time
+        where += ` AND (LOWER(CONCAT_WS(' ', ${mask.active ? '' : "c.from_number, c.to_number, JSON_UNQUOTE(JSON_EXTRACT(c.metadata, '$.entered')), "}JSON_UNQUOTE(JSON_EXTRACT(c.metadata, '$.callerName')),
           JSON_UNQUOTE(JSON_EXTRACT(c.metadata, '$.process.name')), u.display_name)) LIKE :search)`;
         p.search = likePattern(q.search);
       }
@@ -92,9 +95,9 @@ export class CallHistoryService {
           id: r.id, direction: received ? 'received' : 'dialled', status: r.status,
           startedAt: iso(r.started_at), answeredAt: iso(r.answered_at), endedAt: iso(r.ended_at),
           ringSeconds: seconds(r.started_at, r.answered_at ?? r.ended_at), talkSeconds: seconds(r.answered_at, r.ended_at), totalSeconds: seconds(r.started_at, r.ended_at),
-          otherNumber, otherName: owner.get(`${m.callServerId}|${otherNumber}`) ?? (received ? (m.callerName ?? null) : null),
+          otherNumber: mask(otherNumber), otherName: owner.get(`${m.callServerId}|${otherNumber}`) ?? (received ? (m.callerName ?? null) : null),
           myExtension: (received ? r.to_number : r.from_number) as string | null,
-          entered: m.entered ?? null, prefix: m.prefix || null, processName: m.process?.name ?? null, fromCallList: !!m.listItemId,
+          entered: m.entered ? mask(String(m.entered)) : null, prefix: m.prefix || null, processName: m.process?.name ?? null, fromCallList: !!m.listItemId,
           callServerName: serverName.get(m.callServerId) ?? null, agentName: r.agent_name ?? null, agentEmail: r.agent_email ?? null,
           result: resultKind({ direction: r.direction, status: r.status, answered: !!r.answered_at, cause: r.hangup_cause, outcome: outcome?.status ?? null, ageMs: Date.now() - new Date(r.started_at).getTime() }),
           note: outcome?.note ?? null, hangupCause: r.hangup_cause, alerts: [...(alerts.get(r.id as string) ?? [])].map(([phrase, category]): FlaggedPhrase => ({ phrase, category })).sort((a, b) => a.phrase.localeCompare(b.phrase)),

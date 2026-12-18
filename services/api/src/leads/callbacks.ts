@@ -1,3 +1,4 @@
+import { Masker, numberMasker } from './mask-numbers';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { CALLBACK_STATUSES, type CallbackView } from '@dialer/shared-types';
@@ -28,8 +29,8 @@ const SQL = `
     JOIN leads l ON l.tenant_id = :tenantId AND l.id = b.lead_id
     LEFT JOIN users u ON u.tenant_id = :tenantId AND u.id = b.user_id
    WHERE b.tenant_id = :tenantId`;
-const toView = (r: Row): CallbackView => ({
-  id: r.id, leadId: r.lead_id, leadName: r.lead_name, leadPhone: r.lead_phone, userId: r.user_id, userName: r.user_name ?? null, scheduledAt: r.scheduled_at.toISOString(),
+const toView = (r: Row, mask?: Masker): CallbackView => ({
+  id: r.id, leadId: r.lead_id, leadName: r.lead_name, leadPhone: mask ? mask(r.lead_phone) ?? '' : r.lead_phone, userId: r.user_id, userName: r.user_name ?? null, scheduledAt: r.scheduled_at.toISOString(),
   status: r.status, overdue: r.status === 'pending' && r.scheduled_at.getTime() < Date.now(), note: r.note, completedAt: iso(r.completed_at),
 });
 
@@ -59,7 +60,8 @@ export class CallbacksService {
       if (!this.seesAll(actor) || f.scope !== 'all') { sql += ' AND b.user_id = :me'; p.me = actor.userId; }
       const [{ n, due }] = await tx.query(`SELECT COUNT(*) AS n, COALESCE(SUM(b.status = 'pending' AND b.scheduled_at <= UTC_TIMESTAMP(3)), 0) AS due FROM callbacks b WHERE b.tenant_id = :tenantId${sql}`, p);
       const rows = await tx.query(`${SQL}${sql} ORDER BY b.status = 'pending' DESC, b.scheduled_at ${status === 'pending' ? 'ASC' : 'DESC'}, b.id LIMIT 50 OFFSET ${(page - 1) * 50}`, p);
-      return { items: rows.map(toView), total: Number(n), due: Number(due) };
+      const mask = await numberMasker(tx, actor);
+      return { items: rows.map((r) => toView(r, mask)), total: Number(n), due: Number(due) };
     });
   }
 
@@ -118,7 +120,7 @@ export class CallbacksService {
   private async load(tx: SqlRunner, actor: AuthUser, id: string): Promise<CallbackView> {
     const [row] = await tx.query(`${SQL} AND b.id = :id`, { id });
     if (!row || (!this.seesAll(actor) && row.user_id !== actor.userId)) throw new NotFoundException('Callback not found');
-    return toView(row);
+    return toView(row, await numberMasker(tx, actor));
   }
 }
 

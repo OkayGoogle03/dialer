@@ -25,6 +25,7 @@ import { classifyIncoming, classifyOutcome } from './call-outcome';
 import { changePrefixes, MAX_PREFIXES_PER_SERVER, mergePrefixes, readPrefixes, SAVED_PREFIX_RE } from './dial-prefixes';
 import { turnRestCredential } from './turn';
 import { autoScoreCall } from '../quality/score-call';
+import { numberMasker } from '../leads/mask-numbers';
 
 const sipId = z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9._@+-]+$/, 'letters, digits and . _ @ + - only');
 const sipSecret = z.string().min(1).max(200).regex(/^[^\r\n\0]+$/);
@@ -475,7 +476,8 @@ export class SoftphoneService {
                 JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.outcome.status')) AS outcome_status, JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.outcome.note')) AS outcome_note
            FROM call_sessions WHERE tenant_id = :tenantId AND user_id = :me AND direction = 'outbound' AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.source')) = 'softphone'
           ORDER BY started_at DESC LIMIT ${q.limit} OFFSET ${q.offset}`, { me: actor.userId });
-      return { items: rows.map((r) => ({ id: r.id, status: r.status, from: r.from_number, dialed: r.to_number, entered: r.entered, prefix: r.prefix, processName: r.process_name, startedAt: iso(r.started_at), answeredAt: iso(r.answered_at), endedAt: iso(r.ended_at), durationSeconds: r.duration_seconds, hangupCause: r.hangup_cause, outcome: r.outcome_status ? { status: r.outcome_status, note: r.outcome_note ?? '' } : null })) };
+      const mask = await numberMasker(tx, actor);
+      return { items: rows.map((r) => ({ id: r.id, status: r.status, from: mask(r.from_number), dialed: mask(r.to_number), entered: r.entered ? mask(String(r.entered)) : r.entered, prefix: r.prefix, processName: r.process_name, startedAt: iso(r.started_at), answeredAt: iso(r.answered_at), endedAt: iso(r.ended_at), durationSeconds: r.duration_seconds, hangupCause: r.hangup_cause, outcome: r.outcome_status ? { status: r.outcome_status, note: r.outcome_note ?? '' } : null })) };
     });
   }
 

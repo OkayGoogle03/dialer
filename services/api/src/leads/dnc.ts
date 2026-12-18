@@ -1,3 +1,4 @@
+import { Masker, numberMasker } from './mask-numbers';
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
@@ -33,17 +34,18 @@ export class ConsentDto {
 export interface DncQuery { q?: string; page?: string; pageSize?: string }
 
 const iso = (d: Date) => d.toISOString();
-const toView = (r: Row): DncView => ({ id: r.id, phone: r.phone, reason: r.reason, source: r.source, addedByName: r.user_name ?? null, createdAt: iso(r.created_at) });
+const toView = (r: Row, mask?: Masker): DncView => ({ id: r.id, phone: mask ? mask(r.phone) ?? '' : r.phone, reason: r.reason, source: r.source, addedByName: r.user_name ?? null, createdAt: iso(r.created_at) });
 const DNC_SQL = `SELECT d.*, u.display_name AS user_name FROM dnc_numbers d LEFT JOIN users u ON u.tenant_id = :tenantId AND u.id = d.added_by WHERE d.tenant_id = :tenantId AND d.record_status = 1`;
 
 @Injectable()
 export class DncService {
   constructor(private readonly db: Database, private readonly audit: AuditService) {}
 
-  private filter(f: DncQuery) {
+  /** `phoneSearch` is false when numbers are hidden from this person. */
+  private filter(f: DncQuery, phoneSearch = true) {
     const p: Record<string, unknown> = {};
     let sql = '';
-    if (f.q?.trim()) { sql = ' AND (d.phone LIKE :q OR d.reason LIKE :q)'; p.q = `%${f.q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`; }
+    if (f.q?.trim()) { sql = phoneSearch ? ' AND (d.phone LIKE :q OR d.reason LIKE :q)' : ' AND d.reason LIKE :q'; p.q = `%${f.q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`; }
     return { sql, p };
   }
 
@@ -51,16 +53,18 @@ export class DncService {
     const page = Math.max(1, Number(f.page) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(f.pageSize) || 25));
     return this.db.withTenant(actor.tenantId, async (tx) => {
-      const { sql, p } = this.filter(f);
+      const mask = await numberMasker(tx, actor);
+      const { sql, p } = this.filter(f, !mask.active);
       const [{ n }] = await tx.query(`SELECT COUNT(*) AS n FROM dnc_numbers d WHERE d.tenant_id = :tenantId AND d.record_status = 1${sql}`, p);
       const rows = await tx.query(`${DNC_SQL}${sql} ORDER BY d.created_at DESC, d.id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`, p);
-      return { items: rows.map(toView), total: Number(n), page, pageSize };
+      return { items: rows.map((r) => toView(r, mask)), total: Number(n), page, pageSize };
     });
   }
 
   async exportCsv(actor: AuthUser, f: DncQuery) {
-    const rows = await this.db.withTenant(actor.tenantId, (tx) => { const { sql, p } = this.filter(f); return tx.query(`${DNC_SQL}${sql} ORDER BY d.created_at DESC, d.id LIMIT 50000`, p); });
-    const lines = ['Phone,Reason,Source,Added by,Added on', ...rows.map((r) => [r.phone, csvCell(r.reason), r.source, csvCell(r.user_name), iso(r.created_at)].join(','))];
+    let mask!: Masker;
+    const rows = await this.db.withTenant(actor.tenantId, async (tx) => { mask = await numberMasker(tx, actor); const { sql, p } = this.filter(f, !mask.active); return tx.query(`${DNC_SQL}${sql} ORDER BY d.created_at DESC, d.id LIMIT 50000`, p); });
+    const lines = ['Phone,Reason,Source,Added by,Added on', ...rows.map((r) => [mask(r.phone), csvCell(r.reason), r.source, csvCell(r.user_name), iso(r.created_at)].join(','))];
     return { csv: `\uFEFF${lines.join('\r\n')}\r\n`, filename: `dnc_${new Date().toISOString().slice(0, 10)}.csv` };
   }
 
@@ -178,7 +182,7 @@ export class DncService {
       if (dto.type === 'calling' && dto.status === 'withdrawn') await this.addInTx(tx, actor, phone, `Opt-out: ${dto.source.trim()}`.slice(0, 300), 'opt_out');
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'consent.recorded', entityType: 'consent', entityId: id, metadata: { type: dto.type, status: dto.status } }, ctx);
       const [row] = await tx.query(`SELECT c.*, u.display_name AS user_name FROM consents c LEFT JOIN users u ON u.tenant_id = :tenantId AND u.id = c.recorded_by WHERE c.tenant_id = :tenantId AND c.id = :id`, { id });
-      return this.consentView(row);
+      return this.consentView(row, await numberMasker(tx, actor));
     });
   }
 
@@ -192,11 +196,12 @@ export class DncService {
       const rows = await tx.query(
         `SELECT c.*, u.display_name AS user_name FROM consents c LEFT JOIN users u ON u.tenant_id = :tenantId AND u.id = c.recorded_by
           WHERE c.tenant_id = :tenantId${sql} ORDER BY c.created_at DESC, c.id LIMIT 50 OFFSET ${(page - 1) * 50}`, p);
-      return { total: Number(n), items: rows.map((r) => this.consentView(r)) };
+      const mask = await numberMasker(tx, actor);
+      return { total: Number(n), items: rows.map((r) => this.consentView(r, mask)) };
     });
   }
 
-  private consentView = (r: Row): ConsentView => ({ id: r.id, phone: r.phone, type: r.type, status: r.status, source: r.source, note: r.note, recordedByName: r.user_name ?? null, createdAt: iso(r.created_at) });
+  private consentView = (r: Row, mask?: Masker): ConsentView => ({ id: r.id, phone: mask ? mask(r.phone) ?? '' : r.phone, type: r.type, status: r.status, source: r.source, note: r.note, recordedByName: r.user_name ?? null, createdAt: iso(r.created_at) });
 }
 
 @ApiTags('dnc')

@@ -5,6 +5,7 @@ import { AgentStateView, api, CallerLookup, CampaignView, MissedCall, NextLead }
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 import { useSharedSoftphone } from '../softphone/SoftphoneContext';
+import { useShownNumber } from '../lib/mask';
 import { statusLabel } from './LeadDetail';
 import { TranscriptPanel } from '../transcription/TranscriptPanel';
 
@@ -73,10 +74,10 @@ export function AgentConsolePage() {
   useEffect(() => {
     if (countdown === null) return;
     if (!current || sp.call.state !== 'idle' || sp.reg !== 'registered') { setCountdown(null); return; }
-    if (countdown <= 0) { setCountdown(null); void sp.dial(current.lead.phone); return; }
+    if (countdown <= 0) { setCountdown(null); void dialTo(sp, !!me?.maskNumbers, { leadId: current.lead.id }, current.lead.phone); return; }
     const t = setTimeout(() => setCountdown(countdown - 1), 1000);
     return () => clearTimeout(t);
-  }, [countdown, current, sp]);
+  }, [countdown, current, sp, me?.maskNumbers]);
 
   return (
     <>
@@ -145,7 +146,18 @@ function Customer({ lead }: { lead: NextLead['lead'] }) {
   );
 }
 
+/**
+ * Places a call to a lead. When the company hides numbers from agents the screen only has the hidden number, so the real one is asked
+ * for now, from the server, and each time is written to the audit log.
+ */
+async function dialTo(sp: ReturnType<typeof useSharedSoftphone>, hidden: boolean, target: { leadId: string } | { callId: string }, shown: string) {
+  const number = hidden ? (await api.post<{ number: string }>('/agent/dial-target', target)).number : shown;
+  await sp.dial(number);
+}
+
 function CallPanel({ sp, lead }: { sp: ReturnType<typeof useSharedSoftphone>; lead: NextLead['lead'] }) {
+  const { me } = useAuth();
+  const shown = useShownNumber();
   const c = sp.call;
   const secs = useElapsed(c.state === 'in_call' ? c.startedAt : null);
   const canDial = sp.reg === 'registered' && c.state === 'idle';
@@ -154,14 +166,14 @@ function CallPanel({ sp, lead }: { sp: ReturnType<typeof useSharedSoftphone>; le
       <dl className="call-details">
         <div><dt>Status</dt><dd><Badge tone={c.state === 'in_call' ? 'ok' : undefined}>{c.held ? 'On hold' : CALL_LABEL[c.state]}</Badge></dd></div>
         <div><dt>Direction</dt><dd>{c.state === 'idle' ? '—' : c.direction === 'in' ? 'Incoming' : 'Outgoing'}</dd></div>
-        <div><dt>Number</dt><dd>{c.state === 'idle' ? lead.phone : c.number}</dd></div>
+        <div><dt>Number</dt><dd>{c.state === 'idle' ? lead.phone : shown(c.number)}</dd></div>
         <div><dt>Started</dt><dd>{c.startedAt ? new Date(c.startedAt).toLocaleTimeString() : '—'}</dd></div>
         <div><dt>Duration</dt><dd>{c.state === 'in_call' ? clock(secs) : '—'}</dd></div>
       </dl>
       {sp.error && <Alert>{sp.error}</Alert>}
       {c.note && c.state === 'idle' && <p className="hint">{c.note}</p>}
       <div className="row" style={{ marginTop: 10 }}>
-        {c.state === 'idle' && <Button disabled={!canDial} onClick={() => void sp.dial(lead.phone)}>Call {lead.phone}</Button>}
+        {c.state === 'idle' && <Button disabled={!canDial} onClick={() => void dialTo(sp, !!me?.maskNumbers, { leadId: lead.id }, lead.phone)}>Call {lead.phone}</Button>}
         {c.state === 'incoming' && <Button onClick={sp.answer}>Answer</Button>}
         {c.state === 'in_call' && <Button variant="secondary" onClick={sp.mute}>{c.muted ? 'Unmute' : 'Mute'}</Button>}
         {c.state === 'in_call' && <Button variant="secondary" onClick={sp.hold}>{c.held ? 'Resume' : 'Hold'}</Button>}
@@ -227,6 +239,8 @@ function History({ lead }: { lead: NextLead['lead'] }) {
 
 /** An incoming call: who the customer is. And the calls that rang and were missed, with a button to call them back. */
 function Inbound({ sp }: { sp: ReturnType<typeof useSharedSoftphone> }) {
+  const { me } = useAuth();
+  const shown = useShownNumber();
   const [caller, setCaller] = useState<CallerLookup | null>(null);
   const [missed, setMissed] = useState<MissedCall[]>([]);
   const incoming = sp.call.direction === 'in' && sp.call.state !== 'idle' ? sp.call.number : '';
@@ -240,7 +254,7 @@ function Inbound({ sp }: { sp: ReturnType<typeof useSharedSoftphone> }) {
     <>
       {incoming && (
         <Alert tone="success">
-          Incoming call from <strong>{incoming}</strong>{caller?.found ? <> — {caller.name} ({statusLabel(caller.status ?? 'new')}{caller.campaignName ? `, ${caller.campaignName}` : ''})</> : ' — not in your leads'}
+          Incoming call from <strong>{shown(incoming)}</strong>{caller?.found ? <> — {caller.name} ({statusLabel(caller.status ?? 'new')}{caller.campaignName ? `, ${caller.campaignName}` : ''})</> : ' — not in your leads'}
         </Alert>
       )}
       {missed.length > 0 && (
@@ -249,7 +263,7 @@ function Inbound({ sp }: { sp: ReturnType<typeof useSharedSoftphone> }) {
             {missed.slice(0, 5).map((m) => (
               <li key={m.id}>
                 <strong>{m.leadName ?? m.from}</strong> {m.leadName ? `(${m.from})` : ''} <span className="hint">{new Date(m.at).toLocaleString()}</span>{' '}
-                <Button size="small" variant="secondary" disabled={sp.call.state !== 'idle' || sp.reg !== 'registered'} onClick={() => void sp.dial(m.from)}>Call back</Button>
+                <Button size="small" variant="secondary" disabled={sp.call.state !== 'idle' || sp.reg !== 'registered'} onClick={() => void dialTo(sp, !!me?.maskNumbers, { callId: m.id }, m.from)}>Call back</Button>
               </li>
             ))}
           </ul>

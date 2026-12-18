@@ -1,3 +1,4 @@
+import { Masker, numberMasker } from '../leads/mask-numbers';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, StreamableFile, UploadedFile, UseInterceptors, ConflictException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
@@ -212,6 +213,7 @@ export class CallListsService {
   /** Aggregates for the dashboard: result totals, calls per day, by process / service provider and the latest results. Admins see every list, agents their own. */
   dashboard(actor: AuthUser, days: number) {
     return this.db.withTenant(actor.tenantId, async (tx) => {
+      const mask = await numberMasker(tx, actor);
       const mine = !this.isAdmin(actor);
       const sc = mine ? ' AND l.user_id = :me' : '';
       const p: Record<string, unknown> = mine ? { me: actor.userId } : {};
@@ -237,7 +239,7 @@ export class CallListsService {
         byProvider: fold(await by('service_provider')),
         answered: Number(dur?.answered ?? 0),
         avgTalkSeconds: dur?.avg_s == null ? null : Math.round(Number(dur.avg_s)),
-        recent: recent.map((r) => ({ id: r.id, phone: r.phone, processName: r.process_name, serviceProvider: r.service_provider, status: r.status, result: r.result, calledAt: iso(r.called_at), listName: r.list_name })),
+        recent: recent.map((r) => ({ id: r.id, phone: mask(r.phone), processName: r.process_name, serviceProvider: r.service_provider, status: r.status, result: r.result, calledAt: iso(r.called_at), listName: r.list_name })),
       };
     });
   }
@@ -245,12 +247,13 @@ export class CallListsService {
   async items(actor: AuthUser, listId: string, q: z.infer<typeof itemsQuery>) {
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const l = await this.loadList(tx, actor, listId);
+      const mask = await numberMasker(tx, actor);
       const p: Record<string, unknown> = { lid: listId };
       const st = q.status ? ' AND status = :st' : '';
       if (q.status) p.st = q.status;
       const rows = await tx.query(`SELECT * FROM call_list_items WHERE tenant_id = :tenantId AND record_status = 1 AND list_id = :lid${st} ORDER BY row_no LIMIT ${q.limit} OFFSET ${q.offset}`, p);
       const counts = await tx.query<{ status: string; n: number }>(`SELECT status, COUNT(*) AS n FROM call_list_items WHERE tenant_id = :tenantId AND record_status = 1 AND list_id = :lid GROUP BY status`, { lid: listId });
-      return { list: { id: l.id, name: l.name, agentId: l.user_id, total: l.total_rows }, counts: Object.fromEntries(counts.map((c) => [c.status, Number(c.n)])), items: rows.map(itemView) };
+      return { list: { id: l.id, name: l.name, agentId: l.user_id, total: l.total_rows }, counts: Object.fromEntries(counts.map((c) => [c.status, Number(c.n)])), items: rows.map((r) => itemView(r, mask)) };
     });
   }
 
@@ -318,9 +321,10 @@ export class CallListsService {
 
   /** Excel export of every row with its outcome. SIP passwords are never included. */
   async export(actor: AuthUser, id: string) {
-    const { list, rows } = await this.db.withTenant(actor.tenantId, async (tx) => ({
+    const { list, rows, mask } = await this.db.withTenant(actor.tenantId, async (tx) => ({
       list: await this.loadList(tx, actor, id),
       rows: await tx.query(`SELECT * FROM call_list_items WHERE tenant_id = :tenantId AND record_status = 1 AND list_id = :lid ORDER BY row_no`, { lid: id }),
+      mask: await numberMasker(tx, actor),
     }));
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Call results');
@@ -331,7 +335,7 @@ export class CallListsService {
     ws.views = [{ state: 'frozen', ySplit: 1 }];
     ws.columns = headers.map((h) => ({ width: Math.max(12, h.length + 2) }));
     for (const r of rows) {
-      ws.addRow([r.row_no, safe(r.server_host), safe(r.sip_id), safe(r.prefix), safe(r.phone), safe(r.process_name), safe(r.service_provider), `${STATUS_LABEL[r.status] ?? r.status}${r.sip_code ? ` (${r.sip_code})` : ''}`, safe(r.result), safe(r.dialed), r.sip_code ?? '', r.attempts,
+      ws.addRow([r.row_no, safe(r.server_host), safe(r.sip_id), safe(r.prefix), safe(mask(r.phone)), safe(r.process_name), safe(r.service_provider), `${STATUS_LABEL[r.status] ?? r.status}${r.sip_code ? ` (${r.sip_code})` : ''}`, safe(r.result), safe(mask(r.dialed)), r.sip_code ?? '', r.attempts,
         r.called_at ? new Date(r.called_at).toISOString() : '', r.answered_at ? new Date(r.answered_at).toISOString() : '', r.ended_at ? new Date(r.ended_at).toISOString() : '', r.duration_seconds ?? '']);
     }
     for (const c of [2, 3, 4, 5, 6, 7, 10]) ws.getColumn(c).numFmt = '@';
@@ -354,8 +358,8 @@ export class CallListsService {
 const STATUS_LABEL: Record<string, string> = { success: 'Success', not_success: 'Not success', pending: 'Pending', calling: 'Calling', ringing: 'Ringing', answered: 'Answered', completed: 'Completed', not_answered: 'Not answered', failed: 'Failed', invalid: 'Invalid row' };
 
 
-const itemView = (r: Row) => ({
-  id: r.id, row: r.row_no, processName: r.process_name, serviceProvider: r.service_provider, serverHost: r.server_host, sipId: r.sip_id, prefix: r.prefix, phone: r.phone, dialed: r.dialed, status: r.status, result: r.result, sipCode: r.sip_code,
+const itemView = (r: Row, mask?: Masker) => ({
+  id: r.id, row: r.row_no, processName: r.process_name, serviceProvider: r.service_provider, serverHost: r.server_host, sipId: r.sip_id, prefix: r.prefix, phone: mask ? mask(r.phone) : r.phone, dialed: mask ? mask(r.dialed) : r.dialed, status: r.status, result: r.result, sipCode: r.sip_code,
   attempts: r.attempts, calledAt: iso(r.called_at), answeredAt: iso(r.answered_at), endedAt: iso(r.ended_at), durationSeconds: r.duration_seconds,
 });
 

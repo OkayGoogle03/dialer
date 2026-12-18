@@ -12,6 +12,7 @@ import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/deco
 import { Database, newId, Row, SqlRunner } from '../database/database';
 import { scheduleCallbackInTx } from './callbacks';
 import { countAttempt } from './dialing-rules';
+import { Masker, numberMasker } from './mask-numbers';
 import { DispositionsService } from './dispositions';
 import { IntegrationsService } from '../integrations/integrations';
 import { csvCell, LeadFileError, LeadRow, MAX_LEAD_FILE_BYTES, readLeadFile } from './lead-file';
@@ -60,8 +61,8 @@ export class AllocateDto {
 export interface LeadFilter { q?: string; status?: string; campaignId?: string; assignedUserId?: string; archived?: string; page?: string; pageSize?: string }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
-const toView = (r: Row): LeadView => ({
-  id: r.id, name: r.name, phone: r.phone, email: r.email, company: r.company, source: r.source, status: r.status, campaignId: r.campaign_id, campaignName: r.campaign_name ?? null,
+const toView = (r: Row, mask?: Masker): LeadView => ({
+  id: r.id, name: r.name, phone: mask ? mask(r.phone) ?? '' : r.phone, email: r.email, company: r.company, source: r.source, status: r.status, campaignId: r.campaign_id, campaignName: r.campaign_name ?? null,
   assignedUserId: r.assigned_user_id, assignedUserName: r.user_name ?? null, remarks: r.remarks, nextFollowUpAt: iso(r.next_follow_up_at), archivedAt: iso(r.archived_at), createdAt: r.created_at.toISOString(),
 });
 
@@ -82,11 +83,12 @@ export class LeadsService {
   /** People without contacts:manage (agents) only ever see and touch the leads given to them. */
   private seesAll = (a: AuthUser) => a.permissions.has('contacts:manage');
 
-  private where(actor: AuthUser, f: LeadFilter) {
+  /** `phoneSearch` is false when numbers are hidden: searching by digits would give them away one guess at a time. */
+  private where(actor: AuthUser, f: LeadFilter, phoneSearch = true) {
     const p: Record<string, unknown> = {};
     let sql = '';
     if (!this.seesAll(actor)) { sql += ' AND l.assigned_user_id = :me'; p.me = actor.userId; }
-    if (f.q?.trim()) { sql += ' AND (l.name LIKE :q OR l.phone LIKE :q OR l.email LIKE :q OR l.company LIKE :q)'; p.q = `%${f.q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`; }
+    if (f.q?.trim()) { sql += phoneSearch ? ' AND (l.name LIKE :q OR l.phone LIKE :q OR l.email LIKE :q OR l.company LIKE :q)' : ' AND (l.name LIKE :q OR l.email LIKE :q OR l.company LIKE :q)'; p.q = `%${f.q.trim().replace(/[\\%_]/g, (m) => `\\${m}`)}%`; }
     if (f.status) {
       if (!(LEAD_STATUSES as readonly string[]).includes(f.status)) throw new BadRequestException('Unknown status');
       sql += ' AND l.status = :status'; p.status = f.status;
@@ -103,22 +105,25 @@ export class LeadsService {
     const page = Math.max(1, Number(f.page) || 1);
     const pageSize = Math.min(100, Math.max(1, Number(f.pageSize) || 25));
     return this.db.withTenant(actor.tenantId, async (tx) => {
-      const { sql, p } = this.where(actor, f);
+      const mask = await numberMasker(tx, actor);
+      const { sql, p } = this.where(actor, f, !mask.active);
       const [{ n }] = await tx.query(`SELECT COUNT(*) AS n FROM leads l WHERE l.tenant_id = :tenantId AND l.record_status = 1${sql}`, p);
       const rows = await tx.query(`${LEAD_SQL}${sql} ORDER BY l.created_at DESC, l.id LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`, p);
-      return { items: rows.map(toView), total: Number(n), page, pageSize };
+      return { items: rows.map((r) => toView(r, mask)), total: Number(n), page, pageSize };
     });
   }
 
   async exportCsv(actor: AuthUser, f: LeadFilter): Promise<{ csv: string; filename: string }> {
-    const rows = await this.db.withTenant(actor.tenantId, (tx) => {
-      const { sql, p } = this.where(actor, f);
+    let mask!: Masker;
+    const rows = await this.db.withTenant(actor.tenantId, async (tx) => {
+      mask = await numberMasker(tx, actor);
+      const { sql, p } = this.where(actor, f, !mask.active);
       return tx.query(`${LEAD_SQL}${sql} ORDER BY l.created_at DESC, l.id LIMIT 20000`, p);
     });
     const head = ['Name', 'Phone', 'Email', 'Company', 'Source', 'Status', 'Campaign', 'Agent', 'Remarks', 'Created'];
     const lines = [head.join(',')];
     for (const r of rows) {
-      lines.push([csvCell(r.name), r.phone, csvCell(r.email), csvCell(r.company), csvCell(r.source), r.status, csvCell(r.campaign_name), csvCell(r.user_name), csvCell(r.remarks), r.created_at.toISOString()].join(','));
+      lines.push([csvCell(r.name), mask(r.phone), csvCell(r.email), csvCell(r.company), csvCell(r.source), r.status, csvCell(r.campaign_name), csvCell(r.user_name), csvCell(r.remarks), r.created_at.toISOString()].join(','));
     }
     return { csv: `\uFEFF${lines.join('\r\n')}\r\n`, filename: `leads_${new Date().toISOString().slice(0, 10)}.csv` };
   }
@@ -130,7 +135,7 @@ export class LeadsService {
         `SELECT h.id, h.kind, h.summary, h.created_at, u.display_name AS user_name FROM lead_history h
            LEFT JOIN users u ON u.tenant_id = :tenantId AND u.id = h.user_id
           WHERE h.tenant_id = :tenantId AND h.lead_id = :id ORDER BY h.created_at, h.id`, { id });
-      return { ...toView(lead), history: history.map((h) => ({ id: h.id, kind: h.kind, userName: h.user_name, summary: h.summary, createdAt: h.created_at.toISOString() })) };
+      return { ...toView(lead, await numberMasker(tx, actor)), history: history.map((h) => ({ id: h.id, kind: h.kind, userName: h.user_name, summary: h.summary, createdAt: h.created_at.toISOString() })) };
     });
   }
 
@@ -148,7 +153,7 @@ export class LeadsService {
       } catch (e) { throw dupe(e) ? new ConflictException(`A lead with the number ${phone} already exists`) : e; }
       await this.note(tx, id, 'created', actor.userId, 'Lead created');
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'lead.created', entityType: 'lead', entityId: id }, ctx);
-      return toView(await this.load(tx, actor, id));
+      return toView(await this.load(tx, actor, id), await numberMasker(tx, actor));
     });
   }
 
@@ -181,7 +186,7 @@ export class LeadsService {
       try { if (sets.length) await tx.execute(`UPDATE leads SET ${sets.join(', ')} WHERE tenant_id = :tenantId AND id = :id`, p); } catch (e) { throw dupe(e) ? new ConflictException('Another lead already has this number') : e; }
       if (changes.length) await this.note(tx, id, 'updated', actor.userId, `Changed: ${changes.join(', ')}`);
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'lead.updated', entityType: 'lead', entityId: id, metadata: { fields: Object.keys(dto) } }, ctx);
-      return toView(await this.load(tx, actor, id));
+      return toView(await this.load(tx, actor, id), await numberMasker(tx, actor));
     });
   }
 
@@ -210,7 +215,7 @@ export class LeadsService {
       if (dto.nextFollowUpAt) await scheduleCallbackInTx(tx, actor.userId, { id, assigned_user_id: lead.assigned_user_id }, new Date(dto.nextFollowUpAt), clean(dto.remarks)?.slice(0, 300) ?? null);
       await this.note(tx, id, 'disposition', actor.userId, `${d.name}${dto.remarks?.trim() ? `: ${dto.remarks.trim()}` : ''}`, { dispositionId: d.id, campaignId: lead.campaign_id });
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'lead.disposition', entityType: 'lead', entityId: id, metadata: { code: d.code } }, ctx);
-      return toView(await this.load(tx, actor, id));
+      return toView(await this.load(tx, actor, id), await numberMasker(tx, actor));
     });
   }
 
@@ -222,7 +227,7 @@ export class LeadsService {
       await tx.execute(`UPDATE leads SET archived_at = ${archived ? 'UTC_TIMESTAMP(3)' : 'NULL'} WHERE tenant_id = :tenantId AND id = :id`, { id });
       await this.note(tx, id, archived ? 'archived' : 'restored', actor.userId, archived ? 'Archived' : 'Restored from the archive');
       await this.audit.log(tx, { actorUserId: actor.userId, action: archived ? 'lead.archived' : 'lead.restored', entityType: 'lead', entityId: id }, ctx);
-      return toView(await this.load(tx, actor, id));
+      return toView(await this.load(tx, actor, id), await numberMasker(tx, actor));
     });
   }
 
