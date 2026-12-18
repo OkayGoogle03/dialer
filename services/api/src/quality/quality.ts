@@ -7,8 +7,8 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser, RequestContext } from '../common/auth/auth.types';
 import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/decorators';
 import { Database, Row, SqlRunner } from '../database/database';
-import { measure } from '../transcription/analysis';
-import { customerMood, scoreCall, STARTER_CRITERIA } from './scoring';
+import { loadCriteria, scoreAndStore } from './score-call';
+import { STARTER_CRITERIA } from './scoring';
 
 const MAX_CRITERIA = 30;
 const BATCH = 50;
@@ -29,12 +29,7 @@ export class ScorecardDto {
 }
 
 const num = (v: unknown) => Number(v ?? 0);
-const orNull = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const json = <T>(v: unknown): T => (typeof v === 'string' ? JSON.parse(v) : v) as T;
-
-const toCriterion = (r: Row): QaCriterion => ({
-  name: r.name as string, kind: r.kind, phrases: String(r.phrases ?? '').split('\n').filter(Boolean), place: r.place, seconds: orNull(r.seconds), min: orNull(r.min_value), max: orNull(r.max_value), weight: num(r.weight),
-});
 
 /** What is wrong with a criterion, or null. */
 export function problemWith(c: QaCriterion): string | null {
@@ -56,9 +51,7 @@ export class QualityService {
     return this.db.withTenant(actor.tenantId, (tx) => this.load(tx));
   }
 
-  private async load(tx: SqlRunner): Promise<QaCriterion[]> {
-    return (await tx.query(`SELECT name, kind, phrases, place, seconds, min_value, max_value, weight FROM qa_criteria WHERE tenant_id = :tenantId ORDER BY sort_order, created_at, id`)).map(toCriterion);
-  }
+  private load(tx: SqlRunner): Promise<QaCriterion[]> { return loadCriteria(tx); }
 
   save(actor: AuthUser, dto: ScorecardDto, ctx: RequestContext): Promise<QaCriterion[]> {
     const list = dto.criteria.map((c): QaCriterion => ({
@@ -118,23 +111,9 @@ export class QualityService {
   }
 
   /** Scores one call with the scorecard as it is now, replacing an earlier score. */
-  private async score(tx: SqlRunner, by: string | null, callId: string): Promise<QaEvaluation | 'no_scorecard' | 'no_call' | 'no_text'> {
-    const criteria = await this.load(tx);
-    if (!criteria.length) return 'no_scorecard';
-    const [call] = await tx.query(`SELECT user_id FROM call_sessions WHERE tenant_id = :tenantId AND id = :c`, { c: callId });
-    if (!call) return 'no_call';
-    const rows = await tx.query(`SELECT speaker, start_ms, end_ms, text FROM call_transcript_lines WHERE tenant_id = :tenantId AND call_session_id = :c ORDER BY start_ms, sequence`, { c: callId });
-    if (!rows.length) return 'no_text';
-    const lines = rows.map((l) => ({ speaker: l.speaker as string, startMs: num(l.start_ms), endMs: num(l.end_ms), text: l.text as string }));
-    const { score, results } = scoreCall(criteria, lines, measure(lines));
-    const mood = customerMood(lines);
-    await tx.execute(
-      `INSERT INTO qa_evaluations (tenant_id, call_session_id, user_id, score, sentiment, positive_words, negative_words, results, evaluated_by, evaluated_at)
-       VALUES (:tenantId, :c, :u, :s, :m, :p, :n, :r, :by, UTC_TIMESTAMP(3))
-       ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), score = VALUES(score), sentiment = VALUES(sentiment), positive_words = VALUES(positive_words), negative_words = VALUES(negative_words),
-         results = VALUES(results), evaluated_by = VALUES(evaluated_by), evaluated_at = VALUES(evaluated_at)`,
-      { c: callId, u: call.user_id ?? null, s: score, m: mood.sentiment, p: mood.positive, n: mood.negative, r: JSON.stringify(results), by });
-    return (await this.stored(tx, callId))!;
+  private async score(tx: SqlRunner, by: string | null, callId: string): Promise<QaEvaluation | "no_scorecard" | "no_call" | "no_text"> {
+    const done = await scoreAndStore(tx, by, callId);
+    return typeof done === "object" ? (await this.stored(tx, callId))! : done;
   }
 
   /** Scores recent calls that have a transcript and no score yet, a batch at a time. */

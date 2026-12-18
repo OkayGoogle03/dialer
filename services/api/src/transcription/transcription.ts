@@ -10,6 +10,7 @@ import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/deco
 import { APP_CONFIG, AppConfig } from '../config/env';
 import { Database, newId, PlatformDatabase, Row, SqlRunner } from '../database/database';
 import { dncKey } from '../leads/eligibility';
+import { autoScoreCall } from '../quality/score-call';
 import { PlatformAdminGuard } from '../platform/platform.guard';
 import { measure, usesPhrase } from './analysis';
 import { maskSensitive } from './mask';
@@ -180,6 +181,7 @@ export class TranscriptionService {
            ON DUPLICATE KEY UPDATE agent_talk_ms = VALUES(agent_talk_ms), customer_talk_ms = VALUES(customer_talk_ms), silence_count = VALUES(silence_count), silence_ms = VALUES(silence_ms), overlap_count = VALUES(overlap_count), overlap_ms = VALUES(overlap_ms)`,
           { c: callId, a: m.agentTalkMs, cu: m.customerTalkMs, sc: m.silenceCount, sm: m.silenceMs, oc: m.overlapCount, om: m.overlapMs });
       }
+      if (saved) await autoScoreCall(tx, callId); // lines that arrive after the call has ended bring its score up to date
       return { saved, alerts: [...used] };
     });
   }

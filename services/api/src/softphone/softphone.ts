@@ -24,6 +24,7 @@ import { normalizeDestination } from '../routing/routing';
 import { classifyIncoming, classifyOutcome } from './call-outcome';
 import { changePrefixes, MAX_PREFIXES_PER_SERVER, mergePrefixes, readPrefixes, SAVED_PREFIX_RE } from './dial-prefixes';
 import { turnRestCredential } from './turn';
+import { autoScoreCall } from '../quality/score-call';
 
 const sipId = z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9._@+-]+$/, 'letters, digits and . _ @ + - only');
 const sipSecret = z.string().min(1).max(200).regex(/^[^\r\n\0]+$/);
@@ -431,6 +432,7 @@ export class SoftphoneService {
         await this.outbox.enqueue(tx, actor.tenantId, 'call.failed', { call_id: id, reason: dto.cause ?? 'failed', sip_code: dto.sipCode ?? null });
       }
       await applyCallEvent(tx, actor.userId, dto.status); // the agent's state follows what the call server confirmed
+      if (dto.status === 'completed') await autoScoreCall(tx, id); // when the company scores calls as they end
       let outcome: ReturnType<typeof classifyOutcome> | null = null;
       if (dto.status === 'completed' || dto.status === 'failed') {
         // Same business rule as the Excel call lists: Success when the called phone was reached (answered, rang, busy, declined, hung up), Not success when it never rang.

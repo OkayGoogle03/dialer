@@ -139,6 +139,28 @@ describe('Quality scoring of transcribed calls (TiDB)', () => {
     expect((await api(adminB).get('/quality/criteria').expect(200)).body).toEqual([]);
   });
 
+  it('scores a call by itself as it ends, only when the company has asked for it', async () => {
+    const off = await callWith(GOOD, '9555500010');
+    expect((await api(agent).get(`/quality/calls/${off}`).expect(200)).body.score).toBeNull(); // not asked for: nothing happens by itself
+    await api(agent).put('/security/settings', { requireTwoStep: false, maskNumbers: false, autoScoreCalls: true }).expect(403);
+    await api(admin).put('/security/settings', { requireTwoStep: false, maskNumbers: false, autoScoreCalls: true }).expect(200);
+    const on = await callWith(GOOD, '9555500011');
+    const e = (await api(agent).get(`/quality/calls/${on}`).expect(200)).body;
+    expect(e).toMatchObject({ callId: on, userId: expect.any(String) });
+    expect(e.score).toBeGreaterThanOrEqual(80);
+    // scored by the system: nobody is named as having scored it
+    const c = await ownerConnection();
+    try {
+      const [rows] = await c.query(`SELECT evaluated_by FROM qa_evaluations WHERE call_session_id = ?`, [on]);
+      expect((rows as { evaluated_by: string | null }[])[0].evaluated_by).toBeNull();
+      // a call with no words saved is left alone, without breaking the call
+      const placed = (await api(agent).post('/softphone/calls', { accountId, destination: '9555500012' }).expect(201)).body;
+      for (const status of ['ringing', 'answered', 'completed']) await t.http.patch(`/api/v1/softphone/calls/${placed.callId}`).set(bearer(agent)).send({ status }).expect(200);
+      expect((await api(agent).get(`/quality/calls/${placed.callId}`).expect(200)).body.score).toBeNull();
+    } finally { await c.end(); }
+    await api(admin).put('/security/settings', { requireTwoStep: false, maskNumbers: false, autoScoreCalls: false }).expect(200);
+  });
+
   it('writes scoring and scorecard changes to the audit log', async () => {
     const c = await ownerConnection();
     try {
