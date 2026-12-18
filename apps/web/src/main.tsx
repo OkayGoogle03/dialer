@@ -33,6 +33,7 @@ import { ChatEmbed } from './chat/ChatEmbed';
 import { ChatSettingsPage } from './pages/ChatSettingsPage';
 import { ChatsPage } from './pages/ChatsPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { SecuritySettingsPage } from './pages/SecuritySettingsPage';
 import { QualityPage } from './pages/QualityPage';
 import { SupervisorPage } from './pages/SupervisorPage';
 import { WallboardPage } from './pages/WallboardPage';
@@ -91,6 +92,7 @@ const app = (
             <Route path="call-history" element={<RequireAuth perm="calls:make"><CallHistoryPage /></RequireAuth>} />
             <Route path="call-history/:id" element={<RequireAuth perm="calls:make"><CallDetailsPage /></RequireAuth>} />
             <Route path="supervisor" element={<RequireAuth perm="calls:monitor"><SupervisorPage /></RequireAuth>} />
+            <Route path="security-settings" element={<RequireAuth perm="tenant:manage"><SecuritySettingsPage /></RequireAuth>} />
             <Route path="chats" element={<RequireAuth perm="calls:make"><ChatsPage /></RequireAuth>} />
             <Route path="chat-settings" element={<RequireAuth perm="tenant:manage"><ChatSettingsPage /></RequireAuth>} />
             <Route path="quality" element={<RequireAuth perm="transcripts:read_all"><QualityPage /></RequireAuth>} />

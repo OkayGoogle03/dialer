@@ -18,6 +18,7 @@ Modules with their screens (`apps/web/src/components/navModel.tsx`): Dashboard Â
 | 9 | Supervisor Console, Wallboard and messages to agents | 0027 |
 | 10 | Quality scoring of transcribed calls | 0028 |
 | 11 | Web chat | 0029 |
+| 12 | Two-step login, company security choices | 0030 |
 
 ## Dialing rules and skills (migration 0026)
 - On a campaign (Campaigns, Edit, Dialing rules): most attempts in all, most attempts in a day, days allowed after the first attempt, minutes to wait between attempts, and what a lead becomes when the limits are used up (Expired or Failed). Every rule is optional; a campaign with none behaves as before.
@@ -51,6 +52,14 @@ Modules with their screens (`apps/web/src/components/navModel.tsx`): Dashboard Â
 - The Supervisor Console shows the chats waiting and open. Supervisors (`transcripts:read_all`) can read an agent's chat but not write in it.
 - Public addresses are rate limited per visitor address (starting a chat 10 a minute, messages 40 a minute). Message text is never written to the logs.
 - Not built: file transfer, chat bots, and an agent video option. A visitor's browser must allow the frame; the pages /chat-embed and /chat.js are the only public pages.
+
+## Two-step login and security choices (migration 0030)
+- My profile, Two-step login: a person switches it on with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy and others). The app is given a key (typed in, or a link on a phone; there is no QR code) and the first six-digit code switches it on and shows 8 recovery codes, once. After that, signing in is the password and then a code.
+- The codes follow RFC 6238 (six digits, every 30 seconds, one step either side allowed). A code works once: the step used is remembered. A recovery code works once. The key is stored encrypted; the recovery codes only as hashes.
+- After the password the server gives only a signed challenge that lasts 5 minutes and cannot be used as an access token. A wrong code counts like a wrong password: 5 in a row lock the account for 15 minutes.
+- Turning it off needs the password and a code. New recovery codes need a code from the app. An administrator with `users:manage` can remove a person's two-step login (Users, Reset two-step) when a phone is lost. Everything is in the audit log.
+- Administration, Security (`tenant:manage`): "Everyone signs in with a code" makes it required. Until a person has set it up their session can only open My profile and the setup, and they are sent there. Other choices on that page are number masking and scoring calls as they end.
+- Not built: Google or Microsoft sign-on (it needs an OAuth client from a Google or Microsoft account), sign-in codes by SMS or email, and a QR code for the setup.
 
 ## Rules worth knowing
 - **Do Not Call is enforced on the server** at the one place a call is recorded (`SoftphoneService.placeInTx`), so the softphone, call lists and the console are all covered. An internal extension (fewer than 6 digits) is never checked. A refused call is written to the Do Not Call history.

@@ -4,7 +4,11 @@ import { api, Me } from '../api/client';
 interface AuthState {
   me: Me | null;
   loading: boolean;
-  login: (tenant: string, email: string, password: string) => Promise<void>;
+  /** Returns a challenge when the person has two-step login: the code is the second step. */
+  login: (tenant: string, email: string, password: string) => Promise<{ challenge: string } | null>;
+  loginTwoStep: (challenge: string, code: string) => Promise<void>;
+  /** Gets a fresh session and who the person is again (after two-step is set up or switched off). */
+  reload: () => Promise<void>;
   logout: () => Promise<void>;
   can: (perm: string) => boolean;
 }
@@ -47,9 +51,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadMe]);
 
   const login = useCallback(async (tenant: string, email: string, password: string) => {
-    const r = await api.post<{ accessToken: string }>('/auth/login', { tenant, email, password });
+    const r = await api.post<{ accessToken?: string; twoStepRequired?: boolean; challenge?: string }>('/auth/login', { tenant, email, password });
+    if (r.twoStepRequired && r.challenge) return { challenge: r.challenge };
+    api.setAccessToken(r.accessToken!);
+    await loadMe();
+    return null;
+  }, [loadMe]);
+
+  const loginTwoStep = useCallback(async (challenge: string, code: string) => {
+    const r = await api.post<{ accessToken: string }>('/auth/login/two-step', { challenge, code });
     api.setAccessToken(r.accessToken);
     await loadMe();
+  }, [loadMe]);
+
+  const reload = useCallback(async () => {
+    if (await api.refresh()) await loadMe();
   }, [loadMe]);
 
   const logout = useCallback(async () => {
@@ -59,9 +75,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthState>(() => ({
-    me, loading, login, logout,
+    me, loading, login, loginTwoStep, reload, logout,
     can: (p) => !!me?.permissions.includes(p),
-  }), [me, loading, login, logout]);
+  }), [me, loading, login, loginTwoStep, reload, logout]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

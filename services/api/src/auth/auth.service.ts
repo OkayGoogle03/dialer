@@ -1,11 +1,13 @@
 import { ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AuditService, normaliseIp } from '../audit/audit.service';
 import type { AccessClaims, RequestContext } from '../common/auth/auth.types';
 import { getDummyHash, verifyPassword } from '../common/crypto/password';
+import { SecretsService } from '../common/crypto/secrets.service';
 import { APP_CONFIG, AppConfig } from '../config/env';
 import { Database, SqlRunner, UUID_RE } from '../database/database';
+import { checkCode } from './two-step';
 
 export const MAX_FAILED_LOGINS = 5;
 export const LOCKOUT_MINUTES = 15;
@@ -26,6 +28,10 @@ interface UserRow {
 }
 
 const INVALID = 'Invalid credentials';
+const CHALLENGE_MINUTES = 5;
+
+/** After a right password for someone with two-step login: not a session, only the way to the second step. */
+export interface TwoStepChallenge { twoStepRequired: true; challenge: string }
 
 @Injectable()
 export class AuthService {
@@ -34,9 +40,32 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly audit: AuditService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly secrets: SecretsService,
   ) {}
 
-  async login(tenantSlug: string, email: string, password: string, ctx: RequestContext): Promise<TokenPair> {
+  private mac(body: string): string {
+    return createHmac('sha256', createHash('sha256').update(`two-step:${this.config.jwtAccessSecret}`).digest()).update(body).digest('base64url');
+  }
+
+  /** Signed, short-lived, and not a JWT: it cannot be used as an access token, only for the second step. */
+  private makeChallenge(tenantId: string, userId: string): string {
+    const body = Buffer.from(JSON.stringify({ t: tenantId, u: userId, e: Date.now() + CHALLENGE_MINUTES * 60_000 })).toString('base64url');
+    return `${body}.${this.mac(body)}`;
+  }
+
+  private readChallenge(challenge: string): { tenantId: string; userId: string } | null {
+    const [body, mac] = challenge.split('.');
+    if (!body || !mac) return null;
+    const want = Buffer.from(this.mac(body));
+    const got = Buffer.from(mac);
+    if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
+    try {
+      const c = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+      return UUID_RE.test(c.t) && UUID_RE.test(c.u) && Number(c.e) > Date.now() ? { tenantId: c.t, userId: c.u } : null;
+    } catch { return null; }
+  }
+
+  async login(tenantSlug: string, email: string, password: string, ctx: RequestContext): Promise<TokenPair | TwoStepChallenge> {
     const tenant = await this.db.resolveTenant({ slug: tenantSlug });
     if (!tenant) {
       await verifyPassword(password, await getDummyHash());
@@ -74,18 +103,57 @@ export class AuthService {
         await this.audit.log(tx, { actorUserId: user.id, action: 'auth.login_tenant_suspended', entityType: 'user', entityId: user.id }, ctx);
         return { ok: false as const, reason: 'tenant_suspended' };
       }
+      // a right password is only the first step for someone who has two-step login: they get a short-lived challenge, not a session
+      const [two] = await tx.query(`SELECT 1 AS x FROM user_two_step WHERE tenant_id = :tenantId AND user_id = :id AND confirmed_at IS NOT NULL`, { id: user.id });
+      if (two) {
+        await this.audit.log(tx, { actorUserId: user.id, action: 'auth.password_ok_two_step_needed', entityType: 'user', entityId: user.id }, ctx);
+        return { ok: true as const, kind: 'challenge' as const, challenge: this.makeChallenge(tenant.id, user.id) };
+      }
       await tx.execute(
         `UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND id = :id`,
         { id: user.id },
       );
       const tokens = await this.issueTokens(tx, tenant.id, user.id, randomUUID(), ctx);
       await this.audit.log(tx, { actorUserId: user.id, action: 'auth.login', entityType: 'user', entityId: user.id }, ctx);
-      return { ok: true as const, tokens };
+      return { ok: true as const, kind: 'tokens' as const, tokens };
     });
 
-    if (outcome.ok) return outcome.tokens;
+    if (outcome.ok) return outcome.kind === 'challenge' ? { twoStepRequired: true, challenge: outcome.challenge } : outcome.tokens;
     if (outcome.reason === 'tenant_suspended') throw new ForbiddenException('Account suspended');
     throw new UnauthorizedException(INVALID);
+  }
+
+  /** The second step: the code from the app (or a recovery code). Wrong codes count like wrong passwords and lock the account the same way. */
+  async loginTwoStep(challenge: string, code: string, ctx: RequestContext): Promise<TokenPair> {
+    const c = this.readChallenge(challenge);
+    if (!c) throw new UnauthorizedException('This sign-in has expired. Enter your password again.');
+    const outcome = await this.db.withTenant(c.tenantId, async (tx) => {
+      const [user] = await tx.query<UserRow>(
+        `SELECT id, password_hash, status, failed_login_count, locked_until FROM users WHERE tenant_id = :tenantId AND id = :id AND deleted_at IS NULL FOR UPDATE`, { id: c.userId });
+      const [two] = await tx.query(`SELECT secret_enc, last_step, recovery_hashes FROM user_two_step WHERE tenant_id = :tenantId AND user_id = :id AND confirmed_at IS NOT NULL FOR UPDATE`, { id: c.userId });
+      if (!user || !two || user.status !== 'active') return { ok: false as const };
+      if (user.locked_until && user.locked_until.getTime() > Date.now()) {
+        await this.audit.log(tx, { actorUserId: user.id, action: 'auth.login_locked', entityType: 'user', entityId: user.id }, ctx);
+        return { ok: false as const };
+      }
+      const right = checkCode(this.secrets.decrypt(two.secret_enc as string), Number(two.last_step), two.recovery_hashes, code);
+      if (!right) {
+        const failed = user.failed_login_count + 1;
+        const lock = failed >= MAX_FAILED_LOGINS;
+        await tx.execute(
+          `UPDATE users SET failed_login_count = :failed, locked_until = IF(:lock, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL :mins MINUTE), locked_until) WHERE tenant_id = :tenantId AND id = :id`,
+          { id: user.id, failed: lock ? 0 : failed, lock, mins: LOCKOUT_MINUTES });
+        await this.audit.log(tx, { actorUserId: user.id, action: 'auth.two_step_failed', entityType: 'user', entityId: user.id, metadata: { locked: lock } }, ctx);
+        return { ok: false as const };
+      }
+      await tx.execute(`UPDATE user_two_step SET last_step = :s, recovery_hashes = :h WHERE tenant_id = :tenantId AND user_id = :id`, { id: user.id, s: right.lastStep, h: JSON.stringify(right.recovery) });
+      await tx.execute(`UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND id = :id`, { id: user.id });
+      const tokens = await this.issueTokens(tx, c.tenantId, user.id, randomUUID(), ctx);
+      await this.audit.log(tx, { actorUserId: user.id, action: 'auth.login', entityType: 'user', entityId: user.id, metadata: { twoStep: true, recoveryCodeUsed: right.recovery.length < JSON.parse(String(two.recovery_hashes ?? '[]')).length } }, ctx);
+      return { ok: true as const, tokens };
+    });
+    if (!outcome.ok) throw new UnauthorizedException('That code is not right');
+    return outcome.tokens;
   }
 
   async refresh(rawToken: string, ctx: RequestContext): Promise<TokenPair> {
@@ -160,9 +228,13 @@ export class AuthService {
     // A platform super admin is a different kind of account from a tenant user: it carries NO tenant permissions, only the
     // platform flag (platform routes additionally re-check platform_admins on every request). Tenant users never get `pa`.
     const isPlatformAdmin = pa.length > 0;
+    // a company that requires two-step login: someone who has not set it up gets a session that can only do the setup
+    const [policy] = await tx.query(`SELECT require_two_step FROM security_settings WHERE tenant_id = :tenantId`);
+    const [enrolled] = await tx.query(`SELECT 1 AS x FROM user_two_step WHERE tenant_id = :tenantId AND user_id = :uid AND confirmed_at IS NOT NULL`, { uid: userId });
+    const mustSetUp = !!policy?.require_two_step && !enrolled;
     const claims: AccessClaims = isPlatformAdmin
-      ? { sub: userId, tid: tenantId, roles: ['platform_admin'], perms: [], pa: true }
-      : { sub: userId, tid: tenantId, roles: roles.map((r) => r.key), perms: perms.map((p) => p.permission_key) };
+      ? { sub: userId, tid: tenantId, roles: ['platform_admin'], perms: [], pa: true, ...(mustSetUp ? { s2: true } : {}) }
+      : { sub: userId, tid: tenantId, roles: roles.map((r) => r.key), perms: perms.map((p) => p.permission_key), ...(mustSetUp ? { s2: true } : {}) };
     const accessToken = await this.jwt.signAsync(claims, { expiresIn: this.config.jwtAccessTtlSeconds, algorithm: 'HS256' });
 
     const tokenId = randomUUID();

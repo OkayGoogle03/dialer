@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Bell, ChevronRight, LogOut, Search, UserRound } from 'lucide-react';
 import { Button } from '@dialer/ui';
@@ -90,6 +90,8 @@ export function Shell() {
   const name = me?.user.displayName ?? '';
   const product = platform ? 'Platform Console' : me?.branding?.productName ?? 'Project Dialer';
   useEffect(() => setMenu(null), [loc.pathname]);
+  // a company that requires two-step login: until it is set up, the only page is My profile
+  if (me?.twoStep.setupRequired && loc.pathname !== '/profile') return <Navigate to="/profile" replace />;
   const layout = (
     <div className="shell">
       <header className="topnav">

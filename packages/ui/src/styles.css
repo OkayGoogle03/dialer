@@ -534,3 +534,6 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 @media (max-width: 800px) { .chats { grid-template-columns: 1fr; } }
 .pop .btn + .btn { margin-top: 8px; }
 .pop a.btn { display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; margin-top: 6px; }
+
+/* two-step login: the key and the recovery codes, set so they can be read and copied exactly */
+.ts-codes { margin: 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: 15px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .05em; overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }

@@ -9,6 +9,10 @@ export const REQUIRED_PERMISSIONS = 'requiredPermissions';
 /** Route does not require an access token. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 
+/** Open to a session that still has to set up two-step login (the setup itself and who the person is). */
+export const ALLOW_BEFORE_TWO_STEP = 'allowBeforeTwoStep';
+export const AllowBeforeTwoStep = () => SetMetadata(ALLOW_BEFORE_TWO_STEP, true);
+
 /** Route requires ALL listed permissions. */
 export const RequirePermissions = (...perms: string[]) => SetMetadata(REQUIRED_PERMISSIONS, perms);
 

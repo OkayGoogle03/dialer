@@ -3,11 +3,11 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type { AuthUser, RequestContext } from '../common/auth/auth.types';
-import { CurrentUser, Public, ReqContext } from '../common/auth/decorators';
+import { AllowBeforeTwoStep, CurrentUser, Public, ReqContext } from '../common/auth/decorators';
 import { APP_CONFIG, AppConfig } from '../config/env';
 import { Database } from '../database/database';
 import { AuthService, TokenPair } from './auth.service';
-import { LoginDto, RefreshDto } from './dto/auth.dto';
+import { LoginDto, RefreshDto, TwoStepLoginDto } from './dto/auth.dto';
 
 export const REFRESH_COOKIE = 'dialer_rt';
 const COOKIE_PATH = '/api/v1/auth';
@@ -26,7 +26,17 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   async login(@Body() dto: LoginDto, @ReqContext() ctx: RequestContext, @Res({ passthrough: true }) res: Response) {
-    const tokens = await this.auth.login(dto.tenant, dto.email, dto.password, ctx);
+    const result = await this.auth.login(dto.tenant, dto.email, dto.password, ctx);
+    if ('twoStepRequired' in result) return result; // the second step follows; no session yet
+    return this.deliver(result, dto.refreshTokenDelivery ?? 'cookie', res);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('login/two-step')
+  @HttpCode(200)
+  async loginTwoStep(@Body() dto: TwoStepLoginDto, @ReqContext() ctx: RequestContext, @Res({ passthrough: true }) res: Response) {
+    const tokens = await this.auth.loginTwoStep(dto.challenge, dto.code, ctx);
     return this.deliver(tokens, dto.refreshTokenDelivery ?? 'cookie', res);
   }
 
@@ -51,11 +61,14 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Get('me')
+  @AllowBeforeTwoStep()
   async me(@CurrentUser() user: AuthUser) {
     return this.db.withTenant(user.tenantId, async (tx) => {
       const [row] = await tx.query<{ id: string; email: string; display_name: string; status: string }>(
         `SELECT id, email, display_name, status FROM users WHERE tenant_id = :tenantId AND id = :id AND deleted_at IS NULL`, { id: user.userId });
       const [tenant] = await tx.query(`SELECT id, slug, name FROM tenants WHERE id = :tenantId`);
+      const [sec] = await tx.query(`SELECT require_two_step, mask_numbers FROM security_settings WHERE tenant_id = :tenantId`);
+      const [two] = await tx.query(`SELECT 1 AS x FROM user_two_step WHERE tenant_id = :tenantId AND user_id = :id AND confirmed_at IS NOT NULL`, { id: user.userId });
       const [branding] = await tx.query(
         `SELECT product_name AS productName, logo_url AS logoUrl, primary_color AS primaryColor, secondary_color AS secondaryColor,
                 accent_color AS accentColor FROM tenant_branding WHERE tenant_id = :tenantId`);
@@ -66,6 +79,8 @@ export class AuthController {
         roles: user.roles,
         permissions: [...user.permissions].sort(),
         isPlatformAdmin: user.isPlatformAdmin,
+        twoStep: { enabled: !!two, required: !!sec?.require_two_step, setupRequired: user.twoStepSetupRequired === true },
+        maskNumbers: !!sec?.mask_numbers,
       };
     });
   }

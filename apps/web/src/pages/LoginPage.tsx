@@ -11,7 +11,9 @@ function readStoredTenant(): string {
 }
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginTwoStep } = useAuth();
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState('');
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [tenant, setTenant] = useState(params.get('tenant') ?? readStoredTenant());
@@ -41,14 +43,42 @@ export function LoginPage() {
     }
     setBusy(true);
     try {
-      await login(tenant, email, password);
+      const next = await login(tenant, email, password);
       try { localStorage.setItem(TENANT_KEY, tenant); } catch { /* storage unavailable */ }
-      navigate('/', { replace: true });
+      if (next) { setChallenge(next.challenge); setPassword(''); setCode(''); } else navigate('/', { replace: true });
     } catch (err) {
       setError(err instanceof ApiError && err.status === 429 ? 'Too many attempts. Please wait a minute.' : err instanceof ApiError ? err.message : 'Unable to reach the server');
     } finally {
       setBusy(false);
     }
+  }
+
+  async function onCode(e: FormEvent) {
+    e.preventDefault();
+    if (!challenge) return;
+    setError(null); setBusy(true);
+    try { await loginTwoStep(challenge, code.trim()); navigate('/', { replace: true }); } catch (err) {
+      if (err instanceof ApiError && /expired/i.test(err.message)) { setChallenge(null); setError(err.message); } // the five minutes ran out: back to the password
+      else setError(err instanceof ApiError && err.status === 429 ? 'Too many attempts. Please wait a minute.' : err instanceof ApiError ? err.message : 'Unable to reach the server.');
+    } finally { setBusy(false); }
+  }
+
+  if (challenge) {
+    return (
+      <div className="auth-page">
+        <form className="card auth-card" onSubmit={onCode} noValidate>
+          <h1>Enter your code</h1>
+          {error && <div className="error" role="alert">{error}</div>}
+          <p className="hint" style={{ marginTop: 0 }}>Open your authenticator app and type the six-digit code for this account. If you lost your phone, type one of your recovery codes.</p>
+          <div className="field">
+            <label htmlFor="code">Code</label>
+            <input id="code" value={code} onChange={(e) => setCode(e.target.value)} inputMode="text" autoComplete="one-time-code" autoFocus maxLength={12} required />
+          </div>
+          <button className="btn" style={{ width: '100%' }} disabled={busy || code.trim().length < 6}>{busy ? 'Checking…' : 'Sign in'}</button>
+          <p className="hint" style={{ marginTop: 16 }}><a href="/login" onClick={(e) => { e.preventDefault(); setChallenge(null); setError(null); }}>Back to password</a></p>
+        </form>
+      </div>
+    );
   }
 
   return (

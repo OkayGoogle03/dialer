@@ -5,6 +5,7 @@ export interface AccessClaims {
   roles: string[];
   perms: string[];
   pa?: boolean; // platform admin
+  s2?: boolean; // the company requires two-step login and this person has not set it up: only the setup is open
 }
 
 export interface AuthUser {
@@ -13,6 +14,7 @@ export interface AuthUser {
   roles: string[];
   permissions: Set<string>;
   isPlatformAdmin: boolean;
+  twoStepSetupRequired?: boolean;
 }
 
 export interface RequestContext {

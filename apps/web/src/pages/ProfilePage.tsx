@@ -1,5 +1,6 @@
 import { Card, PageHeader } from '@dialer/ui';
 import { useAuth } from '../auth/AuthContext';
+import { TwoStepCard } from './TwoStepCard';
 
 /** "tenant_admin" as "Tenant admin". */
 const words = (key: string) => key.replace(/[_:]/g, ' ').replace(/^./, (c) => c.toUpperCase());
@@ -21,6 +22,7 @@ export function ProfilePage() {
       <Card title={me.user.displayName} className="stack">
         <dl className="call-details">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd lang="mul">{v}</dd></div>)}</dl>
       </Card>
+      <TwoStepCard />
       <Card title="What you can do" className="stack">
         <p className="hint" style={{ margin: 0 }}>{me.permissions.length} permission{me.permissions.length === 1 ? '' : 's'} come with your roles. An administrator changes roles under Administration, Roles.</p>
         <details>

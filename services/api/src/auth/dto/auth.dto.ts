@@ -23,6 +23,23 @@ export class LoginDto {
   refreshTokenDelivery?: 'cookie' | 'body';
 }
 
+export class TwoStepLoginDto {
+  @ApiProperty({ description: 'The challenge returned by the first step of login' })
+  @IsString()
+  @Length(20, 600)
+  challenge: string;
+
+  @ApiProperty({ description: 'The six-digit code from the authenticator app, or a recovery code' })
+  @IsString()
+  @Length(6, 20)
+  code: string;
+
+  @ApiPropertyOptional({ enum: ['cookie', 'body'] })
+  @IsOptional()
+  @IsIn(['cookie', 'body'])
+  refreshTokenDelivery?: 'cookie' | 'body';
+}
+
 export class RefreshDto {
   @ApiPropertyOptional({ description: 'Required when not using the refresh cookie' })
   @IsOptional()

@@ -35,6 +35,11 @@ export function UsersPage() {
     }
   }
 
+  async function resetTwoStep(u: UserView) {
+    if (!(await confirmDialog({ title: 'Remove two-step login?', message: `${u.displayName} will sign in with the password alone until they set it up again. Use this when their phone is lost.`, confirmLabel: 'Remove', danger: true }))) return;
+    try { await api.delete(`/users/${u.id}/two-step`); window.alert(`Two-step login removed for ${u.displayName}.`); } catch (e) { window.alert(e instanceof ApiError ? e.message : 'Could not remove it'); }
+  }
+
   async function removeUser(u: UserView) {
     if (!(await confirmDialog({ title: 'Delete user?', message: `${u.email} can no longer sign in and their SIP accounts are removed. Call history is kept.`, confirmLabel: 'Delete', danger: true }))) return;
     try { await api.delete(`/users/${u.id}`); await load(); } catch (e) { setError(e instanceof ApiError ? e.message : 'Delete failed'); }
@@ -65,7 +70,7 @@ export function UsersPage() {
                 <td><span className={`badge ${u.status === 'active' ? 'ok' : 'off'}`}>{u.status}</span></td>
                 <td>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : '—'}</td>
                 {can('users:manage') && (
-                  <td>{u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setRolesOf(u); window.scrollTo({ top: 0 }); }}>Edit role</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => toggleStatus(u)}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => removeUser(u)}>Delete</button>}</td>
+                  <td>{u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setRolesOf(u); window.scrollTo({ top: 0 }); }}>Edit role</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => toggleStatus(u)}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => resetTwoStep(u)}>Reset two-step</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => removeUser(u)}>Delete</button>}</td>
                 )}
               </tr>
             ))}

@@ -60,6 +60,7 @@ export const MODULES: NavModule[] = [
     { to: '/alert-phrases', label: 'Alert Phrases', perm: 'tenant:manage' },
     { to: '/suggested-replies', label: 'Suggested Replies', perm: 'tenant:manage' },
     { to: '/chat-settings', label: 'Web Chat', perm: 'tenant:manage' },
+    { to: '/security-settings', label: 'Security', perm: 'tenant:manage' },
     { to: '/settings/branding', label: 'Branding', perm: 'branding:manage' },
   ] },
   { id: 'download', label: 'Download App', icon: <Download size={I} />, items: [{ to: '/download', label: 'Download App' }] },

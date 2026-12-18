@@ -5,7 +5,7 @@ import type { Request } from 'express';
 import { UUID_RE } from '../../database/database';
 import { requestContext } from '../logging/context';
 import type { AccessClaims, AuthUser } from './auth.types';
-import { IS_PUBLIC, REQUIRED_PERMISSIONS } from './decorators';
+import { ALLOW_BEFORE_TWO_STEP, IS_PUBLIC, REQUIRED_PERMISSIONS } from './decorators';
 import { TenantStatusService } from './tenant-status.service';
 
 /** Global guard: verifies the access JWT, rejects suspended tenants, enforces @RequirePermissions. */
@@ -35,7 +35,10 @@ export class AuthGuard implements CanActivate {
       roles: claims.roles ?? [],
       permissions: new Set(claims.perms ?? []),
       isPlatformAdmin: claims.pa === true,
+      twoStepSetupRequired: claims.s2 === true,
     };
+    // a company that requires two-step login: until the person has set it up, nothing else is open to them
+    if (claims.s2 === true && !this.reflector.getAllAndOverride<boolean>(ALLOW_BEFORE_TWO_STEP, targets)) throw new ForbiddenException('Set up two-step login first');
     const store = requestContext.getStore();
     if (store) {
       store.tenantId = claims.tid;

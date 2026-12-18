@@ -24,6 +24,10 @@ export interface Me {
   roles: string[];
   permissions: string[];
   isPlatformAdmin: boolean;
+  /** two-step login: whether this person uses it, whether the company requires it, and whether they must set it up now */
+  twoStep: { enabled: boolean; required: boolean; setupRequired: boolean };
+  /** agents see customers' numbers with the middle digits hidden */
+  maskNumbers: boolean;
 }
 
 export interface UserView {
