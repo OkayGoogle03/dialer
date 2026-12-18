@@ -32,6 +32,7 @@ import { SuggestedRepliesPage } from './pages/SuggestedRepliesPage';
 import { ChatEmbed } from './chat/ChatEmbed';
 import { ChatSettingsPage } from './pages/ChatSettingsPage';
 import { ChatsPage } from './pages/ChatsPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { QualityPage } from './pages/QualityPage';
 import { SupervisorPage } from './pages/SupervisorPage';
 import { WallboardPage } from './pages/WallboardPage';
@@ -66,6 +67,7 @@ const app = (
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route element={<RequireAuth><Shell /></RequireAuth>}>
+            <Route path="profile" element={<ProfilePage />} />
             <Route path="platform" element={<RequirePlatform><PlatformOverviewPage /></RequirePlatform>} />
             <Route path="platform/tenants" element={<RequirePlatform><PlatformTenantsPage /></RequirePlatform>} />
             <Route element={<TenantOnly />}>

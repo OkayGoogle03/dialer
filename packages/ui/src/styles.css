@@ -532,3 +532,5 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .chats-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #d4572e; }
 .chats-thread .chats-log { max-height: 52vh; min-height: 220px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; background: var(--surface); }
 @media (max-width: 800px) { .chats { grid-template-columns: 1fr; } }
+.pop .btn + .btn { margin-top: 8px; }
+.pop a.btn { display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; margin-top: 6px; }

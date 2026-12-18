@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Bell, ChevronRight, LogOut, Search } from 'lucide-react';
+import { Bell, ChevronRight, LogOut, Search, UserRound } from 'lucide-react';
 import { Button } from '@dialer/ui';
 import { useAuth } from '../auth/AuthContext';
 import { BroadcastBanner } from '../monitor/BroadcastBanner';
@@ -104,6 +104,7 @@ export function Shell() {
             <div className="pop">
               <b style={{ padding: '4px 8px', display: 'block' }}>{name}</b>
               <span className="hint">{me?.user.email}</span>
+              <Link className="btn secondary" to="/profile"><UserRound size={16} /> View profile</Link>
               <Button variant="secondary" onClick={logout}><LogOut size={16} /> Sign out</Button>
             </div>
           )}
