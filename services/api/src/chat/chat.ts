@@ -101,6 +101,8 @@ export class ChatService {
     return (await tx.query(`SELECT id, title, body FROM chat_canned WHERE tenant_id = :tenantId ORDER BY sort_order, title`)).map((r) => ({ id: r.id as string, title: r.title as string, body: r.body as string }));
   }
 
+  listCanned(actor: AuthUser): Promise<ChatCanned[]> { return this.db.withTenant(actor.tenantId, (tx) => this.canned(tx)); }
+
   saveCanned(actor: AuthUser, dto: CannedDto, ctx: RequestContext): Promise<ChatCanned[]> {
     return this.db.withTenant(actor.tenantId, async (tx) => {
       await tx.execute(`DELETE FROM chat_canned WHERE tenant_id = :tenantId`);
@@ -391,6 +393,10 @@ export class ChatController {
 
   @Put('settings') @RequirePermissions('tenant:manage')
   saveSettings(@CurrentUser() u: AuthUser, @Body() dto: SettingsDto, @ReqContext() ctx: RequestContext) { return this.svc.saveSettings(u, dto, ctx); }
+
+  /** The ready-made replies alone: reading them does not make anyone an online agent, as the inbox does. */
+  @Get('canned') @RequirePermissions('calls:make')
+  readCanned(@CurrentUser() u: AuthUser) { return this.svc.listCanned(u); }
 
   @Put('canned') @RequirePermissions('tenant:manage')
   canned(@CurrentUser() u: AuthUser, @Body() dto: CannedDto, @ReqContext() ctx: RequestContext) { return this.svc.saveCanned(u, dto, ctx); }

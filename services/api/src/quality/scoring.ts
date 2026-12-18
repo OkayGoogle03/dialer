@@ -19,10 +19,12 @@ function check(c: QaCriterion, lines: ScoredLine[], m: TalkMeasures): { passed: 
   const says = (l: ScoredLine) => c.phrases.find((p) => usesPhrase(l.text, p));
   switch (c.kind) {
     case 'says': {
-      const from = c.place === 'end' ? callEnd - (c.seconds ?? END_SECONDS) * 1000 : 0;
-      const to = c.place === 'start' ? (c.seconds ?? START_SECONDS) * 1000 : Infinity;
+      // the start and the end of a short call are not the whole call: each window is at most half of it
+      const window = Math.min((c.seconds ?? (c.place === 'end' ? END_SECONDS : START_SECONDS)) * 1000, callEnd / 2);
+      const from = c.place === 'end' ? callEnd - window : 0;
+      const to = c.place === 'start' ? window : Infinity;
       const hit = agent.filter((l) => l.startMs >= from && l.startMs <= to).map((l) => ({ l, p: says(l) })).find((x) => x.p);
-      const where = c.place === 'start' ? ` in the first ${c.seconds ?? START_SECONDS} seconds` : c.place === 'end' ? ` in the last ${c.seconds ?? END_SECONDS} seconds` : '';
+      const where = c.place === 'any' ? '' : ` in the ${c.place === 'start' ? 'first' : 'last'} ${Math.round(window / 1000)} seconds`;
       return hit ? { passed: true, note: `Said "${hit.p}" at ${mmss(hit.l.startMs)}` } : { passed: false, note: `Not said${where}` };
     }
     case 'avoids': {

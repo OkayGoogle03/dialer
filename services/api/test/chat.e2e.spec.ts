@@ -169,6 +169,7 @@ describe('Web chat (TiDB)', () => {
     const saved = (await api(admin).put('/chat/canned', { items: [{ title: 'Greeting', body: 'Thank you for contacting us.' }, { title: 'Wait', body: 'Please give me a minute.' }] }).expect(200)).body;
     expect(saved.map((c: { title: string }) => c.title)).toEqual(['Greeting', 'Wait']);
     expect((await inbox(ag2)).canned.map((c: { body: string }) => c.body)).toEqual(['Thank you for contacting us.', 'Please give me a minute.']);
+    expect((await api(ag1).get('/chat/canned').expect(200)).body.map((c: { title: string }) => c.title)).toEqual(['Greeting', 'Wait']);
     expect((await api(adminB).get('/chat/inbox').expect(200)).body.canned).toEqual([]);
   });
 

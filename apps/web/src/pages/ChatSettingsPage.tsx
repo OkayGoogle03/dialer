@@ -22,7 +22,7 @@ export function ChatSettingsPage() {
 
   useEffect(() => {
     api.get<ChatSettings>('/chat/settings').then(setS).catch((e) => setError(errText(e, 'Could not load the settings')));
-    api.get<{ canned: ChatCanned[] }>('/chat/inbox').then((b) => setCanned(b.canned.map(({ title, body }) => ({ title, body })))).catch(() => setCanned([]));
+    api.get<ChatCanned[]>('/chat/canned').then((list) => setCanned(list.map(({ title, body }) => ({ title, body })))).catch(() => setCanned([]));
   }, []);
   useEffect(() => { api.get<ChatStats>(`/chat/stats?days=${days}`).then(setStats).catch(() => setStats(null)); }, [days]);
 

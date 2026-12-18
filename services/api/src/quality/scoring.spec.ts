@@ -29,6 +29,12 @@ describe('scoring a call', () => {
     expect(r.score).toBe(75);
   });
 
+  it('does not let the end of a short call be the whole call', () => {
+    const short = [line('agent', 1000, 'Hello, thank you for calling.'), line('customer', 5000, 'My balance please.'), line('agent', 20000, 'It is in the app. Take care.')];
+    const r = run([crit({ name: 'closes with thanks', place: 'end', seconds: 60, phrases: ['thank you'] })], short);
+    expect(r.results[0]).toMatchObject({ passed: false, note: 'Not said in the last 11 seconds' });
+  });
+
   it('fails an avoided phrase and says when it was said', () => {
     const rude = [...call, line('agent', 99000, 'Whatever, it is not my problem.')];
     const r = run([crit({ name: 'no rudeness', kind: 'avoids', phrases: ['not my problem'] })], rude);

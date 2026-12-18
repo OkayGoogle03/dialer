@@ -8,6 +8,9 @@ import '@dialer/ui/styles.css';
  * found by its id and a secret token kept in this browser.
  */
 
+/** Messages not shown yet. Two requests can overlap and bring the same messages twice. */
+const addNew = (shown: ChatMessageView[], got: ChatMessageView[]) => { const seen = new Set(shown.map((m) => m.seq)); return [...shown, ...got.filter((m) => !seen.has(m.seq))]; };
+
 const BASE = '/api/v1/public/chat';
 const POLL_MS = 2500;
 const key = (c: string) => `dialer.chat.${c}`;
@@ -50,7 +53,7 @@ export function ChatEmbed() {
     try {
       const t = await call<ChatThread>('GET', `/${saved.id}/messages?c=${encodeURIComponent(company)}&after=${last.current}`, undefined, saved.token);
       setThread({ status: t.status, agentName: t.agentName, rated: t.rated });
-      if (t.messages.length) { last.current = t.messages[t.messages.length - 1].seq; setMessages((m) => [...m, ...t.messages]); }
+      if (t.messages.length) { last.current = Math.max(last.current, t.messages[t.messages.length - 1].seq); setMessages((m) => addNew(m, t.messages)); }
     } catch (e) {
       if ((e as { status?: number }).status === 404) { writeSaved(company, null); setSaved(null); setMessages([]); last.current = 0; setThread(null); } // an old chat that no longer exists
     }

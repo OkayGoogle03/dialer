@@ -4,6 +4,9 @@ import type { ChatInbox, ChatInboxItem, ChatMessageView, ChatThread } from '@dia
 import { api } from '../api/client';
 import { errText } from '../components/kit';
 
+/** Messages not shown yet. Two requests can overlap and bring the same messages twice. */
+export const addNew = (shown: ChatMessageView[], got: ChatMessageView[]) => { const seen = new Set(shown.map((m) => m.seq)); return [...shown, ...got.filter((m) => !seen.has(m.seq))]; };
+
 const ago = (iso: string) => { const s = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`; };
 
 /** The agent's chats: who is waiting, the conversations they are in (several at once), and ready-made replies. */
@@ -74,7 +77,7 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
     try {
       const t = await api.get<ChatThread>(`/chat/sessions/${id}/messages?after=${last.current}`);
       setThread(t);
-      if (t.messages.length) { last.current = t.messages[t.messages.length - 1].seq; setMessages((m) => [...m, ...t.messages]); }
+      if (t.messages.length) { last.current = Math.max(last.current, t.messages[t.messages.length - 1].seq); setMessages((m) => addNew(m, t.messages)); }
     } catch (e) { setError(errText(e, 'Could not load the conversation')); }
   }, [id]);
   useEffect(() => { void poll(); const t = setInterval(poll, 2000); return () => clearInterval(t); }, [poll]);
