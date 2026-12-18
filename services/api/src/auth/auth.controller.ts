@@ -7,7 +7,7 @@ import { AllowBeforeTwoStep, CurrentUser, Public, ReqContext } from '../common/a
 import { APP_CONFIG, AppConfig } from '../config/env';
 import { Database } from '../database/database';
 import { AuthService, TokenPair } from './auth.service';
-import { LoginDto, RefreshDto, TwoStepLoginDto } from './dto/auth.dto';
+import { ChangePasswordDto, LoginDto, RefreshDto, ResetPasswordDto, TwoStepLoginDto } from './dto/auth.dto';
 
 export const REFRESH_COOKIE = 'dialer_rt';
 const COOKIE_PATH = '/api/v1/auth';
@@ -38,6 +38,25 @@ export class AuthController {
   async loginTwoStep(@Body() dto: TwoStepLoginDto, @ReqContext() ctx: RequestContext, @Res({ passthrough: true }) res: Response) {
     const tokens = await this.auth.loginTwoStep(dto.challenge, dto.code, ctx);
     return this.deliver(tokens, dto.refreshTokenDelivery ?? 'cookie', res);
+  }
+
+  /** Change your own password. Other sessions end; this one gets new tokens. */
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('password')
+  @HttpCode(200)
+  async changePassword(@CurrentUser() u: AuthUser, @Body() dto: ChangePasswordDto, @ReqContext() ctx: RequestContext, @Res({ passthrough: true }) res: Response) {
+    const tokens = await this.auth.changePassword(u.tenantId, u.userId, dto.currentPassword, dto.newPassword, ctx);
+    return this.deliver(tokens, 'cookie', res);
+  }
+
+  /** Forgot password, with the code from the authenticator app. */
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('password-reset')
+  @HttpCode(204)
+  async resetPassword(@Body() dto: ResetPasswordDto, @ReqContext() ctx: RequestContext) {
+    await this.auth.resetPasswordWithCode(dto.tenant, dto.email, dto.code, dto.newPassword, ctx);
   }
 
   @Public()

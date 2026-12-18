@@ -6,7 +6,7 @@ import { hashPassword } from '../common/crypto/password';
 import { Database, newId, Row, SqlRunner } from '../database/database';
 import { OutboxService } from '../events/outbox.service';
 import { assertSubset, resolveRoles, userPermissions } from '../rbac/rbac';
-import { CreateUserDto, ListQueryDto, UpdateUserDto } from './dto/users.dto';
+import { CreateUserDto, ListQueryDto, SetPasswordDto, UpdateUserDto } from './dto/users.dto';
 
 const USER_COLS = `u.id, u.email, u.display_name, u.status, u.team_id, u.last_login_at, u.created_at`;
 
@@ -75,6 +75,23 @@ export class UsersService {
       await tx.execute(`UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND user_id = :id AND revoked_at IS NULL`, { id });
       await tx.execute(`UPDATE softphone_accounts SET deleted_at = UTC_TIMESTAMP(3), status = 'disabled' WHERE tenant_id = :tenantId AND user_id = :id AND deleted_at IS NULL`, { id });
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'user.deleted', entityType: 'user', entityId: id }, ctx);
+    });
+  }
+
+  /**
+   * An administrator gives a person a new password (when they forgot it and do not use two-step login). Only for people who hold no
+   * permission the administrator lacks. The person's sessions end and a lockout is lifted.
+   */
+  async setPassword(actor: AuthUser, id: string, dto: SetPasswordDto, ctx: RequestContext): Promise<void> {
+    if (id === actor.userId) throw new BadRequestException('Change your own password on My profile');
+    const hash = await hashPassword(dto.password);
+    await this.db.withTenant(actor.tenantId, async (tx) => {
+      const existing = await tx.query(`SELECT id FROM users WHERE tenant_id = :tenantId AND id = :id AND deleted_at IS NULL FOR UPDATE`, { id });
+      if (!existing.length) throw new NotFoundException('User not found');
+      assertSubset(actor, await userPermissions(tx, id), 'set this user\'s password');
+      await tx.execute(`UPDATE users SET password_hash = :h, failed_login_count = 0, locked_until = NULL WHERE tenant_id = :tenantId AND id = :id`, { id, h: hash });
+      await tx.execute(`UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND user_id = :id AND revoked_at IS NULL`, { id });
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'user.password_set', entityType: 'user', entityId: id }, ctx);
     });
   }
 

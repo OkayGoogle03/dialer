@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AuthUser, RequestContext } from '../common/auth/auth.types';
 import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/decorators';
-import { CreateUserDto, ListQueryDto, UpdateUserDto } from './dto/users.dto';
+import { CreateUserDto, ListQueryDto, SetPasswordDto, UpdateUserDto } from './dto/users.dto';
 import { UsersService } from './users.service';
 
 @ApiTags('users')
@@ -34,6 +34,13 @@ export class UsersController {
   @RequirePermissions('users:manage')
   remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) {
     return this.users.remove(user, id, ctx);
+  }
+
+  @Post(':id/password')
+  @HttpCode(204)
+  @RequirePermissions('users:manage')
+  setPassword(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SetPasswordDto, @ReqContext() ctx: RequestContext) {
+    return this.users.setPassword(user, id, dto, ctx);
   }
 
   @Patch(':id')

@@ -40,6 +40,15 @@ export class UpdateUserDto {
   teamId?: string | null;
 }
 
+export class SetPasswordDto {
+  @ApiProperty({ minLength: PASSWORD_MIN })
+  @IsString()
+  @Length(PASSWORD_MIN, PASSWORD_MAX)
+  @Matches(/[a-zA-Z]/, { message: 'password must contain a letter' })
+  @Matches(/[0-9]/, { message: 'password must contain a digit' })
+  password: string;
+}
+
 export class ListQueryDto {
   @ApiPropertyOptional({ default: 50 }) @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200)
   limit = 50;

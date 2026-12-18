@@ -1,9 +1,9 @@
-import { ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { AuditService, normaliseIp } from '../audit/audit.service';
 import type { AccessClaims, RequestContext } from '../common/auth/auth.types';
-import { getDummyHash, verifyPassword } from '../common/crypto/password';
+import { getDummyHash, hashPassword, verifyPassword } from '../common/crypto/password';
 import { SecretsService } from '../common/crypto/secrets.service';
 import { APP_CONFIG, AppConfig } from '../config/env';
 import { Database, SqlRunner, UUID_RE } from '../database/database';
@@ -154,6 +154,77 @@ export class AuthService {
     });
     if (!outcome.ok) throw new UnauthorizedException('That code is not right');
     return outcome.tokens;
+  }
+
+  /**
+   * A signed-in person changes their own password. A wrong current password counts like a wrong password at sign-in. Every other
+   * session ends; this one continues with new tokens.
+   */
+  async changePassword(tenantId: string, userId: string, current: string, next: string, ctx: RequestContext): Promise<TokenPair> {
+    if (current === next) throw new BadRequestException('The new password must be different from the current one');
+    const hash = await hashPassword(next);
+    const outcome = await this.db.withTenant(tenantId, async (tx) => {
+      const [user] = await tx.query<UserRow>(
+        `SELECT id, password_hash, status, failed_login_count, locked_until FROM users WHERE tenant_id = :tenantId AND id = :id AND deleted_at IS NULL FOR UPDATE`, { id: userId });
+      if (!user || user.status !== 'active') return { ok: false as const, locked: false };
+      if (user.locked_until && user.locked_until.getTime() > Date.now()) return { ok: false as const, locked: true };
+      if (!(await verifyPassword(current, user.password_hash))) {
+        const failed = user.failed_login_count + 1;
+        const lock = failed >= MAX_FAILED_LOGINS;
+        await tx.execute(
+          `UPDATE users SET failed_login_count = :failed, locked_until = IF(:lock, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL :mins MINUTE), locked_until) WHERE tenant_id = :tenantId AND id = :id`,
+          { id: user.id, failed: lock ? 0 : failed, lock, mins: LOCKOUT_MINUTES });
+        await this.audit.log(tx, { actorUserId: user.id, action: 'auth.password_change_failed', entityType: 'user', entityId: user.id, metadata: { locked: lock } }, ctx);
+        return { ok: false as const, locked: lock };
+      }
+      await tx.execute(`UPDATE users SET password_hash = :h, failed_login_count = 0, locked_until = NULL WHERE tenant_id = :tenantId AND id = :id`, { id: user.id, h: hash });
+      await tx.execute(`UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND user_id = :id AND revoked_at IS NULL`, { id: user.id });
+      await this.audit.log(tx, { actorUserId: user.id, action: 'auth.password_changed', entityType: 'user', entityId: user.id }, ctx);
+      return { ok: true as const, tokens: await this.issueTokens(tx, tenantId, user.id, randomUUID(), ctx) };
+    });
+    // the refusal is thrown after the transaction so the failed attempt and its count are kept
+    if (!outcome.ok) throw new UnauthorizedException(outcome.locked ? 'Too many wrong passwords. Try again in 15 minutes.' : 'Your current password is not right');
+    return outcome.tokens;
+  }
+
+  /**
+   * Forgot password. There is no e-mail to send a link to, so this works for people who use two-step login: the code from their app
+   * (or a recovery code) proves it is them. The same answer for every wrong detail, so it does not tell who has an account.
+   * Wrong codes count like wrong passwords. Every session of the person ends.
+   */
+  async resetPasswordWithCode(tenantSlug: string, email: string, code: string, next: string, ctx: RequestContext): Promise<void> {
+    const hash = await hashPassword(next); // always, so a reply takes as long whether or not the person exists
+    const tenant = await this.db.resolveTenant({ slug: tenantSlug });
+    const NOT_RIGHT = 'Those details are not right, or this account does not use two-step login';
+    if (!tenant || tenant.status !== 'active') throw new UnauthorizedException(NOT_RIGHT);
+    const ok = await this.db.withTenant(tenant.id, async (tx) => {
+      const [user] = await tx.query<UserRow>(
+        `SELECT id, password_hash, status, failed_login_count, locked_until FROM users WHERE tenant_id = :tenantId AND email = :email AND deleted_at IS NULL FOR UPDATE`,
+        { email: email.trim().toLowerCase() });
+      if (!user || user.status !== 'active') return false;
+      const [two] = await tx.query(`SELECT secret_enc, last_step, recovery_hashes FROM user_two_step WHERE tenant_id = :tenantId AND user_id = :id AND confirmed_at IS NOT NULL FOR UPDATE`, { id: user.id });
+      if (!two) return false;
+      if (user.locked_until && user.locked_until.getTime() > Date.now()) {
+        await this.audit.log(tx, { actorUserId: user.id, action: 'auth.login_locked', entityType: 'user', entityId: user.id }, ctx);
+        return false;
+      }
+      const right = checkCode(this.secrets.decrypt(two.secret_enc as string), Number(two.last_step), two.recovery_hashes, code);
+      if (!right) {
+        const failed = user.failed_login_count + 1;
+        const lock = failed >= MAX_FAILED_LOGINS;
+        await tx.execute(
+          `UPDATE users SET failed_login_count = :failed, locked_until = IF(:lock, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL :mins MINUTE), locked_until) WHERE tenant_id = :tenantId AND id = :id`,
+          { id: user.id, failed: lock ? 0 : failed, lock, mins: LOCKOUT_MINUTES });
+        await this.audit.log(tx, { actorUserId: user.id, action: 'auth.password_reset_failed', entityType: 'user', entityId: user.id, metadata: { locked: lock } }, ctx);
+        return false;
+      }
+      await tx.execute(`UPDATE user_two_step SET last_step = :s, recovery_hashes = :h WHERE tenant_id = :tenantId AND user_id = :id`, { id: user.id, s: right.lastStep, h: JSON.stringify(right.recovery) });
+      await tx.execute(`UPDATE users SET password_hash = :h, failed_login_count = 0, locked_until = NULL WHERE tenant_id = :tenantId AND id = :id`, { id: user.id, h: hash });
+      await tx.execute(`UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND user_id = :id AND revoked_at IS NULL`, { id: user.id });
+      await this.audit.log(tx, { actorUserId: user.id, action: 'auth.password_reset_with_code', entityType: 'user', entityId: user.id }, ctx);
+      return true;
+    });
+    if (!ok) throw new UnauthorizedException(NOT_RIGHT);
   }
 
   async refresh(rawToken: string, ctx: RequestContext): Promise<TokenPair> {

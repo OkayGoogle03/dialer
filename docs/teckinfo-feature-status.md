@@ -42,7 +42,7 @@ Where this document says "no AI", the feature is made from word lists and counti
 | Browser-based interface | Built | |
 | Roles and rights-based login | Built | Roles with permissions, teams |
 | Multi-factor authentication, Google sign-on | Partly | Two-step login with an authenticator app (can be required for everyone), recovery codes. Google sign-on not built: it needs an OAuth client from a Google account |
-| Password reset by the user | Not built | Needs a mail account; an administrator resets it |
+| Password reset by the user | Built | Change it on My profile; forgot password with the authenticator code (two-step users); an administrator sets a new one under Users. No e-mail reset link: there is no e-mail service |
 | Agent OS Windows and Linux | Partly | Windows desktop app; any other system through the browser |
 | Unified agent | Partly | Calls and chats on one console; email and social not built |
 | Drag-and-drop flow designer (bots, IVR, email) | Not built | |

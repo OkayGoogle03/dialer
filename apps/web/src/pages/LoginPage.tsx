@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, Branding } from '../api/client';
 import { SLUG_RE } from '@dialer/validation';
+import { PasswordInput } from '@dialer/ui';
 import { applyBranding, useAuth } from '../auth/AuthContext';
 
 const TENANT_KEY = 'dialer.lastTenant';
@@ -98,12 +99,12 @@ export function LoginPage() {
         </div>
         <div className="field">
           <label htmlFor="password">Password</label>
-          <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+          <PasswordInput id="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
         </div>
         <button className="btn" style={{ width: '100%' }} disabled={busy || !tenant || !email || !password}>
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
-        <p className="hint" style={{ marginTop: 16 }}><Link to="/forgot-password">Forgot password?</Link></p>
+        <p className="hint" style={{ marginTop: 16 }}><Link to={tenant ? `/forgot-password?tenant=${encodeURIComponent(tenant)}` : '/forgot-password'}>Forgot password?</Link></p>
       </form>
     </div>
   );
