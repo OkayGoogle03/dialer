@@ -8,6 +8,7 @@ import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/deco
 import { Database, newId, SqlRunner } from '../database/database';
 import { DispositionsService } from '../leads/dispositions';
 import { dncKey } from '../leads/eligibility';
+import { istDay, retireExhausted, RULES_ALLOW } from '../leads/dialing-rules';
 import { LeadsService } from '../leads/leads';
 import { AGENT_STATES, AgentState, canSetManually, currentState, writeState } from './agent-state';
 
@@ -25,6 +26,9 @@ const CAMPAIGN_OPEN = `c.status = 'active' AND c.record_status = 1 AND (c.starts
   AND (c.window_start IS NULL OR (:hhmm >= c.window_start AND :hhmm < c.window_end))`;
 const IS_MEMBER = `(EXISTS (SELECT 1 FROM campaign_agents ca WHERE ca.tenant_id = :tenantId AND ca.campaign_id = c.id AND ca.user_id = :me)
   OR EXISTS (SELECT 1 FROM campaign_teams ct JOIN users tu ON tu.tenant_id = :tenantId AND tu.id = :me AND tu.team_id = ct.team_id WHERE ct.tenant_id = :tenantId AND ct.campaign_id = c.id))`;
+
+// A campaign that asks for a skill is offered only to agents who have it.
+const HAS_SKILL = `(c.skill_id IS NULL OR EXISTS (SELECT 1 FROM user_skills us WHERE us.tenant_id = :tenantId AND us.skill_id = c.skill_id AND us.user_id = :me))`;
 
 @Injectable()
 export class AgentService {
@@ -73,7 +77,8 @@ export class AgentService {
   async nextLead(actor: AuthUser, campaignId: string | undefined, ctx: RequestContext): Promise<NextLead> {
     const hhmm = localHhmm();
     const found = await this.db.withTenant(actor.tenantId, async (tx) => {
-      const base = { me: actor.userId, hhmm, ...(campaignId ? { cid: campaignId } : {}) };
+      await retireExhausted(tx); // leads that have used up their campaign's attempts leave the queue first
+      const base = { me: actor.userId, hhmm, today: istDay(), ...(campaignId ? { cid: campaignId } : {}) };
       const only = campaignId ? ' AND l.campaign_id = :cid' : '';
       const campaignOk = `(l.campaign_id IS NULL OR (${CAMPAIGN_OPEN}))`;
       const LIVE = `l.tenant_id = :tenantId AND l.record_status = 1 AND l.archived_at IS NULL AND ${NOT_LISTED}`;
@@ -88,14 +93,14 @@ export class AgentService {
       // 2. a lead already given to the agent
       const [own] = await tx.query(
         `SELECT l.id FROM leads l LEFT JOIN campaigns c ON c.tenant_id = :tenantId AND c.id = l.campaign_id
-          WHERE ${LIVE} AND l.assigned_user_id = :me AND l.status IN ('assigned', 'new', 'pending', 'no_answer')${only} AND ${campaignOk} AND ${NO_FUTURE_CALLBACK}
+          WHERE ${LIVE} AND l.assigned_user_id = :me AND l.status IN ('assigned', 'new', 'pending', 'no_answer')${only} AND ${campaignOk} AND ${NO_FUTURE_CALLBACK} AND ${RULES_ALLOW}
           ORDER BY FIELD(l.status, 'assigned', 'new', 'pending', 'no_answer'), l.created_at, l.id LIMIT 1`, base);
       if (own) return { id: own.id as string, reason: 'A lead given to you' };
 
       // 3. claim an unassigned lead from a campaign the agent works on
       const pool = await tx.query(
         `SELECT l.id FROM leads l JOIN campaigns c ON c.tenant_id = :tenantId AND c.id = l.campaign_id
-          WHERE ${LIVE} AND l.assigned_user_id IS NULL AND l.status = 'new'${only} AND ${CAMPAIGN_OPEN} AND ${IS_MEMBER}
+          WHERE ${LIVE} AND l.assigned_user_id IS NULL AND l.status = 'new'${only} AND ${CAMPAIGN_OPEN} AND ${IS_MEMBER} AND ${RULES_ALLOW} AND ${HAS_SKILL}
           ORDER BY l.created_at, l.id LIMIT 5`, base);
       for (const cand of pool) {
         const r = await tx.execute(`UPDATE leads SET assigned_user_id = :me, status = 'assigned' WHERE tenant_id = :tenantId AND id = :id AND assigned_user_id IS NULL AND record_status = 1`, { id: cand.id, me: actor.userId });

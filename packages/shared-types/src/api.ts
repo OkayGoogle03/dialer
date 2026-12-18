@@ -72,7 +72,7 @@ export interface TenantSummary {
   createdAt: string;
 }
 
-export const LEAD_STATUSES = ['new', 'assigned', 'pending', 'interested', 'not_interested', 'callback', 'no_answer', 'invalid_number', 'converted', 'closed'] as const;
+export const LEAD_STATUSES = ['new', 'assigned', 'pending', 'interested', 'not_interested', 'callback', 'no_answer', 'invalid_number', 'converted', 'closed', 'expired', 'failed'] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 export const CAMPAIGN_TYPES = ['manual', 'preview', 'progressive', 'inbound', 'blended', 'predictive'] as const;
 export type CampaignType = (typeof CAMPAIGN_TYPES)[number];
@@ -101,6 +101,15 @@ export interface CampaignView {
   endsAt: string | null;
   windowStart: string | null;
   windowEnd: string | null;
+  /** dialing rules; empty means no limit */
+  maxAttempts: number | null;
+  maxAttemptsPerDay: number | null;
+  maxDaysAfterFirst: number | null;
+  minGapMinutes: number | null;
+  /** what a lead becomes when the limits are used up */
+  whenExhausted: 'expired' | 'failed';
+  skillId: string | null;
+  skillName: string | null;
   leadCount: number;
   agentCount: number;
   teamCount: number;
@@ -156,6 +165,95 @@ export const AGENT_STATES = ['logged_out', 'available', 'ringing', 'in_call', 'a
 export type AgentState = (typeof AGENT_STATES)[number];
 export interface AgentStateView { state: AgentState; since: string }
 export interface AgentLiveView extends AgentStateView { userId: string; displayName: string; teamName: string | null }
+export const QA_KINDS = ["says", "avoids", "talk_share", "silences", "overlaps"] as const;
+export const QA_PLACES = ["any", "start", "end"] as const;
+export type Sentiment = "positive" | "neutral" | "negative";
+/** One line of a company's scorecard. says: the agent should say one of the phrases; avoids: the agent must not; the rest read the talk measures. */
+export interface QaCriterion {
+  name: string;
+  kind: (typeof QA_KINDS)[number];
+  phrases: string[];
+  /** for says: anywhere, in the first seconds of the call or in the last */
+  place: (typeof QA_PLACES)[number];
+  seconds: number | null;
+  /** talk_share: the lowest and highest percent of the talk the agent may have; silences and overlaps: max is the most allowed */
+  min: number | null;
+  max: number | null;
+  weight: number;
+}
+export interface QaResult { name: string; kind: QaCriterion["kind"]; weight: number; passed: boolean; note: string }
+export interface QaEvaluation { callId: string; userId: string | null; agentName: string | null; score: number; sentiment: Sentiment; positiveWords: number; negativeWords: number; results: QaResult[]; evaluatedAt: string }
+export interface QaOverview {
+  days: number;
+  count: number;
+  averageScore: number | null;
+  sentiment: Record<Sentiment, number>;
+  /** calls with a transcript that are not scored yet */
+  pending: number;
+  agents: { userId: string | null; name: string; count: number; averageScore: number }[];
+  criteria: { name: string; count: number; passRate: number }[];
+  calls: { callId: string; agentName: string | null; startedAt: string; score: number; sentiment: Sentiment }[];
+}
+export interface ChatSettings {
+  enabled: boolean;
+  welcomeMessage: string;
+  offlineMessage: string;
+  /** chat hours in the company's local time (India time for now), both empty for any time */
+  hoursStart: string | null;
+  hoursEnd: string | null;
+  /** a first reply later than this misses the target */
+  firstReplySeconds: number;
+  maxChatsPerAgent: number;
+}
+export interface ChatCanned { id: string; title: string; body: string }
+export type PublicChatConfig = { enabled: false } | { enabled: true; online: boolean; company: string; welcome: string; offlineMessage: string };
+export interface ChatMessageView { seq: number; sender: "visitor" | "agent" | "system"; body: string; at: string }
+export interface ChatThread {
+  status: "waiting" | "active" | "closed";
+  agentName: string | null;
+  rated: boolean;
+  messages: ChatMessageView[];
+  /** only in the agent's view */
+  visitorName?: string;
+  pageUrl?: string | null;
+  visitorContact?: string | null;
+  rating?: number | null;
+}
+export interface ChatInboxItem { id: string; visitorName: string; pageUrl: string | null; status: "waiting" | "active"; startedAt: string; preview: string; needsReply: boolean; overSla: boolean }
+export interface ChatInbox { enabled: boolean; maxChats: number; firstReplySeconds: number; waiting: ChatInboxItem[]; mine: ChatInboxItem[]; canned: ChatCanned[] }
+export interface ChatStats {
+  days: number;
+  chats: number;
+  answered: number;
+  unanswered: number;
+  waitingNow: number;
+  activeNow: number;
+  averageFirstReplySeconds: number | null;
+  /** share of answered chats whose first reply came within the target */
+  slaMetPercent: number | null;
+  firstReplySeconds: number;
+  averageRating: number | null;
+  rated: number;
+  agents: { userId: string; name: string; chats: number; averageFirstReplySeconds: number | null; averageRating: number | null }[];
+}
+export interface BroadcastView { id: string; message: string; createdAt: string; expiresAt: string }
+export interface MonitorAgent extends AgentLiveView {
+  callsToday: number;
+  answeredToday: number;
+  talkSecondsToday: number;
+  /** the call the agent is on or ringing for now */
+  onCall: { direction: "inbound" | "outbound"; number: string; since: string } | null;
+}
+export interface MonitorOverview {
+  now: string;
+  agents: MonitorAgent[];
+  byState: Record<string, number>;
+  totals: { callsToday: number; answeredToday: number; missedToday: number; avgTalkSeconds: number; activeCalls: number };
+  /** call outcomes recorded today, the most used first */
+  outcomes: { name: string; count: number }[];
+  campaigns: { id: string; name: string; callable: number; waiting: number; unassigned: number; callbacksWaiting: number }[];
+  broadcast: BroadcastView | null;
+}
 export interface NextLead { lead: LeadDetail; campaign: { id: string; name: string; type: CampaignType; script: string | null } | null; dispositions: DispositionView[]; reason: string }
 
 export interface CampaignQueue {
@@ -165,7 +263,11 @@ export interface CampaignQueue {
   blockedByDnc: number;
   unassigned: number;
   callbacksWaiting: number;
+  /** open leads held back for now by the campaign's gap between attempts or its limit for today */
+  waiting: number;
 }
+
+export interface SkillView { id: string; name: string; agentIds: string[] }
 export interface CallerLookup { found: boolean; leadId: string | null; name: string | null; status: LeadStatus | null; campaignName: string | null; assignedToMe: boolean }
 export interface MissedCall { id: string; from: string; at: string; leadName: string | null; agentName: string | null }
 

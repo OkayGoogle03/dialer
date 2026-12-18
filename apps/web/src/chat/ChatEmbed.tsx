@@ -1,0 +1,143 @@
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import type { ChatMessageView, ChatThread, PublicChatConfig } from '@dialer/shared-types';
+import '@dialer/ui/styles.css';
+
+/*
+ * The visitor's chat window. It is a page of its own (/chat-embed?c=<company>) that a company's website shows in a frame, so it talks
+ * to the dialer from the dialer's own address and needs no cross-site permission. It has no sign-in: the visitor's chat is
+ * found by its id and a secret token kept in this browser.
+ */
+
+const BASE = '/api/v1/public/chat';
+const POLL_MS = 2500;
+const key = (c: string) => `dialer.chat.${c}`;
+
+interface Saved { id: string; token: string }
+const readSaved = (c: string): Saved | null => { try { const v = JSON.parse(localStorage.getItem(key(c)) ?? 'null'); return v?.id && v?.token ? v : null; } catch { return null; } };
+const writeSaved = (c: string, v: Saved | null) => { try { if (v) localStorage.setItem(key(c), JSON.stringify(v)); else localStorage.removeItem(key(c)); } catch { /* a browser that keeps nothing: the chat lasts until the page closes */ } };
+
+async function call<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method, headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { 'x-chat-token': token } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data?.error?.message ?? 'Something went wrong'), { status: res.status });
+  return data as T;
+}
+
+export function ChatEmbed() {
+  const company = (new URLSearchParams(location.search).get('c') ?? '').toLowerCase();
+  const page = new URLSearchParams(location.search).get('p') ?? '';
+  const [config, setConfig] = useState<PublicChatConfig | null | 'unavailable'>(null);
+  const [saved, setSaved] = useState<Saved | null>(() => readSaved(company));
+  const [messages, setMessages] = useState<ChatMessageView[]>([]);
+  const [thread, setThread] = useState<Pick<ChatThread, 'status' | 'agentName' | 'rated'> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [form, setForm] = useState({ name: '', contact: '', message: '' });
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const last = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { document.title = 'Chat'; call<PublicChatConfig>('GET', `/config?c=${encodeURIComponent(company)}`).then(setConfig).catch(() => setConfig('unavailable')); }, [company]);
+
+  const poll = useCallback(async () => {
+    if (!saved || document.hidden) return;
+    try {
+      const t = await call<ChatThread>('GET', `/${saved.id}/messages?c=${encodeURIComponent(company)}&after=${last.current}`, undefined, saved.token);
+      setThread({ status: t.status, agentName: t.agentName, rated: t.rated });
+      if (t.messages.length) { last.current = t.messages[t.messages.length - 1].seq; setMessages((m) => [...m, ...t.messages]); }
+    } catch (e) {
+      if ((e as { status?: number }).status === 404) { writeSaved(company, null); setSaved(null); setMessages([]); last.current = 0; setThread(null); } // an old chat that no longer exists
+    }
+  }, [saved, company]);
+  useEffect(() => {
+    if (!saved) return;
+    void poll();
+    const t = setInterval(poll, POLL_MS);
+    return () => clearInterval(t);
+  }, [saved, poll]);
+  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [messages.length]);
+
+  async function start(e: FormEvent) {
+    e.preventDefault();
+    if (!form.name.trim() || !form.message.trim()) return setError('Please give your name and a message.');
+    setBusy(true); setError(null);
+    try {
+      const r = await call<{ sessionId: string; token: string }>('POST', '/start', { c: company, name: form.name, contact: form.contact || undefined, message: form.message, pageUrl: page || undefined });
+      const s = { id: r.sessionId, token: r.token };
+      writeSaved(company, s); last.current = 0; setMessages([]); setSaved(s);
+    } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+  }
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    if (!saved || !draft.trim()) return;
+    const text = draft;
+    setDraft(''); setError(null);
+    try { await call('POST', `/${saved.id}/messages?c=${encodeURIComponent(company)}`, { body: text }, saved.token); void poll(); } catch (err) { setDraft(text); setError((err as Error).message); }
+  }
+  async function finish() {
+    if (!saved) return;
+    try { await call('POST', `/${saved.id}/close?c=${encodeURIComponent(company)}`, rating ? { rating, comment: comment || undefined } : {}, saved.token); void poll(); } catch (err) { setError((err as Error).message); }
+  }
+  async function sendRating() {
+    if (!saved || !rating) return;
+    try { await call('POST', `/${saved.id}/close?c=${encodeURIComponent(company)}`, { rating, comment: comment || undefined }, saved.token); void poll(); } catch (err) { setError((err as Error).message); }
+  }
+  function again() { writeSaved(company, null); setSaved(null); setMessages([]); setThread(null); last.current = 0; setRating(0); setComment(''); setForm((f) => ({ ...f, message: '' })); }
+
+  if (config === null) return <div className="chatw"><p className="chatw-note">Loading…</p></div>;
+  if (config === 'unavailable' || !config.enabled) return <div className="chatw"><p className="chatw-note">Chat is not available right now.</p></div>;
+
+  const closed = thread?.status === 'closed';
+  return (
+    <div className="chatw">
+      <header className="chatw-head"><b>{config.company}</b><span>{thread?.agentName ? `with ${thread.agentName}` : config.online ? 'We are online' : 'We are away'}</span></header>
+      {!saved ? (
+        <form className="chatw-form" onSubmit={start} noValidate>
+          <p className="chatw-note">{config.online ? config.welcome : config.offlineMessage}</p>
+          {error && <p className="chatw-error" role="alert">{error}</p>}
+          <label>Your name<input value={form.name} maxLength={100} autoComplete="name" onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <label>Email or phone (optional)<input value={form.contact} maxLength={100} autoComplete="email" onChange={(e) => setForm({ ...form, contact: e.target.value })} /></label>
+          <label>How can we help?<textarea rows={3} maxLength={2000} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} /></label>
+          <button className="chatw-btn" disabled={busy}>{busy ? 'Starting…' : 'Start chat'}</button>
+        </form>
+      ) : (
+        <>
+          <div className="chatw-log" ref={box} role="log" aria-live="polite">
+            {messages.map((m) => (m.sender === 'system'
+              ? <p key={m.seq} className="chatw-sys" lang="mul">{m.body}</p>
+              : <p key={m.seq} className={`chatw-msg ${m.sender}`} lang="mul">{m.body}</p>))}
+          </div>
+          {error && <p className="chatw-error" role="alert">{error}</p>}
+          {closed ? (
+            <div className="chatw-end">
+              <p className="chatw-note">{thread?.rated ? 'Thank you for your feedback.' : 'This chat has ended. How was it?'}</p>
+              {!thread?.rated && (
+                <>
+                  <div className="chatw-stars" role="radiogroup" aria-label="Rating">
+                    {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} of 5`} className={n <= rating ? 'on' : ''} onClick={() => setRating(n)}>★</button>)}
+                  </div>
+                  <input placeholder="Anything to add? (optional)" maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} />
+                  <button className="chatw-btn" disabled={!rating} onClick={() => void sendRating()}>Send</button>
+                </>
+              )}
+              <button className="chatw-link" onClick={again}>Start a new chat</button>
+            </div>
+          ) : (
+            <form className="chatw-compose" onSubmit={send}>
+              <textarea rows={2} maxLength={2000} placeholder="Type a message" aria-label="Message" value={draft} onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(e as unknown as FormEvent); } }} />
+              <button className="chatw-btn" disabled={!draft.trim()}>Send</button>
+              <button type="button" className="chatw-link" onClick={() => void finish()}>End chat</button>
+            </form>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

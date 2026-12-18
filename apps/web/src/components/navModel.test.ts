@@ -3,15 +3,15 @@ import { MODULES, flatScreens, visibleModules, whereAmI } from './navModel';
 
 describe('side bar modules', () => {
   it('groups screens into modules in a fixed order', () => {
-    expect(MODULES.map((m) => m.label)).toEqual(['Dashboard', 'Calling', 'CRM', 'Campaigns', 'Reports', 'Telephony', 'Administration', 'Download App']);
+    expect(MODULES.map((m) => m.label)).toEqual(['Dashboard', 'Calling', 'Monitoring', 'CRM', 'Campaigns', 'Reports', 'Telephony', 'Administration', 'Download App']);
     expect(MODULES.find((m) => m.id === 'crm')!.items.map((i) => i.label)).toEqual(['Leads', 'Callbacks', 'Do Not Call', 'Consent']);
   });
 
   it('hides screens a person may not open, and modules left with none', () => {
     const agent = visibleModules(MODULES, (p) => ['calls:make', 'contacts:read', 'campaigns:read'].includes(p));
     expect(agent.map((m) => m.id)).toEqual(['dashboard', 'calling', 'crm', 'campaigns', 'download']);
-    expect(agent.find((m) => m.id === 'calling')!.items.map((i) => i.label)).toEqual(['Agent Console', 'Softphone', 'Call History']);
-    expect(visibleModules(MODULES, () => true)).toHaveLength(8);
+    expect(agent.find((m) => m.id === 'calling')!.items.map((i) => i.label)).toEqual(['Agent Console', 'Softphone', 'Call History', 'Chats']);
+    expect(visibleModules(MODULES, () => true)).toHaveLength(9);
     expect(MODULES.find((m) => m.id === 'reports')!.items).toHaveLength(11);
   });
 

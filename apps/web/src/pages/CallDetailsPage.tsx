@@ -3,8 +3,10 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { SuggestedReplyView, TranscriptView } from '@dialer/shared-types';
 import { Alert, Badge, Button, Card, PageHeader } from '@dialer/ui';
 import { api, ApiError } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import { errText } from '../components/kit';
 import { PhraseBadge, TalkLines } from '../transcription/TalkLines';
+import { CallQuality } from '../transcription/CallQuality';
 import { CallRecap } from '../transcription/CallRecap';
 import { TalkSides } from '../transcription/TalkSummary';
 import { HistoryCall, RESULT, span, when } from './callHistory';
@@ -14,6 +16,7 @@ export function CallDetailsPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const fromList = !!(useLocation().state as { fromList?: boolean } | null)?.fromList;
+  const { can } = useAuth();
   const [call, setCall] = useState<HistoryCall | null>(null);
   const [view, setView] = useState<TranscriptView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -60,6 +63,7 @@ export function CallDetailsPage() {
         </Card>
       )}
       {view && view.lines.length > 0 && <Card title="Summary" className="stack"><CallRecap lines={view.lines} topics={topics} names={names} /></Card>}
+      {view && view.lines.length > 0 && <Card title="Quality" className="stack"><CallQuality callId={id} canScore={can('transcripts:read_all')} /></Card>}
       {view?.measures && <Card title="Talk measures" className="stack"><TalkSides view={view} names={names} /></Card>}
       <Card title="Transcript">
         {textProblem ? <p className="hint">{textProblem}</p> : !view ? <p className="hint">Loading…</p>

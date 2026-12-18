@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { Bell, ChevronRight, LogOut, Search } from 'lucide-react';
 import { Button } from '@dialer/ui';
 import { useAuth } from '../auth/AuthContext';
+import { BroadcastBanner } from '../monitor/BroadcastBanner';
 import { SoftphoneProvider } from '../softphone/SoftphoneContext';
 import { MODULES, NavModule, PLATFORM_MODULES, flatScreens, visibleModules, whereAmI } from './navModel';
 
@@ -110,6 +111,7 @@ export function Shell() {
       </header>
       <SideBar modules={modules} pathname={loc.pathname} search={loc.search} />
       <main className="main">
+        {!platform && can('calls:make') && <BroadcastBanner />}
         <motion.div key={loc.pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: 'easeOut' }}>
           <Outlet />
         </motion.div>

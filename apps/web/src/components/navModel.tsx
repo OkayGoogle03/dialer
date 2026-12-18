@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Building2, Contact, Download, FileBarChart, LayoutDashboard, Megaphone, PhoneCall, Server, UserCog } from 'lucide-react';
+import { Building2, Contact, Download, FileBarChart, Gauge, LayoutDashboard, Megaphone, PhoneCall, Server, UserCog } from 'lucide-react';
 
 /** A screen. A query in `to` (?tab=) is part of its address. */
 export interface NavLeaf { to: string; label: string; perm?: string; end?: boolean }
@@ -14,8 +14,14 @@ export const MODULES: NavModule[] = [
     { to: '/agent-console', label: 'Agent Console', perm: 'calls:make' },
     { to: '/softphone', label: 'Softphone', perm: 'calls:make' },
     { to: '/call-history', label: 'Call History', perm: 'calls:make' },
+    { to: '/chats', label: 'Chats', perm: 'calls:make' },
     { to: '/live-calls', label: 'Live Calls', perm: 'transcripts:read_all' },
     { to: '/call-lists', label: 'Call Lists', perm: 'caller_import:manage' },
+  ] },
+  { id: 'monitor', label: 'Monitoring', icon: <Gauge size={I} />, items: [
+    { to: '/supervisor', label: 'Supervisor Console', perm: 'calls:monitor' },
+    { to: '/wallboard', label: 'Wallboard', perm: 'calls:monitor' },
+    { to: '/quality', label: 'Quality', perm: 'transcripts:read_all' },
   ] },
   { id: 'crm', label: 'CRM', icon: <Contact size={I} />, items: [
     { to: '/leads', label: 'Leads', perm: 'contacts:read' },
@@ -26,6 +32,7 @@ export const MODULES: NavModule[] = [
   { id: 'campaigns', label: 'Campaigns', icon: <Megaphone size={I} />, items: [
     { to: '/campaigns', label: 'Campaigns', perm: 'campaigns:read' },
     { to: '/campaigns?tab=dispositions', label: 'Call Outcomes', perm: 'campaigns:read' },
+    { to: '/campaigns?tab=skills', label: 'Skills', perm: 'campaigns:read' },
   ] },
   { id: 'reports', label: 'Reports', icon: <FileBarChart size={I} />, items: [
     { to: '/reports?r=agent-performance', label: 'Agent Performance', perm: 'reports:read' },
@@ -52,6 +59,7 @@ export const MODULES: NavModule[] = [
     { to: '/integrations', label: 'Integrations', perm: 'tenant:manage' },
     { to: '/alert-phrases', label: 'Alert Phrases', perm: 'tenant:manage' },
     { to: '/suggested-replies', label: 'Suggested Replies', perm: 'tenant:manage' },
+    { to: '/chat-settings', label: 'Web Chat', perm: 'tenant:manage' },
     { to: '/settings/branding', label: 'Branding', perm: 'branding:manage' },
   ] },
   { id: 'download', label: 'Download App', icon: <Download size={I} />, items: [{ to: '/download', label: 'Download App' }] },

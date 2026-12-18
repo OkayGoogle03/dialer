@@ -1,0 +1,116 @@
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Badge, Button, Card, PageHeader } from '@dialer/ui';
+import type { ChatInbox, ChatInboxItem, ChatMessageView, ChatThread } from '@dialer/shared-types';
+import { api } from '../api/client';
+import { errText } from '../components/kit';
+
+const ago = (iso: string) => { const s = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`; };
+
+/** The agent's chats: who is waiting, the conversations they are in (several at once), and ready-made replies. */
+export function ChatsPage() {
+  const [box, setBox] = useState<ChatInbox | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    if (document.hidden) return;
+    api.get<ChatInbox>('/chat/inbox').then((b) => { setBox(b); setError(null); }).catch((e) => setError(errText(e, 'Could not load the chats')));
+  }, []);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 3000);
+    document.addEventListener('visibilitychange', load);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', load); };
+  }, [load]);
+
+  // the chat shown follows what is still the agent's
+  useEffect(() => { if (box && open && !box.mine.some((m) => m.id === open)) setOpen(box.mine[0]?.id ?? null); else if (box && !open && box.mine.length) setOpen(box.mine[0].id); }, [box, open]);
+
+  async function take(c: ChatInboxItem) {
+    try { await api.post(`/chat/sessions/${c.id}/take`); setOpen(c.id); load(); } catch (e) { setError(errText(e, 'Could not take the chat')); load(); }
+  }
+
+  return (
+    <>
+      <PageHeader title="Chats" />
+      {error && <Alert>{error}</Alert>}
+      {box && !box.enabled && <Alert tone="success">Web chat is switched off for your company. An administrator can turn it on under Administration, Web Chat.</Alert>}
+      <div className="chats">
+        <aside className="chats-list" aria-label="Chats">
+          <h3>Waiting ({box?.waiting.length ?? 0})</h3>
+          {box?.waiting.length === 0 && <p className="hint">Nobody is waiting.</p>}
+          {box?.waiting.map((c) => (
+            <div key={c.id} className="chats-item">
+              <div><b>{c.visitorName}</b> <span className="hint">· {ago(c.startedAt)}</span> {c.overSla && <Badge tone="off">Late</Badge>}</div>
+              <div className="hint" lang="mul">{c.preview}</div>
+              <Button size="small" onClick={() => void take(c)}>Take</Button>
+            </div>
+          ))}
+          <h3>My chats ({box?.mine.length ?? 0} of {box?.maxChats ?? 0})</h3>
+          {box?.mine.length === 0 && <p className="hint">You have no chat open.</p>}
+          {box?.mine.map((c) => (
+            <button key={c.id} type="button" className={`chats-item pick${open === c.id ? ' on' : ''}`} onClick={() => setOpen(c.id)}>
+              <div><b>{c.visitorName}</b> {c.needsReply && <span className="chats-dot" aria-label="Needs a reply" />}</div>
+              <div className="hint" lang="mul">{c.preview}</div>
+            </button>
+          ))}
+        </aside>
+        {open && box ? <Conversation key={open} id={open} box={box} onEnded={load} /> : <Card title="Conversation"><p className="hint" style={{ margin: 0 }}>Take a waiting chat, or open one of yours.</p></Card>}
+      </div>
+    </>
+  );
+}
+
+function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnded: () => void }) {
+  const [thread, setThread] = useState<ChatThread | null>(null);
+  const [messages, setMessages] = useState<ChatMessageView[]>([]);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const last = useRef(0);
+  const log = useRef<HTMLDivElement>(null);
+
+  const poll = useCallback(async () => {
+    if (document.hidden) return;
+    try {
+      const t = await api.get<ChatThread>(`/chat/sessions/${id}/messages?after=${last.current}`);
+      setThread(t);
+      if (t.messages.length) { last.current = t.messages[t.messages.length - 1].seq; setMessages((m) => [...m, ...t.messages]); }
+    } catch (e) { setError(errText(e, 'Could not load the conversation')); }
+  }, [id]);
+  useEffect(() => { void poll(); const t = setInterval(poll, 2000); return () => clearInterval(t); }, [poll]);
+  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [messages.length]);
+
+  async function send(e?: FormEvent) {
+    e?.preventDefault();
+    if (!draft.trim()) return;
+    const text = draft;
+    setDraft(''); setError(null);
+    try { await api.post(`/chat/sessions/${id}/messages`, { body: text }); void poll(); } catch (err) { setDraft(text); setError(errText(err, 'Could not send')); }
+  }
+  async function end() {
+    try { await api.post(`/chat/sessions/${id}/close`); onEnded(); void poll(); } catch (err) { setError(errText(err, 'Could not end the chat')); }
+  }
+
+  const closed = thread?.status === 'closed';
+  return (
+    <Card title={thread?.visitorName ?? 'Conversation'} className="chats-thread">
+      {thread && <p className="hint" style={{ margin: '0 0 8px' }}>{[thread.visitorContact, thread.pageUrl].filter(Boolean).join(' · ') || 'No contact given'}{thread.rating ? ` · rated ${thread.rating} of 5` : ''}</p>}
+      {error && <Alert>{error}</Alert>}
+      <div className="chats-log" ref={log} role="log" aria-live="polite">
+        {messages.map((m) => (m.sender === 'system' ? <p key={m.seq} className="chatw-sys" lang="mul">{m.body}</p> : <p key={m.seq} className={`chatw-msg ${m.sender === 'agent' ? 'agent' : 'visitor'}`} lang="mul">{m.body}</p>))}
+      </div>
+      {closed ? <p className="hint" style={{ margin: 0 }}>This chat has ended.</p> : (
+        <form className="stack" onSubmit={send}>
+          {box.canned.length > 0 && (
+            <select aria-label="Ready-made reply" value="" onChange={(e) => { const c = box.canned.find((x) => x.id === e.target.value); if (c) setDraft((d) => (d ? `${d} ${c.body}` : c.body)); }}>
+              <option value="">Insert a ready-made reply…</option>
+              {box.canned.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+            </select>
+          )}
+          <textarea rows={3} aria-label="Your reply" maxLength={2000} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
+          <div className="row"><Button disabled={!draft.trim()}>Send</Button><Button type="button" variant="secondary" onClick={() => void end()}>End chat</Button></div>
+        </form>
+      )}
+    </Card>
+  );
+}

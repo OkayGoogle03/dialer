@@ -14,6 +14,43 @@ Modules with their screens (`apps/web/src/components/navModel.tsx`): Dashboard Â
 | 5 | Queue figures per campaign, caller lookup on incoming calls, missed-call list with call back, progressive auto-call after save | none |
 | 6 | 11 reports with filters, search, paging, CSV, Excel and print-to-PDF | 0018 |
 | 7 | Integrations: signed webhooks, saved settings for SMS / email / CRM / storage, real connection tests, delivery log | 0019 |
+| 8 | Dialing rules (attempt limits, gaps, expiry) and skills | 0026 |
+| 9 | Supervisor Console, Wallboard and messages to agents | 0027 |
+| 10 | Quality scoring of transcribed calls | 0028 |
+| 11 | Web chat | 0029 |
+
+## Dialing rules and skills (migration 0026)
+- On a campaign (Campaigns, Edit, Dialing rules): most attempts in all, most attempts in a day, days allowed after the first attempt, minutes to wait between attempts, and what a lead becomes when the limits are used up (Expired or Failed). Every rule is optional; a campaign with none behaves as before.
+- An attempt is a call outcome an agent records for a lead (the lead keeps its count, first and last attempt time). The day is India time.
+- The next-lead choice applies the rules: a lead still inside its gap, or at its limit for today, is held back and counted as Waiting in the queue figures. A lead past its total attempts or days leaves the queue, becomes Expired or Failed, and gets a line in its history. A callback a customer asked for is always offered.
+- Skills (Campaigns, Skills): a campaign may need one, and then its unassigned leads are given only to agents who have it. Leads already given to an agent, and callbacks, are not affected.
+- Not built from the dialing list in the Teckinfo brochure: phone order rule (needs more than one number per lead), pacing ratio and predictive, power and blaster modes (need several lines per agent and a compliance review), and dynamic or sticky caller ID. Preview, click-to-call and progressive modes already exist.
+
+## Supervisor Console and Wallboard (migration 0027)
+- Monitoring, Supervisor Console (`calls:monitor`): every agent working with state, time in it, current call and the day's calls and talk time; calls today, answered, missed inbound and average talk time; the call outcomes recorded today; and the running campaigns with how many leads can be called now. It refreshes every 5 seconds while the page is open.
+- States turn amber and then red after set times (defaults: ringing 30 s and 1 min, in a call 30 and 60 min, after-call work 2 and 5 min, break 15 and 30 min). A supervisor can change the times; they are kept in the browser on that device.
+- Wallboard (`/wallboard`, `calls:monitor`): the same figures for a big screen, without menus, refreshing every 8 seconds, with a Full screen button. The message below shows across its top.
+- Message to agents: a supervisor writes up to 300 characters and chooses how long it stays (15 minutes to 8 hours). Every agent who can make calls sees it across the top of their screen (checked every 30 seconds) and can close it; a supervisor can clear it early. Sending and clearing are written to the audit log.
+- Not built: remote barge, whisper and seize (they need the call server), and a trunk, IVR or extension view (the app has no live data for them).
+
+## Quality scoring (migration 0028)
+- Monitoring, Quality (`transcripts:read_all`): scores, and the Scorecard tab (editing needs `tenant:manage`). A company writes its own scorecard of up to 30 criteria, each with a weight: the agent should say one of some phrases (anywhere, in the first seconds or in the last), must not say some phrases, has a fair share of the talk, has few long silences, or rarely talks over the customer. "Add a starter scorecard" gives eight to start from.
+- A call is scored from its saved transcript and talk measures. The score is the share of the total weight earned, 0 to 100. The result of each criterion and its name are kept with the score, so editing the scorecard later never changes an old score; scoring a call again uses the scorecard as it is then. Every scoring and scorecard change is in the audit log.
+- Scoring happens when a supervisor scores a call (Call details, Quality) or presses "Score new calls", which scores up to 50 unscored calls with a transcript. Nothing is scored by itself in the background.
+- The customer's mood (positive, neutral, negative) is counted from short English and Hindi word lists in the customer's own sentences. It is not an understanding of the call and cannot tell sarcasm.
+- An agent sees the score of their own calls only. Scores older than 90 days stay, but the text they were made from is removed after 90 days, so those calls cannot be scored again.
+- No AI is used. Voice analytics (tone of voice) is not available because only text is kept.
+
+## Web chat (migration 0029)
+- Administration, Web Chat (`tenant:manage`): switch chat on (it is off for every company until then), welcome and "we are away" messages, chat hours (India time), the target for a first reply (default 60 seconds), the most chats one agent holds (default 3), ready-made replies, the line to put on the website, and figures for 7, 30 or 90 days (needs `calls:monitor`).
+- On the website: `<script src="https://<this system>/chat.js" data-company="<short company id>" async></script>` shows a Chat button. It opens `/chat-embed`, a page of this system shown in a frame, so the visitor's browser talks only to this system and no cross-site permission is needed. The script reads only the page address (without what follows a question mark).
+- A visitor gives a name (and, if they like, an email or phone) and a first message. Their chat is found by its id and a secret token kept in their browser; only a hash of the token is stored. Nothing else identifies a chat, so another visitor cannot read it. Visitors and agents see new messages within a few seconds (short polling; the API has no always-open connections).
+- Outside the chat hours, or when no agent has the Chats screen open, the visitor can still leave a message; the first agent to open Chats is given it.
+- Agents (Calling, Chats; `calls:make`) see who is waiting and their own chats, several at once, with ready-made replies. When an agent's Chats screen asks, the oldest waiting chat goes to them if they are online, have room and nobody online has fewer open chats; "Take" claims one by hand. Two agents taking one chat: one wins.
+- A chat nobody came back to closes by itself (a waiting one after 6 hours, an active one after 60 minutes of silence). The visitor, or the agent, can end it; after it ends the visitor can rate it from 1 to 5 once. Chats older than 90 days are deleted.
+- The Supervisor Console shows the chats waiting and open. Supervisors (`transcripts:read_all`) can read an agent's chat but not write in it.
+- Public addresses are rate limited per visitor address (starting a chat 10 a minute, messages 40 a minute). Message text is never written to the logs.
+- Not built: file transfer, chat bots, and an agent video option. A visitor's browser must allow the frame; the pages /chat-embed and /chat.js are the only public pages.
 
 ## Rules worth knowing
 - **Do Not Call is enforced on the server** at the one place a call is recorded (`SoftphoneService.placeInTx`), so the softphone, call lists and the console are all covered. An internal extension (fewer than 6 digits) is never checked. A refused call is written to the Do Not Call history.

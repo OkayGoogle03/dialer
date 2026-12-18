@@ -11,6 +11,7 @@ import type { AuthUser, RequestContext } from '../common/auth/auth.types';
 import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/decorators';
 import { Database, newId, Row, SqlRunner } from '../database/database';
 import { scheduleCallbackInTx } from './callbacks';
+import { countAttempt } from './dialing-rules';
 import { DispositionsService } from './dispositions';
 import { IntegrationsService } from '../integrations/integrations';
 import { csvCell, LeadFileError, LeadRow, MAX_LEAD_FILE_BYTES, readLeadFile } from './lead-file';
@@ -205,6 +206,7 @@ export class LeadsService {
       if (dto.nextFollowUpAt && new Date(dto.nextFollowUpAt) <= new Date()) throw new BadRequestException('The callback time must be in the future');
       await tx.execute(`UPDATE leads SET status = :s, next_follow_up_at = :f, remarks = COALESCE(:r, remarks) WHERE tenant_id = :tenantId AND id = :id`,
         { id, s: d.leadStatus, f: dto.nextFollowUpAt ? new Date(dto.nextFollowUpAt) : null, r: clean(dto.remarks) });
+      await countAttempt(tx, id);
       if (dto.nextFollowUpAt) await scheduleCallbackInTx(tx, actor.userId, { id, assigned_user_id: lead.assigned_user_id }, new Date(dto.nextFollowUpAt), clean(dto.remarks)?.slice(0, 300) ?? null);
       await this.note(tx, id, 'disposition', actor.userId, `${d.name}${dto.remarks?.trim() ? `: ${dto.remarks.trim()}` : ''}`, { dispositionId: d.id, campaignId: lead.campaign_id });
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'lead.disposition', entityType: 'lead', entityId: id, metadata: { code: d.code } }, ctx);

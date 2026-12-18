@@ -29,6 +29,12 @@ import { CallbacksPage } from './pages/CallbacksPage';
 import { LiveCallsPage } from './pages/LiveCallsPage';
 import { AlertPhrasesPage } from './pages/AlertPhrasesPage';
 import { SuggestedRepliesPage } from './pages/SuggestedRepliesPage';
+import { ChatEmbed } from './chat/ChatEmbed';
+import { ChatSettingsPage } from './pages/ChatSettingsPage';
+import { ChatsPage } from './pages/ChatsPage';
+import { QualityPage } from './pages/QualityPage';
+import { SupervisorPage } from './pages/SupervisorPage';
+import { WallboardPage } from './pages/WallboardPage';
 import { DialogHost } from '@dialer/ui';
 import '@dialer/ui/styles.css';
 
@@ -51,7 +57,8 @@ function RequirePlatform({ children }: { children: ReactNode }) {
   return me?.isPlatformAdmin ? <>{children}</> : <div className="error" role="alert">Platform administrator access required.</div>;
 }
 
-createRoot(document.getElementById('root')!).render(
+const root = createRoot(document.getElementById('root')!);
+const app = (
   <StrictMode>
     <AuthProvider>
       <BrowserRouter>
@@ -81,6 +88,10 @@ createRoot(document.getElementById('root')!).render(
             <Route path="softphone" element={<RequireAuth perm="calls:make"><SoftphonePage /></RequireAuth>} />
             <Route path="call-history" element={<RequireAuth perm="calls:make"><CallHistoryPage /></RequireAuth>} />
             <Route path="call-history/:id" element={<RequireAuth perm="calls:make"><CallDetailsPage /></RequireAuth>} />
+            <Route path="supervisor" element={<RequireAuth perm="calls:monitor"><SupervisorPage /></RequireAuth>} />
+            <Route path="chats" element={<RequireAuth perm="calls:make"><ChatsPage /></RequireAuth>} />
+            <Route path="chat-settings" element={<RequireAuth perm="tenant:manage"><ChatSettingsPage /></RequireAuth>} />
+            <Route path="quality" element={<RequireAuth perm="transcripts:read_all"><QualityPage /></RequireAuth>} />
             <Route path="live-calls" element={<RequireAuth perm="transcripts:read_all"><LiveCallsPage /></RequireAuth>} />
             <Route path="alert-phrases" element={<RequireAuth perm="tenant:manage"><AlertPhrasesPage /></RequireAuth>} />
             <Route path="suggested-replies" element={<RequireAuth perm="tenant:manage"><SuggestedRepliesPage /></RequireAuth>} />
@@ -89,10 +100,13 @@ createRoot(document.getElementById('root')!).render(
             <Route path="settings/branding" element={<RequireAuth perm="branding:manage"><BrandingPage /></RequireAuth>} />
             </Route>
           </Route>
+          <Route path="wallboard" element={<RequireAuth perm="calls:monitor"><WallboardPage /></RequireAuth>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
       <DialogHost />
     </AuthProvider>
-  </StrictMode>,
+  </StrictMode>
 );
+// the visitor's chat window (shown in a frame on a company's website) has no sign-in and none of the app around it
+root.render(location.pathname === '/chat-embed' ? <ChatEmbed /> : app);

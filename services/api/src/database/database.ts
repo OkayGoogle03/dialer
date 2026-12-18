@@ -29,7 +29,7 @@ export const TENANT_TABLES = new Set([
   'caller_assignments', 'outbound_calls', 'softphone_accounts', 'call_lists', 'call_list_items',
   'dispositions', 'campaigns', 'campaign_agents', 'campaign_teams', 'campaign_dispositions', 'leads', 'lead_history',
   'dnc_numbers', 'dnc_history', 'consents', 'callbacks',
-  'agent_states', 'agent_state_log', 'integrations', 'integration_logs', 'transcription_settings', 'call_transcript_lines', 'alert_phrases', 'call_alerts', 'call_metrics', 'suggested_replies',
+  'agent_states', 'agent_state_log', 'integrations', 'integration_logs', 'transcription_settings', 'call_transcript_lines', 'alert_phrases', 'call_alerts', 'call_metrics', 'suggested_replies', 'skills', 'user_skills', 'broadcasts', 'qa_criteria', 'qa_evaluations', 'chat_settings', 'chat_canned', 'chat_agents', 'chat_sessions', 'chat_messages',
 ]);
 
 export class TenantScopeError extends Error {}
