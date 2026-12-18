@@ -1,0 +1,213 @@
+# Teckinfo "ID Cloud" brochure: what the Dialer has
+
+Checked on 18 December 2026 against the brochure "Teckinfo Omni Channel Presentation" and against the code and the live site. The brochure describes a full contact-centre product; this app is a smaller one built on a browser softphone and a company's own call server (PBX).
+
+- **Built**: works in the app and is tested.
+- **Partly**: a smaller version exists; the note says what is missing.
+- **Not built**: and why. The reasons are one of four: it needs the call server configured (queues, IVR, recording); it needs an outside account or money (email, WhatsApp, social, SMS); it was ruled out (AI voice bots, AI replies); or it is infrastructure and certification, not software.
+
+Where this document says "no AI", the feature is made from word lists and counting, so it can miss a way of saying something.
+
+## Platform and product
+
+| Brochure item | Status | Note |
+|---|---|---|
+| Centralized platform: upload leads from many sources | Built | Excel/CSV import of leads and call lists; one set of screens for all |
+| Reports and analytics on a central dashboard | Built | Dashboard, 11 reports, Supervisor Console |
+| Real-time transcription | Built | Speech-to-text during a call (English and Hindi), text only, saved for 90 days |
+| Offline transcription | Built | Saved transcripts are read afterwards on Call details |
+| AI-based agent performance evaluation | Partly | Quality scoring against a scorecard, no AI |
+| Speech analytics | Partly | Talk measures and alert phrases from text; tone of voice is not available (no audio kept) |
+| Sentiment and keyword analysis | Partly | Customer mood from word lists; alert phrases; no AI |
+| AI Agent Assist | Partly | Suggested replies chosen by rules from the last turns, in the customer's language; no AI |
+| Speech-to-text, call summarization, entity detection | Partly | Transcription yes; summary from the words (Customer and Agent summary); no entity detection |
+| AI voice bots with transfer to live agents | Not built | AI replies to customers ruled out |
+| Auto email responder | Not built | Needs a mail account; AI ruled out |
+| Pre-built connectors for CRMs | Partly | Signed webhooks, saved SMS/email/CRM settings and a delivery log; no ready-made connector |
+| Extensive APIs | Built | REST API with documentation at /api/docs |
+| 3rd-party bots, agent assist | Not built | |
+| Cloud deployment | Built | Web on Vercel, database on TiDB |
+| On-premises and hybrid deployment | Not built | Not packaged |
+| Number masking | Partly | Numbers are masked in saved transcripts; not on the agent's screen |
+| End-to-end encryption of voice and data | Partly | HTTPS for the app; credentials encrypted at rest; voice security depends on the call server (WSS) |
+| VAPT, PCI-DSS certification | Not built | Certification, not code |
+| New channels: voice, email, chat, social | Partly | Voice and web chat; email and social not built |
+| 5,000,000 calls a day | Not built | Not claimed; not load tested at that size |
+
+## Key capabilities
+
+| Item | Status | Note |
+|---|---|---|
+| CTI and ACD engine | Partly | Softphone through the call server and live call events; no call queues (ACD) |
+| Browser-based interface | Built | |
+| Roles and rights-based login | Built | Roles with permissions, teams |
+| Multi-factor authentication, Google sign-on | Not built | |
+| Password reset by the user | Not built | Needs a mail account; an administrator resets it |
+| Agent OS Windows and Linux | Partly | Windows desktop app; any other system through the browser |
+| Unified agent | Partly | Calls and chats on one console; email and social not built |
+| Drag-and-drop flow designer (bots, IVR, email) | Not built | |
+| SIP softphone, WebRTC | Built | In the browser and in the Windows app |
+| Secure RTP with TLS | Partly | Depends on the call server being set up for it |
+| G.729 codec | Not built | Licence |
+| Email, SMS, WhatsApp, social media | Not built | Outside accounts and cost |
+| Video on chat | Not built | |
+| Voice and screen recording, on-demand recording, formats | Not built | Needs the call server to record; none is set up |
+| Multi-language CRM designer | Not built | |
+| Active Directory integration | Not built | |
+| Redundancy and high availability | Not built | |
+
+## Voice bots, email auto-responder
+
+Not built: deterministic and Gen-AI voice bots; deterministic and LLM email responders. AI replies were ruled out, and email needs a mail account.
+
+## Agent Assist (human agent)
+
+| Item | Status | Note |
+|---|---|---|
+| Guidance in real time: ready answers on screen | Built | Suggested Replies, in English, Hindi or Hinglish, with the lines to say after checking; ready-made sets for bank, insurance and online shop |
+| Knowledge base integration | Partly | The company's own replies; no document library |
+| Sentiment analysis, alerts | Partly | Alert phrases during the call; customer mood after, from word lists |
+| Natural language understanding | Not built | Matches words, not meaning |
+| Automated workflow | Partly | Callbacks, call outcomes, next lead; no automatic messages |
+| Auto call summarization | Built | Customer summary and Agent summary, no AI |
+| Customer data insights | Partly | Caller lookup on incoming calls; lead history |
+
+## AI-powered quality module
+
+| Item | Status | Note |
+|---|---|---|
+| Analyze 100% of interactions | Partly | Every call with a transcript, when a supervisor scores it or presses "Score new calls"; not automatic; calls only |
+| Auto-generated score | Built | 0 to 100 from the company's scorecard, with every criterion explained |
+| Keyword analytics | Built | Phrases to say or avoid, at the start, the end or anywhere |
+| Voice analytics | Not built | No audio is kept |
+| Customer emotion: positive, negative, neutral | Built | From word lists |
+| Audit trails | Built | Every scoring and scorecard change is in the audit log |
+| Customizable evaluation criteria | Built | Up to 30 criteria with weights |
+
+## Voice features, inbound
+
+| Item | Status | Note |
+|---|---|---|
+| ACD, skill-based call routing, virtual patching, sticky agent, call queue display | Not built | Need queues on the call server |
+| Customer information pop-up | Built | Caller lookup when a call comes in |
+| Options for call back | Built | Callbacks with a time, due callbacks offered first, missed-call list with call back |
+| Dynamic or drag-and-drop IVR, menu options, dynamic call flows | Not built | Need the call server |
+| Multi-language support | Partly | Transcripts and replies in English and Hindi; the screens are in English |
+| Voice recording, screen recording | Not built | See above |
+
+## Voice features, outbound
+
+| Item | Status | Note |
+|---|---|---|
+| Preview and click-to-call | Built | Agent Console shows the lead, then calls; the Softphone and Call Lists dial |
+| Progressive | Built | Next call after the outcome is saved |
+| Predictive, power, blaster | Not built | Need several lines per agent and a compliance review |
+| Skill-based dialing | Built | Skills; a campaign can need one |
+| Centralized lead uploader | Built | Leads and Call Lists import |
+| Pacing ratio | Not built | Only for predictive modes |
+| Dynamic or sticky caller ID | Not built | |
+| C-SAT on call | Not built | |
+| Advanced dialing rules | Built | See the next table |
+| Do not call management | Built | Enforced on the server for every call |
+| Consent gateway IVR | Partly | Consent records; no IVR |
+| Carrier selection for outbound calls | Partly | Dial prefixes and processes pick the route |
+| Video calling, GSM devices | Not built | |
+
+## Advanced dialing features
+
+| Item | Status |
+|---|---|
+| Dialled attempt algorithm, max total attempts, apply max attempts logic | Built |
+| Max days after first attempt | Built |
+| Lead expire or fail after the limit | Built |
+| Time or interval-based attempts | Built (minutes between attempts) |
+| Number-based attempts, day-wise attempts | Built (attempts in all, attempts in a day) |
+| Pass filter, advanced lead selection | Partly (filters and allocation on Leads; no saved selection rules) |
+| Phone order rule | Not built (a lead has one number) |
+
+## IVR, blaster and outbound IVR
+
+Not built: self-service and multilevel IVR, AI or ML voice assistance, outbound IVR (AOD, OBD), blaster and group notification calls, text-to-speech, speech recognition in IVR, scheduled blasts. They need the call server and, for the AI parts, were ruled out.
+
+## Remote agents
+
+| Item | Status | Note |
+|---|---|---|
+| Works over VPN or broadband; PC, laptop, tablet | Built | Browser and Windows app |
+| Login from a mobile | Partly | The screens fit a phone; calling from a phone browser is limited |
+| SMS and IVR OTP login | Not built | |
+| Real-time agent monitoring | Built | Supervisor Console |
+| Mobile app for Android and iOS | Not built | |
+| Centralized call recording | Not built | |
+| Agent productivity analysis | Built | Reports |
+
+## Email, WhatsApp, social media
+
+Not built: mailboxes, routing, templates, SLA colours, auto ticket generation; WhatsApp Business API; Facebook and Twitter integration. They need outside accounts and money.
+
+## Web chat
+
+| Item | Status | Note |
+|---|---|---|
+| Chat from your website | Built | One line on the page; a Chat button |
+| Intelligent routing | Built | To the online agent with the fewest chats, up to a limit |
+| Unicode languages | Built | Tested in Hindi |
+| Canned messages | Built | Ready-made replies |
+| SLA management | Partly | A first-reply target, late chats flagged, figures; no escalation |
+| Interaction statistics | Built | Chats, answered, first reply, target met, ratings, by agent |
+| Integrated chat bots | Not built | |
+| Multiple concurrent chats | Built | |
+| File transfer | Not built | |
+| Context passed from the website | Partly | The page address only |
+| Online and offline support | Built | Visitors can leave a message when nobody is online |
+| Customer rating at the end | Built | 1 to 5 stars with a comment |
+
+## Notifications
+
+| Item | Status | Note |
+|---|---|---|
+| Templates, CC and BCC, attachments, auto-trigger | Not built | No mail sending |
+| Multichannel delivery: SMS, email, WhatsApp | Not built | Settings and a connection test exist; sending does not |
+| System, service and disk alerts | Not built | |
+| Agent status alerts | Built | Colour limits on the Supervisor Console and Wallboard |
+| Message to agents | Built | A supervisor's message across every agent's screen |
+
+## Admin and supervisor console
+
+| Item | Status | Note |
+|---|---|---|
+| Real-time monitoring, agent view | Built | |
+| Agent disposition view | Partly | Outcomes today; per agent in the reports |
+| Extension view | Partly | Call servers and SIP accounts with their registration state |
+| Batch activity view, dialer view | Partly | Campaign queue figures; call list results update live |
+| Trunk, IVR, service, call queue views | Not built | |
+| Report management | Built | |
+| Broadcast message | Built | |
+| Colour coding for thresholds | Built | Limits can be changed on the device |
+| Graphical view | Built | Dashboard charts and the Wallboard |
+| Remote barge, whisper, seize | Not built | Need the call server |
+
+## Contact centre wallboard
+
+Built: a page for a TV with no menus, refreshing every 8 seconds, with figures, every agent with their state and time, outcomes and campaigns, and the supervisor's message across the top. Not built: images and video, other databases or CRMs, a layout designer, several zones.
+
+## Reports and analytics
+
+| Item | Status | Note |
+|---|---|---|
+| Predefined reports, filters, operational metrics, productivity | Built | 11 reports |
+| Export in multiple formats | Built | CSV, Excel, print to PDF |
+| Design your own dump reports | Not built | |
+| Scheduled and emailed reports | Not built | Needs a mail account |
+| Customized dashboards | Partly | Fixed dashboard and Supervisor Console |
+
+## Not software
+
+High availability, on-premises and hybrid deployments, 24x7 support and certifications are listed in the brochure as services and are not part of this app.
+
+## What would unlock the rest
+
+- **The call server (Asterisk) configured**: queues and ACD, IVR, recording, barge, whisper, seize.
+- **Outside accounts**: a mail account (email, reports by email, password reset), a WhatsApp Business provider, Facebook and Twitter, an SMS gateway.
+- **A decision on AI**: voice bots, written summaries, replies, tone of voice.
+- **A compliance review**: predictive and power dialing, blaster calls.
