@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, Branding } from '../api/client';
 import { SLUG_RE } from '@dialer/validation';
 import { PasswordInput } from '@dialer/ui';
+import { IDLE_FLAG } from '../components/IdleGuard';
 import { applyBranding, useAuth } from '../auth/AuthContext';
 
 const TENANT_KEY = 'dialer.lastTenant';
@@ -23,6 +24,9 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [branding, setBranding] = useState<(Branding & { tenantName: string }) | null>(null);
+  // signed out for inactivity: said once, on this visit to the page
+  const [idleOut] = useState(() => sessionStorage.getItem(IDLE_FLAG) === '1');
+  useEffect(() => { sessionStorage.removeItem(IDLE_FLAG); }, []);
 
   // White-label: fetch the tenant's public branding once a valid slug is entered.
   useEffect(() => {
@@ -87,6 +91,7 @@ export function LoginPage() {
       <form className="card auth-card" onSubmit={onSubmit} noValidate>
         {branding?.logoUrl && <img className="logo" src={branding.logoUrl} alt={`${branding.tenantName} logo`} />}
         <h1>{branding ? `Sign in to ${branding.productName}` : 'Sign in'}</h1>
+        {idleOut && !error && <div className="success" role="status">You were signed out because nothing happened for a while. Sign in again to go on.</div>}
         {error && <div className="error" role="alert">{error}</div>}
         <div className="field">
           <label htmlFor="tenant">Company ID</label>

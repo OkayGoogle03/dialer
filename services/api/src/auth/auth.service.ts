@@ -8,6 +8,7 @@ import { SecretsService } from '../common/crypto/secrets.service';
 import { APP_CONFIG, AppConfig } from '../config/env';
 import { Database, SqlRunner, UUID_RE } from '../database/database';
 import { checkCode } from './two-step';
+import { ADDRESS_REFUSED, assertPasswordRule, IDLE_MARGIN_MINUTES, ipAllowed, passwordExpired, readPolicy } from './policy';
 
 export const MAX_FAILED_LOGINS = 5;
 export const LOCKOUT_MINUTES = 15;
@@ -78,6 +79,12 @@ export class AuthService {
            FROM users WHERE tenant_id = :tenantId AND email = :email AND deleted_at IS NULL FOR UPDATE`,
         { email: email.trim().toLowerCase() },
       );
+      // a company that allows sign-in only from its own network: nothing else is checked from another address
+      if (!ipAllowed((await readPolicy(tx)).allowlist, ctx.ip)) {
+        await verifyPassword(password, await getDummyHash());
+        if (user) await this.audit.log(tx, { actorUserId: user.id, action: 'auth.login_address_refused', entityType: 'user', entityId: user.id }, ctx);
+        return { ok: false as const, reason: 'address' };
+      }
       if (!user) {
         await verifyPassword(password, await getDummyHash());
         return { ok: false as const, reason: 'unknown_user' };
@@ -120,6 +127,7 @@ export class AuthService {
 
     if (outcome.ok) return outcome.kind === 'challenge' ? { twoStepRequired: true, challenge: outcome.challenge } : outcome.tokens;
     if (outcome.reason === 'tenant_suspended') throw new ForbiddenException('Account suspended');
+    if (outcome.reason === 'address') throw new ForbiddenException(ADDRESS_REFUSED);
     throw new UnauthorizedException(INVALID);
   }
 
@@ -132,6 +140,7 @@ export class AuthService {
         `SELECT id, password_hash, status, failed_login_count, locked_until FROM users WHERE tenant_id = :tenantId AND id = :id AND deleted_at IS NULL FOR UPDATE`, { id: c.userId });
       const [two] = await tx.query(`SELECT secret_enc, last_step, recovery_hashes FROM user_two_step WHERE tenant_id = :tenantId AND user_id = :id AND confirmed_at IS NOT NULL FOR UPDATE`, { id: c.userId });
       if (!user || !two || user.status !== 'active') return { ok: false as const };
+      if (!ipAllowed((await readPolicy(tx)).allowlist, ctx.ip)) return { ok: false as const, address: true };
       if (user.locked_until && user.locked_until.getTime() > Date.now()) {
         await this.audit.log(tx, { actorUserId: user.id, action: 'auth.login_locked', entityType: 'user', entityId: user.id }, ctx);
         return { ok: false as const };
@@ -152,7 +161,7 @@ export class AuthService {
       await this.audit.log(tx, { actorUserId: user.id, action: 'auth.login', entityType: 'user', entityId: user.id, metadata: { twoStep: true, recoveryCodeUsed: right.recovery.length < JSON.parse(String(two.recovery_hashes ?? '[]')).length } }, ctx);
       return { ok: true as const, tokens };
     });
-    if (!outcome.ok) throw new UnauthorizedException('That code is not right');
+    if (!outcome.ok) throw 'address' in outcome ? new ForbiddenException(ADDRESS_REFUSED) : new UnauthorizedException('That code is not right');
     return outcome.tokens;
   }
 
@@ -167,6 +176,7 @@ export class AuthService {
       const [user] = await tx.query<UserRow>(
         `SELECT id, password_hash, status, failed_login_count, locked_until FROM users WHERE tenant_id = :tenantId AND id = :id AND deleted_at IS NULL FOR UPDATE`, { id: userId });
       if (!user || user.status !== 'active') return { ok: false as const, locked: false };
+      assertPasswordRule(await readPolicy(tx), next);
       if (user.locked_until && user.locked_until.getTime() > Date.now()) return { ok: false as const, locked: true };
       if (!(await verifyPassword(current, user.password_hash))) {
         const failed = user.failed_login_count + 1;
@@ -177,7 +187,7 @@ export class AuthService {
         await this.audit.log(tx, { actorUserId: user.id, action: 'auth.password_change_failed', entityType: 'user', entityId: user.id, metadata: { locked: lock } }, ctx);
         return { ok: false as const, locked: lock };
       }
-      await tx.execute(`UPDATE users SET password_hash = :h, failed_login_count = 0, locked_until = NULL WHERE tenant_id = :tenantId AND id = :id`, { id: user.id, h: hash });
+      await tx.execute(`UPDATE users SET password_hash = :h, password_changed_at = UTC_TIMESTAMP(3), failed_login_count = 0, locked_until = NULL WHERE tenant_id = :tenantId AND id = :id`, { id: user.id, h: hash });
       await tx.execute(`UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND user_id = :id AND revoked_at IS NULL`, { id: user.id });
       await this.audit.log(tx, { actorUserId: user.id, action: 'auth.password_changed', entityType: 'user', entityId: user.id }, ctx);
       return { ok: true as const, tokens: await this.issueTokens(tx, tenantId, user.id, randomUUID(), ctx) };
@@ -197,7 +207,10 @@ export class AuthService {
     const tenant = await this.db.resolveTenant({ slug: tenantSlug });
     const NOT_RIGHT = 'Those details are not right, or this account does not use two-step login';
     if (!tenant || tenant.status !== 'active') throw new UnauthorizedException(NOT_RIGHT);
-    const ok = await this.db.withTenant(tenant.id, async (tx) => {
+    const ok = await this.db.withTenant(tenant.id, async (tx): Promise<boolean | 'address'> => {
+      const policy = await readPolicy(tx);
+      if (!ipAllowed(policy.allowlist, ctx.ip)) return 'address';
+      assertPasswordRule(policy, next); // the company's rule, the same for everyone: it tells nothing about the account
       const [user] = await tx.query<UserRow>(
         `SELECT id, password_hash, status, failed_login_count, locked_until FROM users WHERE tenant_id = :tenantId AND email = :email AND deleted_at IS NULL FOR UPDATE`,
         { email: email.trim().toLowerCase() });
@@ -219,11 +232,12 @@ export class AuthService {
         return false;
       }
       await tx.execute(`UPDATE user_two_step SET last_step = :s, recovery_hashes = :h WHERE tenant_id = :tenantId AND user_id = :id`, { id: user.id, s: right.lastStep, h: JSON.stringify(right.recovery) });
-      await tx.execute(`UPDATE users SET password_hash = :h, failed_login_count = 0, locked_until = NULL WHERE tenant_id = :tenantId AND id = :id`, { id: user.id, h: hash });
+      await tx.execute(`UPDATE users SET password_hash = :h, password_changed_at = UTC_TIMESTAMP(3), failed_login_count = 0, locked_until = NULL WHERE tenant_id = :tenantId AND id = :id`, { id: user.id, h: hash });
       await tx.execute(`UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND user_id = :id AND revoked_at IS NULL`, { id: user.id });
       await this.audit.log(tx, { actorUserId: user.id, action: 'auth.password_reset_with_code', entityType: 'user', entityId: user.id }, ctx);
       return true;
     });
+    if (ok === 'address') throw new ForbiddenException(ADDRESS_REFUSED);
     if (!ok) throw new UnauthorizedException(NOT_RIGHT);
   }
 
@@ -232,8 +246,8 @@ export class AuthService {
     if (!parsed) throw new UnauthorizedException('Invalid refresh token');
     // tenantId in the token is only a lookup hint: the row must exist in that tenant AND the secret must match.
     const result = await this.db.withTenant(parsed.tenantId, async (tx) => {
-      const [row] = await tx.query<{ id: string; user_id: string; family_id: string; token_hash: string; expires_at: Date; rotated_at: Date | null; revoked_at: Date | null }>(
-        `SELECT id, user_id, family_id, token_hash, expires_at, rotated_at, revoked_at
+      const [row] = await tx.query<{ id: string; user_id: string; family_id: string; token_hash: string; expires_at: Date; rotated_at: Date | null; revoked_at: Date | null; age_s: number }>(
+        `SELECT id, user_id, family_id, token_hash, expires_at, rotated_at, revoked_at, TIMESTAMPDIFF(SECOND, created_at, UTC_TIMESTAMP(3)) AS age_s
            FROM refresh_tokens WHERE tenant_id = :tenantId AND id = :id FOR UPDATE`,
         { id: parsed.tokenId },
       );
@@ -257,6 +271,18 @@ export class AuthService {
       );
       if (!user || user.status !== 'active' || user.tenant_status !== 'active') {
         await revokeFamily();
+        return { ok: false as const };
+      }
+      const policy = await readPolicy(tx);
+      if (!ipAllowed(policy.allowlist, ctx.ip)) {
+        await this.audit.log(tx, { actorUserId: row.user_id, action: 'auth.refresh_address_refused', entityType: 'user', entityId: row.user_id }, ctx);
+        return { ok: false as const };
+      }
+      // an open browser renews the session at least every few minutes while someone uses it; one that stopped (closed, asleep) is ended
+      // measured by the database clock, the same one that stamped the token
+      if (policy.idleMinutes > 0 && Number(row.age_s) > (policy.idleMinutes + IDLE_MARGIN_MINUTES) * 60) {
+        await revokeFamily();
+        await this.audit.log(tx, { actorUserId: row.user_id, action: 'auth.session_idle_ended', entityType: 'user', entityId: row.user_id }, ctx);
         return { ok: false as const };
       }
       await tx.execute(`UPDATE refresh_tokens SET rotated_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND id = :id`, { id: row.id });
@@ -303,9 +329,13 @@ export class AuthService {
     const [policy] = await tx.query(`SELECT require_two_step FROM security_settings WHERE tenant_id = :tenantId`);
     const [enrolled] = await tx.query(`SELECT 1 AS x FROM user_two_step WHERE tenant_id = :tenantId AND user_id = :uid AND confirmed_at IS NOT NULL`, { uid: userId });
     const mustSetUp = !!policy?.require_two_step && !enrolled;
+    // a company that asks for a new password every so many days: an older one gives a session that can only change it
+    const [pw] = await tx.query(`SELECT COALESCE(password_changed_at, created_at) AS changed FROM users WHERE tenant_id = :tenantId AND id = :uid`, { uid: userId });
+    const mustChange = !isPlatformAdmin && passwordExpired(await readPolicy(tx), (pw?.changed as Date | undefined) ?? null);
+    const limits = { fam: familyId, ...(mustSetUp ? { s2: true } : {}), ...(mustChange ? { pw: true } : {}) };
     const claims: AccessClaims = isPlatformAdmin
-      ? { sub: userId, tid: tenantId, roles: ['platform_admin'], perms: [], pa: true, ...(mustSetUp ? { s2: true } : {}) }
-      : { sub: userId, tid: tenantId, roles: roles.map((r) => r.key), perms: perms.map((p) => p.permission_key), ...(mustSetUp ? { s2: true } : {}) };
+      ? { sub: userId, tid: tenantId, roles: ['platform_admin'], perms: [], pa: true, ...limits }
+      : { sub: userId, tid: tenantId, roles: roles.map((r) => r.key), perms: perms.map((p) => p.permission_key), ...limits };
     const accessToken = await this.jwt.signAsync(claims, { expiresIn: this.config.jwtAccessTtlSeconds, algorithm: 'HS256' });
 
     const tokenId = randomUUID();

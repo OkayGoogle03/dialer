@@ -36,9 +36,14 @@ export class AuthGuard implements CanActivate {
       permissions: new Set(claims.perms ?? []),
       isPlatformAdmin: claims.pa === true,
       twoStepSetupRequired: claims.s2 === true,
+      passwordChangeRequired: claims.pw === true,
+      familyId: typeof claims.fam === 'string' && UUID_RE.test(claims.fam) ? claims.fam : undefined,
     };
     // a company that requires two-step login: until the person has set it up, nothing else is open to them
-    if (claims.s2 === true && !this.reflector.getAllAndOverride<boolean>(ALLOW_BEFORE_TWO_STEP, targets)) throw new ForbiddenException('Set up two-step login first');
+    // and a password older than the company allows: only changing it is open
+    if ((claims.s2 === true || claims.pw === true) && !this.reflector.getAllAndOverride<boolean>(ALLOW_BEFORE_TWO_STEP, targets)) {
+      throw new ForbiddenException(claims.s2 === true ? 'Set up two-step login first' : 'Choose a new password first');
+    }
     const store = requestContext.getStore();
     if (store) {
       store.tenantId = claims.tid;

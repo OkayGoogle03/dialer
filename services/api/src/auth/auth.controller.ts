@@ -7,6 +7,7 @@ import { AllowBeforeTwoStep, CurrentUser, Public, ReqContext } from '../common/a
 import { APP_CONFIG, AppConfig } from '../config/env';
 import { Database } from '../database/database';
 import { AuthService, TokenPair } from './auth.service';
+import { readPolicy } from './policy';
 import { ChangePasswordDto, LoginDto, RefreshDto, ResetPasswordDto, TwoStepLoginDto } from './dto/auth.dto';
 
 export const REFRESH_COOKIE = 'dialer_rt';
@@ -42,6 +43,7 @@ export class AuthController {
 
   /** Change your own password. Other sessions end; this one gets new tokens. */
   @ApiBearerAuth()
+  @AllowBeforeTwoStep()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('password')
   @HttpCode(200)
@@ -87,6 +89,7 @@ export class AuthController {
         `SELECT id, email, display_name, status FROM users WHERE tenant_id = :tenantId AND id = :id AND deleted_at IS NULL`, { id: user.userId });
       const [tenant] = await tx.query(`SELECT id, slug, name FROM tenants WHERE id = :tenantId`);
       const [sec] = await tx.query(`SELECT require_two_step, mask_numbers FROM security_settings WHERE tenant_id = :tenantId`);
+      const policy = await readPolicy(tx);
       const [two] = await tx.query(`SELECT 1 AS x FROM user_two_step WHERE tenant_id = :tenantId AND user_id = :id AND confirmed_at IS NOT NULL`, { id: user.userId });
       const [branding] = await tx.query(
         `SELECT product_name AS productName, logo_url AS logoUrl, primary_color AS primaryColor, secondary_color AS secondaryColor,
@@ -101,6 +104,9 @@ export class AuthController {
         twoStep: { enabled: !!two, required: !!sec?.require_two_step, setupRequired: user.twoStepSetupRequired === true },
         // the people who see every agent's calls always see full numbers
         maskNumbers: !!sec?.mask_numbers && !user.permissions.has('calls:read_all') && !user.isPlatformAdmin,
+        // the browser signs the person out after this many minutes without activity (0 = never)
+        idleMinutes: policy.idleMinutes,
+        password: { minLength: policy.passwordMinLength, maxAgeDays: policy.passwordMaxAgeDays, changeRequired: user.passwordChangeRequired === true },
       };
     });
   }

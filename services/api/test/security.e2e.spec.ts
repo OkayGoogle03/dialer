@@ -147,7 +147,7 @@ describe('Two-step login and security settings (TiDB)', () => {
     await api(dev).get('/security/settings').expect(403);
     await api(dev).put('/security/settings', { requireTwoStep: true, maskNumbers: false, autoScoreCalls: false }).expect(403);
     await api(admin).put('/security/settings', { requireTwoStep: 'yes', maskNumbers: false, autoScoreCalls: false }).expect(400);
-    expect((await api(admin).put('/security/settings', { requireTwoStep: true, maskNumbers: false, autoScoreCalls: false }).expect(200)).body).toEqual({ requireTwoStep: true, maskNumbers: false, autoScoreCalls: false });
+    expect((await api(admin).put('/security/settings', { requireTwoStep: true, maskNumbers: false, autoScoreCalls: false }).expect(200)).body).toMatchObject({ requireTwoStep: true, maskNumbers: false, autoScoreCalls: false });
 
     const login = (await signIn(`dev@${A}.test`).expect(200)).body;
     const limited = login.accessToken as string;
@@ -173,7 +173,7 @@ describe('Two-step login and security settings (TiDB)', () => {
   });
 
   it('keeps companies apart and writes every step to the audit log', async () => {
-    expect((await api(adminB).get('/security/settings').expect(200)).body).toEqual({ requireTwoStep: false, maskNumbers: false, autoScoreCalls: false });
+    expect((await api(adminB).get('/security/settings').expect(200)).body).toMatchObject({ requireTwoStep: false, maskNumbers: false, autoScoreCalls: false });
     const c = await ownerConnection();
     try {
       const [rows] = await c.query(`SELECT DISTINCT action FROM audit_logs WHERE tenant_id = ? AND action LIKE 'auth.two_step%' OR (tenant_id = ? AND action IN ('auth.recovery_codes_renewed', 'security.settings_saved', 'auth.password_ok_two_step_needed')) ORDER BY action`, [tenantId, tenantId]);

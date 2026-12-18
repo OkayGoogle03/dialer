@@ -546,3 +546,13 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .pw-eye:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
 .pw-eye:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 1px; }
 .pw-eye:disabled { opacity: .4; cursor: default; }
+
+/* ---------- warning before signing out for inactivity */
+.idle-warning { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 60; width: min(560px, calc(100% - 24px)); box-shadow: var(--shadow-lg, 0 12px 32px rgba(0,0,0,.18)); border-radius: 14px; }
+.idle-warning > * { margin: 0; }
+.session-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.session-list li { display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--bg) 70%, var(--surface)); }
+
+/* ---------- a button that looks like a link, inside a sentence */
+.linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--brand-primary); text-decoration: underline; cursor: pointer; }
+.field textarea { resize: vertical; min-height: 84px; }

@@ -2,6 +2,7 @@ import { Card, PageHeader } from '@dialer/ui';
 import { useAuth } from '../auth/AuthContext';
 import { TwoStepCard } from './TwoStepCard';
 import { PasswordCard } from './PasswordCard';
+import { SessionsCard } from './SessionsCard';
 
 /** "tenant_admin" as "Tenant admin". */
 const words = (key: string) => key.replace(/[_:]/g, ' ').replace(/^./, (c) => c.toUpperCase());
@@ -25,6 +26,7 @@ export function ProfilePage() {
       </Card>
       <PasswordCard />
       <TwoStepCard />
+      <SessionsCard />
       <Card title="What you can do" className="stack">
         <p className="hint" style={{ margin: 0 }}>{me.permissions.length} permission{me.permissions.length === 1 ? '' : 's'} come with your roles. An administrator changes roles under Administration, Roles.</p>
         <details>

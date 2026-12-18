@@ -6,6 +6,7 @@ import { Button } from '@dialer/ui';
 import { useAuth } from '../auth/AuthContext';
 import { BroadcastBanner } from '../monitor/BroadcastBanner';
 import { SoftphoneProvider } from '../softphone/SoftphoneContext';
+import { IdleGuard } from './IdleGuard';
 import { MODULES, NavModule, PLATFORM_MODULES, flatScreens, visibleModules, whereAmI } from './navModel';
 
 /** Jump-to-screen command bar (Ctrl/Cmd+K). */
@@ -92,8 +93,11 @@ export function Shell() {
   useEffect(() => setMenu(null), [loc.pathname]);
   // a company that requires two-step login: until it is set up, the only page is My profile
   if (me?.twoStep.setupRequired && loc.pathname !== '/profile') return <Navigate to="/profile" replace />;
+  // a password older than the company allows: the only page is My profile, where it is changed
+  if (me?.password?.changeRequired && loc.pathname !== '/profile') return <Navigate to="/profile" replace />;
   const layout = (
     <div className="shell">
+      <IdleGuard />
       <header className="topnav">
         <div className="avatar" aria-hidden>{(name || product).trim().charAt(0).toUpperCase()}</div>
         <div className="welcome"><b>Welcome{name ? `, ${name}` : ''}</b><span>{product}{me && !platform ? ` · ${me.tenant.name}` : ''}</span></div>

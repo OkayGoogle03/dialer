@@ -28,6 +28,10 @@ export interface Me {
   twoStep: { enabled: boolean; required: boolean; setupRequired: boolean };
   /** agents see customers' numbers with the middle digits hidden */
   maskNumbers: boolean;
+  /** sign out after this many minutes without activity; 0 = never */
+  idleMinutes: number;
+  /** the company's password rule, and whether this person's password must be changed before anything else */
+  password: { minLength: number; maxAgeDays: number; changeRequired: boolean };
 }
 
 export interface UserView {

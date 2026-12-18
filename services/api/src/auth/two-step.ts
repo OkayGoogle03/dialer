@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Put, UnauthorizedException } from '@nestjs/common';
-import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsString, Length } from 'class-validator';
-import { AuditService } from '../audit/audit.service';
+import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
+import { AuditService, normaliseIp } from '../audit/audit.service';
+import { IDLE_CHOICES, ipAllowed, MAX_AGE_CHOICES, MAX_ALLOWLIST, parseAllowlist, readPolicy } from './policy';
 import type { AuthUser, RequestContext } from '../common/auth/auth.types';
 import { AllowBeforeTwoStep, CurrentUser, ReqContext, RequirePermissions } from '../common/auth/decorators';
 import { SecretsService } from '../common/crypto/secrets.service';
@@ -19,6 +20,10 @@ export class SecuritySettingsDto {
   @ApiProperty() @IsBoolean() requireTwoStep: boolean;
   @ApiProperty() @IsBoolean() maskNumbers: boolean;
   @ApiProperty() @IsBoolean() autoScoreCalls: boolean;
+  @ApiPropertyOptional({ enum: IDLE_CHOICES }) @IsOptional() @IsIn(IDLE_CHOICES) idleMinutes?: number;
+  @ApiPropertyOptional({ description: 'Addresses or ranges, one per line; empty = anywhere' }) @IsOptional() @IsString() @MaxLength(4000) ipAllowlist?: string;
+  @ApiPropertyOptional({ minimum: 12, maximum: 64 }) @IsOptional() @IsInt() @Min(12) @Max(64) passwordMinLength?: number;
+  @ApiPropertyOptional({ enum: MAX_AGE_CHOICES }) @IsOptional() @IsIn(MAX_AGE_CHOICES) passwordMaxAgeDays?: number;
 }
 
 const RECOVERY_CODES = 8;
@@ -164,7 +169,10 @@ export class UserTwoStepController {
   reset(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) { return this.svc.reset(u, id, ctx); }
 }
 
-export interface SecuritySettings { requireTwoStep: boolean; maskNumbers: boolean; autoScoreCalls: boolean }
+export interface SecuritySettings {
+  requireTwoStep: boolean; maskNumbers: boolean; autoScoreCalls: boolean;
+  idleMinutes: number; ipAllowlist: string; passwordMinLength: number; passwordMaxAgeDays: number;
+}
 
 /** A company's security choices. Read by the pages that use them; written by an administrator. */
 @Injectable()
@@ -173,19 +181,45 @@ export class SecurityService {
 
   async read(tx: SqlRunner): Promise<SecuritySettings> {
     const [r] = await tx.query(`SELECT require_two_step, mask_numbers, auto_score_calls FROM security_settings WHERE tenant_id = :tenantId`);
-    return { requireTwoStep: !!r?.require_two_step, maskNumbers: !!r?.mask_numbers, autoScoreCalls: !!r?.auto_score_calls };
+    const p = await readPolicy(tx);
+    return {
+      requireTwoStep: !!r?.require_two_step, maskNumbers: !!r?.mask_numbers, autoScoreCalls: !!r?.auto_score_calls,
+      idleMinutes: p.idleMinutes, ipAllowlist: p.allowlist.join('\n'), passwordMinLength: p.passwordMinLength, passwordMaxAgeDays: p.passwordMaxAgeDays,
+    };
   }
 
-  get(actor: AuthUser) { return this.db.withTenant(actor.tenantId, (tx) => this.read(tx)); }
+  /** With the address this request comes from, so the screen can offer to put it on the list. */
+  async get(actor: AuthUser, ctx: RequestContext) {
+    return { ...(await this.db.withTenant(actor.tenantId, (tx) => this.read(tx))), yourAddress: normaliseIp(ctx.ip) };
+  }
 
-  save(actor: AuthUser, dto: SecuritySettingsDto, ctx: RequestContext): Promise<SecuritySettings> {
+  save(actor: AuthUser, dto: SecuritySettingsDto, ctx: RequestContext) {
+    let list: string[] | undefined;
+    if (dto.ipAllowlist !== undefined) {
+      const { entries, bad } = parseAllowlist(dto.ipAllowlist);
+      if (bad.length) throw new BadRequestException(`These are not addresses or ranges: ${bad.slice(0, 5).join(', ')}`);
+      if (entries.length > MAX_ALLOWLIST) throw new BadRequestException(`At most ${MAX_ALLOWLIST} addresses or ranges`);
+      // the person saving must not lock themselves (and their session) out
+      if (entries.length && !ipAllowed(entries, ctx.ip)) throw new BadRequestException(`Your own address (${normaliseIp(ctx.ip) ?? 'unknown'}) is not on the list. Add it, or you would be signed out.`);
+      list = entries;
+    }
     return this.db.withTenant(actor.tenantId, async (tx) => {
+      const before = await this.read(tx);
+      const v = {
+        idle: dto.idleMinutes ?? before.idleMinutes,
+        ips: list !== undefined ? (list.length ? list.join('\n') : null) : (before.ipAllowlist || null),
+        min: dto.passwordMinLength ?? before.passwordMinLength,
+        age: dto.passwordMaxAgeDays ?? before.passwordMaxAgeDays,
+      };
       await tx.execute(
-        `INSERT INTO security_settings (tenant_id, require_two_step, mask_numbers, auto_score_calls) VALUES (:tenantId, :r, :m, :a)
-         ON DUPLICATE KEY UPDATE require_two_step = VALUES(require_two_step), mask_numbers = VALUES(mask_numbers), auto_score_calls = VALUES(auto_score_calls)`,
-        { r: dto.requireTwoStep ? 1 : 0, m: dto.maskNumbers ? 1 : 0, a: dto.autoScoreCalls ? 1 : 0 });
-      await this.audit.log(tx, { actorUserId: actor.userId, action: 'security.settings_saved', entityType: 'security', entityId: actor.tenantId, metadata: { ...dto } }, ctx);
-      return this.read(tx);
+        `INSERT INTO security_settings (tenant_id, require_two_step, mask_numbers, auto_score_calls, idle_minutes, ip_allowlist, password_min_length, password_max_age_days)
+         VALUES (:tenantId, :r, :m, :a, :idle, :ips, :min, :age)
+         ON DUPLICATE KEY UPDATE require_two_step = VALUES(require_two_step), mask_numbers = VALUES(mask_numbers), auto_score_calls = VALUES(auto_score_calls),
+           idle_minutes = VALUES(idle_minutes), ip_allowlist = VALUES(ip_allowlist), password_min_length = VALUES(password_min_length), password_max_age_days = VALUES(password_max_age_days)`,
+        { r: dto.requireTwoStep ? 1 : 0, m: dto.maskNumbers ? 1 : 0, a: dto.autoScoreCalls ? 1 : 0, ...v });
+      const after = await this.read(tx);
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'security.settings_saved', entityType: 'security', entityId: actor.tenantId, metadata: { ...after, ipAllowlist: after.ipAllowlist ? after.ipAllowlist.split('\n').length : 0 } }, ctx);
+      return { ...after, yourAddress: normaliseIp(ctx.ip) };
     });
   }
 }
@@ -197,7 +231,7 @@ export class SecurityController {
   constructor(private readonly svc: SecurityService) {}
 
   @Get('settings') @RequirePermissions('tenant:manage')
-  get(@CurrentUser() u: AuthUser) { return this.svc.get(u); }
+  get(@CurrentUser() u: AuthUser, @ReqContext() ctx: RequestContext) { return this.svc.get(u, ctx); }
 
   @Put('settings') @RequirePermissions('tenant:manage')
   save(@CurrentUser() u: AuthUser, @Body() dto: SecuritySettingsDto, @ReqContext() ctx: RequestContext) { return this.svc.save(u, dto, ctx); }

@@ -41,6 +41,11 @@ export function UsersPage() {
     try { await api.delete(`/users/${u.id}/two-step`); window.alert(`Two-step login removed for ${u.displayName}.`); } catch (e) { window.alert(e instanceof ApiError ? e.message : 'Could not remove it'); }
   }
 
+  async function signOutEverywhere(u: UserView) {
+    if (!(await confirmDialog({ title: 'Sign out everywhere?', message: `${u.displayName} is signed out on every device within 15 minutes and signs in again with their password. Use this for a lost or shared laptop or phone.`, confirmLabel: 'Sign out', danger: true }))) return;
+    try { const r = await api.post<{ ended: number }>(`/users/${u.id}/sign-out`); window.alert(`${u.displayName}: ${r.ended} device${r.ended === 1 ? '' : 's'} signed out.`); } catch (e) { window.alert(e instanceof ApiError ? e.message : 'Could not sign them out'); }
+  }
+
   async function removeUser(u: UserView) {
     if (!(await confirmDialog({ title: 'Delete user?', message: `${u.email} can no longer sign in and their SIP accounts are removed. Call history is kept.`, confirmLabel: 'Delete', danger: true }))) return;
     try { await api.delete(`/users/${u.id}`); await load(); } catch (e) { setError(e instanceof ApiError ? e.message : 'Delete failed'); }
@@ -72,7 +77,7 @@ export function UsersPage() {
                 <td><span className={`badge ${u.status === 'active' ? 'ok' : 'off'}`}>{u.status}</span></td>
                 <td>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : '—'}</td>
                 {can('users:manage') && (
-                  <td>{u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setRolesOf(u); window.scrollTo({ top: 0 }); }}>Edit role</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setPasswordOf(u); window.scrollTo({ top: 0 }); }}>Set password</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => toggleStatus(u)}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => resetTwoStep(u)}>Reset two-step</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => removeUser(u)}>Delete</button>}</td>
+                  <td>{u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setRolesOf(u); window.scrollTo({ top: 0 }); }}>Edit role</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setPasswordOf(u); window.scrollTo({ top: 0 }); }}>Set password</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => void signOutEverywhere(u)}>Sign out everywhere</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => toggleStatus(u)}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => resetTwoStep(u)}>Reset two-step</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => removeUser(u)}>Delete</button>}</td>
                 )}
               </tr>
             ))}
@@ -85,6 +90,7 @@ export function UsersPage() {
 
 /** An administrator gives a person a new password. Their sessions end; they sign in with the new one. */
 function SetPasswordForm({ user, onClose }: { user: UserView; onClose: () => void }) {
+  const min = useAuth().me?.password?.minLength ?? 12;
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -107,10 +113,10 @@ function SetPasswordForm({ user, onClose }: { user: UserView; onClose: () => voi
       ) : (
         <>
           {error && <div className="error" role="alert">{error}</div>}
-          <div className="field"><label htmlFor="sp-pw">New password</label><PasswordInput id="sp-pw" autoComplete="new-password" required minLength={12} value={password} onChange={(e) => setPassword(e.target.value)} /><span className="hint">At least 12 characters, including a letter and a digit.</span></div>
-          <div className="field"><label htmlFor="sp-pw2">Type it again</label><PasswordInput id="sp-pw2" autoComplete="new-password" required minLength={12} value={again} onChange={(e) => setAgain(e.target.value)} /></div>
+          <div className="field"><label htmlFor="sp-pw">New password</label><PasswordInput id="sp-pw" autoComplete="new-password" required minLength={min} value={password} onChange={(e) => setPassword(e.target.value)} /><span className="hint">At least {min} characters, including a letter and a digit.</span></div>
+          <div className="field"><label htmlFor="sp-pw2">Type it again</label><PasswordInput id="sp-pw2" autoComplete="new-password" required minLength={min} value={again} onChange={(e) => setAgain(e.target.value)} /></div>
           <div className="row" style={{ gap: 8 }}>
-            <Button busy={busy} disabled={busy || password.length < 12 || !again}>Set password</Button>
+            <Button busy={busy} disabled={busy || password.length < min || !again}>Set password</Button>
             <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
           </div>
         </>
@@ -164,6 +170,7 @@ function UserRolesForm({ user, roles, onClose, onSaved }: { user: UserView; role
 }
 
 function CreateUserForm({ roles, onCreated }: { roles: RoleView[]; onCreated: () => void }) {
+  const min = useAuth().me?.password?.minLength ?? 12;
   const [form, setForm] = useState({ email: '', displayName: '', password: '', role: 'agent' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -190,8 +197,8 @@ function CreateUserForm({ roles, onCreated }: { roles: RoleView[]; onCreated: ()
       <div className="field"><label htmlFor="nu-email">Email</label><input id="nu-email" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
       <div className="field">
         <label htmlFor="nu-pw">Initial password</label>
-        <PasswordInput id="nu-pw" autoComplete="new-password" required minLength={12} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-        <span className="hint">At least 12 characters, including a letter and a digit.</span>
+        <PasswordInput id="nu-pw" autoComplete="new-password" required minLength={min} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+        <span className="hint">At least {min} characters, including a letter and a digit.</span>
       </div>
       <SelectField label="Role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} options={roles.map((r) => ({ value: r.key, label: r.name }))} />
       <button className="btn" disabled={busy}>{busy ? 'Creating…' : 'Create user'}</button>

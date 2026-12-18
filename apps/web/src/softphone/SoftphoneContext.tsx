@@ -33,6 +33,11 @@ export function useSharedSoftphone(): Softphone {
   return sp;
 }
 
+/** The softphone if this screen has one (people who can make calls), else null. */
+export function useOptionalSoftphone(): Softphone | null {
+  return useContext(Ctx);
+}
+
 export function useTranscript(): Transcription {
   const t = useContext(TranscriptCtx);
   if (!t) throw new Error('useTranscript needs SoftphoneProvider');

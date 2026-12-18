@@ -7,6 +7,7 @@ import { Database, newId, Row, SqlRunner } from '../database/database';
 import { OutboxService } from '../events/outbox.service';
 import { assertSubset, resolveRoles, userPermissions } from '../rbac/rbac';
 import { CreateUserDto, ListQueryDto, SetPasswordDto, UpdateUserDto } from './dto/users.dto';
+import { assertPasswordRule, readPolicy } from '../auth/policy';
 
 const USER_COLS = `u.id, u.email, u.display_name, u.status, u.team_id, u.last_login_at, u.created_at`;
 
@@ -49,12 +50,13 @@ export class UsersService {
   async create(actor: AuthUser, dto: CreateUserDto, ctx: RequestContext) {
     const hash = await hashPassword(dto.password);
     return this.db.withTenant(actor.tenantId, async (tx) => {
+      assertPasswordRule(await readPolicy(tx), dto.password);
       const roles = await resolveRoles(tx, dto.roles);
       assertSubset(actor, roles.permissions, 'assign these roles');
       if (dto.teamId) await this.assertTeam(tx, dto.teamId);
       const id = newId();
       await tx.execute(
-        `INSERT INTO users (id, tenant_id, email, display_name, password_hash, team_id) VALUES (:id, :tenantId, :e, :n, :h, :team)`,
+        `INSERT INTO users (id, tenant_id, email, display_name, password_hash, password_changed_at, team_id) VALUES (:id, :tenantId, :e, :n, :h, UTC_TIMESTAMP(3), :team)`,
         { id, e: dto.email.trim().toLowerCase(), n: dto.displayName.trim(), h: hash, team: dto.teamId ?? null },
       );
       await this.setRoles(tx, id, roles.ids);
@@ -89,9 +91,23 @@ export class UsersService {
       const existing = await tx.query(`SELECT id FROM users WHERE tenant_id = :tenantId AND id = :id AND deleted_at IS NULL FOR UPDATE`, { id });
       if (!existing.length) throw new NotFoundException('User not found');
       assertSubset(actor, await userPermissions(tx, id), 'set this user\'s password');
-      await tx.execute(`UPDATE users SET password_hash = :h, failed_login_count = 0, locked_until = NULL WHERE tenant_id = :tenantId AND id = :id`, { id, h: hash });
+      assertPasswordRule(await readPolicy(tx), dto.password);
+      await tx.execute(`UPDATE users SET password_hash = :h, password_changed_at = UTC_TIMESTAMP(3), failed_login_count = 0, locked_until = NULL WHERE tenant_id = :tenantId AND id = :id`, { id, h: hash });
       await tx.execute(`UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND user_id = :id AND revoked_at IS NULL`, { id });
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'user.password_set', entityType: 'user', entityId: id }, ctx);
+    });
+  }
+
+  /** Ends every session of a person (a lost laptop or phone). They can sign in again with their password. */
+  async signOutEverywhere(actor: AuthUser, id: string, ctx: RequestContext): Promise<{ ended: number }> {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      const existing = await tx.query(`SELECT id FROM users WHERE tenant_id = :tenantId AND id = :id AND deleted_at IS NULL FOR UPDATE`, { id });
+      if (!existing.length) throw new NotFoundException('User not found');
+      if (id !== actor.userId) assertSubset(actor, await userPermissions(tx, id), 'sign this user out');
+      const [{ n }] = await tx.query(`SELECT COUNT(DISTINCT family_id) AS n FROM refresh_tokens WHERE tenant_id = :tenantId AND user_id = :id AND revoked_at IS NULL AND rotated_at IS NULL AND expires_at > UTC_TIMESTAMP(3)`, { id });
+      await tx.execute(`UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND user_id = :id AND revoked_at IS NULL`, { id });
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'user.signed_out_everywhere', entityType: 'user', entityId: id, metadata: { sessions: Number(n) } }, ctx);
+      return { ended: Number(n) };
     });
   }
 

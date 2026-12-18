@@ -12,6 +12,8 @@ type Fetch = typeof fetch;
 
 export class ApiClient {
   private accessToken: string | null = null;
+  /** when the session was last renewed (signing in counts); the inactivity guard renews it while someone is working */
+  lastRenewedAt = 0;
   private refreshing: Promise<boolean> | null = null;
   onSessionExpired?: () => void;
 
@@ -19,6 +21,7 @@ export class ApiClient {
 
   setAccessToken(token: string | null) {
     this.accessToken = token;
+    if (token) this.lastRenewedAt = Date.now();
   }
 
   get isAuthenticated() {
@@ -63,7 +66,7 @@ export class ApiClient {
           return false;
         }
         const data = (await res.json()) as { accessToken: string };
-        this.accessToken = data.accessToken;
+        this.setAccessToken(data.accessToken);
         return true;
       } catch {
         return false;

@@ -43,6 +43,13 @@ export class UsersController {
     return this.users.setPassword(user, id, dto, ctx);
   }
 
+  @Post(':id/sign-out')
+  @HttpCode(200)
+  @RequirePermissions('users:manage')
+  signOut(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @ReqContext() ctx: RequestContext) {
+    return this.users.signOutEverywhere(user, id, ctx);
+  }
+
   @Patch(':id')
   @RequirePermissions('users:manage')
   update(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto, @ReqContext() ctx: RequestContext) {
