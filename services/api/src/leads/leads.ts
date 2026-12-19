@@ -17,6 +17,7 @@ import { DispositionsService } from './dispositions';
 import { IntegrationsService } from '../integrations/integrations';
 import { csvCell, LeadFileError, LeadRow, MAX_LEAD_FILE_BYTES, readLeadFile } from './lead-file';
 import { normalizeMobile } from './phone';
+import { customerView } from './customer-view';
 
 const XLSX_CSV_NOTE = 'Columns: Name, Phone (required); Email, Company, Source, Remarks (optional). .xlsx or .csv, up to 5000 rows.';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -337,6 +338,11 @@ export class LeadsService {
     });
   }
 
+  /** Calls, chats and callbacks with this customer, in one place. */
+  overview(actor: AuthUser, id: string) {
+    return this.db.withTenant(actor.tenantId, async (tx) => customerView(tx, await this.load(tx, actor, id)));
+  }
+
   addNumber(actor: AuthUser, id: string, dto: LeadNumberDto, ctx: RequestContext) {
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const lead = await this.load(tx, actor, id, true);
@@ -420,6 +426,9 @@ export class LeadsController {
 
   @Patch(':id') @RequirePermissions('contacts:read')
   update(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateLeadDto, @ReqContext() ctx: RequestContext) { return this.svc.update(u, id, dto, ctx); }
+
+  @Get(':id/overview') @RequirePermissions('contacts:read')
+  overview(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.overview(u, id); }
 
   @Get(':id/numbers') @RequirePermissions('contacts:read')
   numbers(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.numbers(u, id); }

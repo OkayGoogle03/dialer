@@ -150,6 +150,17 @@ export interface LeadView {
 
 export interface LeadHistoryEntry { id: string; kind: string; userName: string | null; summary: string; createdAt: string }
 export interface LeadDetail extends LeadView { history: LeadHistoryEntry[] }
+export interface CustomerViewItem { kind: "call" | "chat" | "callback"; id: string; at: string; summary: string }
+/** Calls, chats and callbacks with one customer, gathered for the lead screen. */
+export interface CustomerView {
+  days: number;
+  calls: { total: number; answered: number; missedIncoming: number; talkSeconds: number };
+  chats: { total: number; rated: number; averageRating: number | null };
+  callbacks: { pending: number };
+  firstContact: string | null;
+  lastContact: string | null;
+  recent: CustomerViewItem[];
+}
 export interface LeadPage { items: LeadView[]; total: number; page: number; pageSize: number }
 export interface LeadImportResult { total: number; created: number; duplicates: number; invalid: number; errors: { row: number; reason: string }[] }
 
