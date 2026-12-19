@@ -7,6 +7,7 @@ import { errText, Notice } from '../components/kit';
 import { statusLabel } from './LeadDetail';
 import { WorkflowRules } from './WorkflowRules';
 import { t as tr } from '../i18n';
+import { plural } from '../i18n';
 
 const TABS = [{ key: 'campaigns', label: tr('Campaigns') }, { key: 'dispositions', label: tr('Call outcomes') }, { key: 'skills', label: tr('Skills') }] as const;
 const TYPE_HELP: Record<string, string> = {
@@ -346,7 +347,7 @@ function Skills({ manage }: { manage: boolean }) {
       {skills && skills.length === 0 && <p className="hint">{tr('No skills yet.')}</p>}
       {skills?.map((s) => (
         <Card key={s.id} title={s.name}>
-          <p className="hint" style={{ margin: '0 0 6px' }}>{s.agentIds.length}{' '}{tr('agent')}{s.agentIds.length === 1 ? '' : 's'}{' '}{tr('with this skill')}</p>
+          <p className="hint" style={{ margin: '0 0 6px' }}>{s.agentIds.length}{' '}{tr('agent')}{plural(s.agentIds.length)}{' '}{tr('with this skill')}</p>
           <div className="checks">
             {users.map((u) => <label key={u.id}><input type="checkbox" disabled={!manage} checked={s.agentIds.includes(u.id)} onChange={() => void toggle(s, u.id)} /> {u.displayName}</label>)}
           </div>
@@ -368,7 +369,7 @@ function QueueCard({ name, q, onClose }: { name: string; q: CampaignQueue; onClo
         <div className="stat"><div className="hint">{tr('Waiting between attempts')}</div><div className="stat-value">{q.waiting}</div></div>
         <div className="stat off"><div className="hint">{tr('Held back: Do Not Call')}</div><div className="stat-value">{q.blockedByDnc}</div></div>
       </div>
-      <p className="hint">{total}{' '}{tr('lead')}{total === 1 ? '' : 's'}: {Object.entries(q.byStatus).map(([k, v]) => `${statusLabel(k)} ${v}`).join(' · ') || tr('none yet')}</p>
+      <p className="hint">{total}{' '}{tr('lead')}{plural(total)}: {Object.entries(q.byStatus).map(([k, v]) => `${statusLabel(k)} ${v}`).join(' · ') || tr('none yet')}</p>
       <Button size="small" variant="secondary" onClick={onClose}>{tr('Close')}</Button>
     </Card>
   );

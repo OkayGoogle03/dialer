@@ -67,17 +67,17 @@ export function ResultsOverview({ admin }: { admin: boolean }) {
       </div>
       <div className="dash-main">
         <Card title={t('Calls per day · last {days} days', { days: data.days })}>
-          <LineChart labels={chart.labels} series={[{ name: t('Success'), color: GREEN, points: chart.success }, { name: t('Not success'), color: RED, points: chart.notSuccess }]} />
+          <LineChart empty={t('No data in this period yet.')} labels={chart.labels} series={[{ name: t('Success'), color: GREEN, points: chart.success }, { name: t('Not success'), color: RED, points: chart.notSuccess }]} />
         </Card>
         <Card title={t('Call results')}>
           <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
-            <DonutChart size={168} centerLabel="rows" segments={[{ label: t('Success'), value: success, color: GREEN }, { label: t('Not success'), value: notSuccess, color: RED }, { label: t('To do'), value: todo, color: ORANGE }]} />
+            <DonutChart size={168} centerLabel={t('rows')} segments={[{ label: t('Success'), value: success, color: GREEN }, { label: t('Not success'), value: notSuccess, color: RED }, { label: t('To do'), value: todo, color: ORANGE }]} />
           </div>
         </Card>
       </div>
       <div className="dash-two">
-        <Card title={t('By process')}><StackedBars rows={data.byProcess.map((p) => ({ name: p.name, a: p.success, b: p.notSuccess }))} aLabel="Success" bLabel="Not success" aColor={GREEN} bColor={RED} /></Card>
-        <Card title={t('By service provider')}><StackedBars rows={data.byProvider.map((p) => ({ name: p.name, a: p.success, b: p.notSuccess }))} aLabel="Success" bLabel="Not success" aColor={GREEN} bColor={RED} /></Card>
+        <Card title={t('By process')}><StackedBars empty={t('No data in this period yet.')} rows={data.byProcess.map((p) => ({ name: p.name, a: p.success, b: p.notSuccess }))} aLabel={t('Success')} bLabel={t('Not success')} aColor={GREEN} bColor={RED} /></Card>
+        <Card title={t('By service provider')}><StackedBars empty={t('No data in this period yet.')} rows={data.byProvider.map((p) => ({ name: p.name, a: p.success, b: p.notSuccess }))} aLabel={t('Success')} bLabel={t('Not success')} aColor={GREEN} bColor={RED} /></Card>
       </div>
       <Card title={t('Recent activity')}>
         <DataTable rows={data.recent} rowKey={(r) => r.id} empty={t('No calls placed from a call list yet.')}

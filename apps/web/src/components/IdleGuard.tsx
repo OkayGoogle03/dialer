@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { useOptionalSoftphone } from '../softphone/SoftphoneContext';
 import { t } from '../i18n';
+import { plural } from '../i18n';
 
 const KEY = 'dialer.lastActive';
 export const IDLE_FLAG = 'dialer.signedOutIdle';
@@ -55,7 +56,7 @@ export function IdleGuard() {
   if (left === null) return null;
   return (
     <div className="idle-warning" role="alert">
-      <Alert>{t('You will be signed out in')}{' '}{left}{' '}{t('second')}{left === 1 ? '' : 's'}{' '}{t('because nothing has happened for a while. Move the mouse or press a key to stay signed in.')}</Alert>
+      <Alert>{t('You will be signed out in')}{' '}{left}{' '}{t('second')}{plural(left)}{' '}{t('because nothing has happened for a while. Move the mouse or press a key to stay signed in.')}</Alert>
     </div>
   );
 }

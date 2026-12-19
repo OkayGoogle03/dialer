@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { t } from '../i18n';
+import { plural } from '../i18n';
 import { useSearchParams } from 'react-router-dom';
 import { Alert, Badge, Button, Card, DataTable, PageHeader, TextField, confirmDialog } from '@dialer/ui';
 import { api, DncHistoryEntry, DncImportResult, DncPage as DncList, Eligibility, saveBlob } from '../api/client';
@@ -100,7 +101,7 @@ function Numbers({ manage }: { manage: boolean }) {
       />
       {data && data.total > 0 && (
         <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
-          <span className="hint">{data.total}{' '}{t('number')}{data.total === 1 ? '' : 's'}{' '}{t('· page')}{' '}{page}{' '}{t('of')}{' '}{pages}</span>
+          <span className="hint">{data.total}{' '}{t('number')}{plural(data.total)}{' '}{t('· page')}{' '}{page}{' '}{t('of')}{' '}{pages}</span>
           <div className="row">
             <Button size="small" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('Previous')}</Button>
             <Button size="small" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>{t('Next')}</Button>

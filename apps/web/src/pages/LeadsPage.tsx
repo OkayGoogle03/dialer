@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { t } from '../i18n';
+import { plural } from '../i18n';
 import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField } from '@dialer/ui';
 import { api, CampaignView, LEAD_STATUSES, LeadImportResult, LeadPage, LeadView, saveBlob, UserView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -94,7 +95,7 @@ export function LeadsPage() {
       />
       {data && data.total > 0 && (
         <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
-          <span className="hint">{data.total}{' '}{t('lead')}{data.total === 1 ? '' : 's'}{' '}{t('· page')}{' '}{page}{' '}{t('of')}{' '}{pages}</span>
+          <span className="hint">{data.total}{' '}{t('lead')}{plural(data.total)}{' '}{t('· page')}{' '}{page}{' '}{t('of')}{' '}{pages}</span>
           <div className="row">
             <Button size="small" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('Previous')}</Button>
             <Button size="small" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>{t('Next')}</Button>

@@ -1224,4 +1224,6 @@ export const hi: Record<string, string> = {
   'Chats are waiting and no agent has the chat inbox open': 'चैट प्रतीक्षा में हैं और किसी एजेंट ने चैट इनबॉक्स नहीं खोला है',
   'Still on break': 'अभी ब्रेक पर',
   'No team': 'कोई टीम नहीं',
+  'Today': 'आज',
+  'No data in this period yet.': 'इस अवधि का अभी कोई डेटा नहीं।',
 };

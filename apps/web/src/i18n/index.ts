@@ -33,3 +33,6 @@ export function rememberLanguage(lang: Language, reload = true) {
 }
 
 export const languageNames: Record<Language, string> = { en: 'English', hi: 'हिन्दी' };
+
+/** The English plural ending. Other languages here keep the same word, so they get nothing. */
+export const plural = (n: number): string => (language === 'en' && n !== 1 ? 's' : '');

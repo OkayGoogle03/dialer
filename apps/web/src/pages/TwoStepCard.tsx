@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { t } from '../i18n';
+import { plural } from '../i18n';
 import { QrImage } from '../components/QrImage';
 import { Alert, Button, Card, TextField } from '@dialer/ui';
 import { api } from '../api/client';
@@ -69,7 +70,7 @@ export function TwoStepCard() {
       )}
       {!codes && status?.enabled && (
         <>
-          <p style={{ margin: 0 }}><b>{t('On.')}</b> <span className="hint">{status.recoveryCodesLeft}{' '}{t('recovery code')}{status.recoveryCodesLeft === 1 ? '' : 's'}{' '}{t('left.')}</span></p>
+          <p style={{ margin: 0 }}><b>{t('On.')}</b> <span className="hint">{status.recoveryCodesLeft}{' '}{t('recovery code')}{plural(status.recoveryCodesLeft)}{' '}{t('left.')}</span></p>
           {mode === null && <div className="row"><Button variant="secondary" onClick={() => setMode('renew')}>{t('New recovery codes')}</Button><Button variant="secondary" onClick={() => setMode('off')}>{t('Turn off')}</Button></div>}
           {mode === 'renew' && (
             <form className="stack" onSubmit={renew} noValidate style={{ maxWidth: 420 }}>
