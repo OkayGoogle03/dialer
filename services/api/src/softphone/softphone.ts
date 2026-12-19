@@ -1,3 +1,4 @@
+import { callerIdUri, pickCallerId } from './caller-id';
 import { Inject } from '@nestjs/common';
 import { dncKey, findBlock, logBlockedCall } from '../leads/eligibility';
 import { applyCallEvent } from '../agent/agent-state';
@@ -376,15 +377,17 @@ export class SoftphoneService {
         await logBlockedCall(this.db, actor.tenantId, actor.userId, key, block, 'softphone');
         throw new ForbiddenException({ code: block.code === 'dnc' ? 'DO_NOT_CALL' : 'CONSENT_WITHDRAWN', message: `${block.reason}. This call was not placed.` });
       }
+      const callerId = await pickCallerId(tx, n.dialed.slice(0, 32));
       const id = newId();
       await tx.execute(
         `INSERT INTO call_sessions (id, tenant_id, direction, status, from_number, to_number, user_id, correlation_id, metadata)
          VALUES (:id, :tenantId, 'outbound', 'initiated', :from, :to, :me, :cid, :meta)`,
         { id, from: acct.sip_id.slice(0, 32), to: n.dialed.slice(0, 32), me: actor.userId, cid: ctx.correlationId ?? null,
-          meta: JSON.stringify({ source: 'softphone', accountId: acct.id, callServerId: acct.server_id, prefix, entered: dto.destination.slice(0, 32), process, ...extraMeta }) });
+          meta: JSON.stringify({ source: 'softphone', accountId: acct.id, callServerId: acct.server_id, prefix, entered: dto.destination.slice(0, 32), process, ...(callerId ? { callerId } : {}), ...extraMeta }) });
       await this.outbox.enqueue(tx, actor.tenantId, 'call.created', { call_id: id, direction: 'outbound', from: acct.sip_id.slice(0, 32), to: n.dialed.slice(0, 32), user_id: actor.userId, campaign_id: null, queue_id: null });
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'softphone.call_placed', entityType: 'call_session', entityId: id, metadata: { prefix, processId: process?.id ?? null } }, ctx);
-      return { callId: id, dialed: n.dialed, prefix, target: `sip:${n.dialed}@${acct.sip_realm || acct.host}` };
+      const host = acct.sip_realm || acct.host;
+      return { callId: id, dialed: n.dialed, prefix, target: `sip:${n.dialed}@${host}`, ...(callerId ? { callerId, callerIdUri: callerIdUri(callerId, host) } : {}) };
     }
   }
 

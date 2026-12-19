@@ -23,6 +23,8 @@ Modules with their screens (`apps/web/src/components/navModel.tsx`): Dashboard Â
 | 14 | Chat bot, chat files, late-chat pass-back, customer rating of calls, saved selections and report designs | 0032 |
 | 15 | Several numbers for one lead | 0033 |
 | 16 | Automatic rules after an outcome | 0034 |
+| 17 | Personal choices (dashboard cards, language) | 0035 |
+| 18 | Caller ID numbers and mode | 0036 |
 
 ## Dialing rules and skills (migration 0026)
 - On a campaign (Campaigns, Edit, Dialing rules): most attempts in all, most attempts in a day, days allowed after the first attempt, minutes to wait between attempts, and what a lead becomes when the limits are used up (Expired or Failed). Every rule is optional; a campaign with none behaves as before.
@@ -106,6 +108,8 @@ Run in order, only with the owner's approval: `0016`, `0017`, `0018`, `0019` (`p
 - **With this customer** (no table): the lead screen shows the customer's calls (on the main or any other number), chats (started with one of their numbers or their e-mail address) and callbacks for the last 365 days: totals, talk time, missed incoming calls, chat ratings, first and last contact, and the 15 most recent items. The text holds no phone numbers, so hiding numbers still holds. Agents see it only for their own leads.
 - **Next number offered** (no table): after the outcome No Answer, Busy or Invalid Number is saved in the Agent Console, and the lead has another number that has not been dialled in this visit, the console keeps the lead open and offers the next number ("Call it" / "Not now"). Numbers are offered in the order kept, the main number counting as tried. The agent presses Call, so nothing is dialled by itself. "Save and next lead" skips the offer. Which numbers were tried is kept on the screen only.
 - **Automatic rules** (migration 0034): on Call Outcomes, an administrator adds rules of the form "when the outcome is X, then do Y": plan a callback after 1 to 168 hours, change the lead's status, or tell the supervisors (the message shows in the Needs attention strip with a Done button). Rules run in the same step as the saved outcome, in the order they were made, and each is written to the lead's history. A callback rule does nothing when the agent already chose a callback time. Rules never start other rules. Up to 30 per company; they can be switched off or deleted.
+- **Customised dashboard** (migration 0035): a Customise button on the dashboard lets each person show or hide cards and move them. It is kept per person on the server (table `user_preferences`, which also holds their language). Cards a person may not see never appear, whatever is saved.
+- **Caller ID** (migration 0036): Administration â†’ Caller ID holds the company's numbers (up to 20) and a mode: off, same customer same number, or take turns. When a call is created the server picks the number, saves it with the call (`callerId`), and the softphone sends it as a `P-Preferred-Identity` header. This is a request: the call server and carrier decide whether the customer sees it, and this has not been tested against a call server.
 - **Install as an app**: a web manifest and icons let Chrome and Edge install the web app.
 
 ## Not built

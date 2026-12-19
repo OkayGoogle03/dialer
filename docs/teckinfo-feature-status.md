@@ -107,7 +107,7 @@ Not built: deterministic and Gen-AI voice bots; deterministic and LLM email resp
 | Skill-based dialing | Built | Skills; a campaign can need one |
 | Centralized lead uploader | Built | Leads and Call Lists import |
 | Pacing ratio | Not built | Only for predictive modes |
-| Dynamic or sticky caller ID | Not built | |
+| Dynamic or sticky caller ID | Partly | App side built: a list of the company's numbers, "same customer, same number" or "take turns", sent with each call as a request (P-Preferred-Identity). Not tested against a call server: whether the customer sees it depends on the server and carrier |
 | C-SAT on call | Partly | The customer's rating (1 to 5) written down by the agent or a supervisor, with a report; not asked by the call server's IVR |
 | Advanced dialing rules | Built | See the next table |
 | Do not call management | Built | Enforced on the server for every call |
@@ -201,7 +201,7 @@ Built: a page for a TV with no menus, refreshing every 8 seconds, with figures, 
 | Export in multiple formats | Built | CSV, Excel, print to PDF |
 | Design your own dump reports | Partly | Choose a report, its columns, filters and period, keep it under a name; CSV of the columns shown. No free-form designer |
 | Scheduled and emailed reports | Not built | Needs a mail account |
-| Customized dashboards | Partly | Fixed dashboard and Supervisor Console |
+| Customized dashboards | Built | Each person shows, hides and orders their dashboard cards, kept on the server for every device; Supervisor Console is fixed |
 
 ## Not software
 

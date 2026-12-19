@@ -335,8 +335,11 @@ export function useSoftphone() {
   useEffect(() => { if (account && uaKey(account) !== keyRef.current && !callRef.current.callId) void startUa(account); }, [accountId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Dials what the server returned (prefix already applied) and wires the call events. */
-  const startCall = useCallback(async (placed: { callId: string; dialed: string; prefix: string; target: string }) => {
+  const startCall = useCallback(async (placed: { callId: string; dialed: string; prefix: string; target: string; callerIdUri?: string | null }) => {
+    // the number the company wants this customer to see: a request to the call server, which decides whether to show it
+    const extraHeaders = placed.callerIdUri ? [`P-Preferred-Identity: <${placed.callerIdUri}>`] : undefined;
     const s = await ua.current.call(placed.target, {
+      ...(extraHeaders ? { extraHeaders } : {}),
       mediaConstraints: mediaConstraints(), rtcOfferConstraints: { offerToReceiveAudio: true }, pcConfig: rtcConfig(),
       eventHandlers: { peerconnection: (e: { peerconnection: RTCPeerConnection }) => attachRemoteAudio(e.peerconnection) },
     });
@@ -348,7 +351,7 @@ export function useSoftphone() {
     if (!acct || !ua.current || reg !== 'registered') { setError('Not registered with the call server yet.'); return; }
     setError(null);
     try {
-      const placed = await api.post<{ callId: string; dialed: string; prefix: string; target: string }>('/softphone/calls', { accountId: acct.id, destination, ...choice });
+      const placed = await api.post<{ callId: string; dialed: string; prefix: string; target: string; callerIdUri?: string | null }>('/softphone/calls', { accountId: acct.id, destination, ...choice });
       await startCall(placed);
     } catch (e) { setError(errText(e, 'Could not place the call')); }
   }, [reg, startCall]);
@@ -372,7 +375,7 @@ export function useSoftphone() {
       }
     }
     try {
-      const placed = await api.post<{ callId: string; dialed: string; prefix: string; target: string; accountId: string }>(`/call-lists/${listId}/items/${item.id}/call`);
+      const placed = await api.post<{ callId: string; dialed: string; prefix: string; target: string; accountId: string; callerIdUri?: string | null }>(`/call-lists/${listId}/items/${item.id}/call`);
       if (placed.accountId !== accountRef.current?.id) {
         api.patch(`/softphone/calls/${placed.callId}`, { status: 'failed', cause: 'Softphone is registered with a different SIP account' }).catch(() => undefined);
         setError('The softphone switched accounts while placing the call. Please press Call again.');

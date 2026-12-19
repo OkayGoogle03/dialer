@@ -51,6 +51,7 @@ export const MODULES: NavModule[] = [
     { to: '/call-servers', label: 'Call Servers', perm: 'master_data:read' },
     { to: '/call-servers?tab=sip', label: 'SIP Accounts', perm: 'call_servers:manage' },
     { to: '/call-servers?tab=prefixes', label: 'Dial Prefixes', perm: 'call_servers:manage' },
+    { to: '/caller-id', label: 'Caller ID', perm: 'tenant:manage' },
   ] },
   { id: 'admin', label: 'Administration', icon: <UserCog size={I} />, items: [
     { to: '/users', label: 'Users', perm: 'users:read' },
