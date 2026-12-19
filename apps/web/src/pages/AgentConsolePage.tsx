@@ -7,7 +7,8 @@ import { errText, Notice } from '../components/kit';
 import { useSharedSoftphone } from '../softphone/SoftphoneContext';
 import { useShownNumber } from '../lib/mask';
 import { statusLabel } from './LeadDetail';
-import { LeadNumbers } from './LeadNumbers';
+import { ExtraNumber, LeadNumbers } from './LeadNumbers';
+import { MAIN_NUMBER, offersNextNumber, pickNextNumber } from './nextNumber';
 import { TranscriptPanel } from '../transcription/TranscriptPanel';
 
 const STATE_LABEL: Record<string, string> = { logged_out: 'Logged out', available: 'Available', ringing: 'Ringing', in_call: 'In call', after_call_work: 'After-call work', break: 'On break', offline: 'Offline' };
@@ -36,6 +37,12 @@ export function AgentConsolePage() {
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
+  // numbers of this lead already dialled (the main number counts as tried: that is the one a lead is first called on), and the offer of the next one
+  const [tried, setTried] = useState<Set<string>>(new Set([MAIN_NUMBER]));
+  const [offer, setOffer] = useState<(ExtraNumber & { position: number }) | null>(null);
+  const [wrapKey, setWrapKey] = useState(0);
+  const markTried = (id: string) => setTried((t) => new Set(t).add(id));
+  useEffect(() => { setTried(new Set([MAIN_NUMBER])); setOffer(null); }, [current?.lead.id]);
 
   // the server decides the state (it follows the call server's events), so this screen only shows it and asks again every few seconds
   const loadState = useCallback(() => api.get<AgentStateView>('/agent/state').then(setAgent).catch(() => undefined), []);
@@ -67,7 +74,13 @@ export function AgentConsolePage() {
     try { const lead = await api.get<NextLead['lead']>(`/leads/${current.lead.id}`); setCurrent({ ...current, lead }); } catch { /* the lead may have been given to someone else */ }
   }
 
-  const done = async (msg: string, next: boolean) => {
+  const done = async (msg: string, next: boolean, code?: string) => {
+    // no answer, busy or an invalid number: when the lead has another number nobody has dialled, offer it instead of closing the lead
+    if (!next && current && offersNextNumber(code)) {
+      const numbers = await api.get<ExtraNumber[]>(`/leads/${current.lead.id}/numbers`).catch(() => [] as ExtraNumber[]);
+      const nxt = pickNextNumber(numbers, tried);
+      if (nxt) { setNotice(msg); setOffer(nxt); setWrapKey((k) => k + 1); await loadState(); await refreshLead(); return; }
+    }
     setNotice(msg); setCurrent(null); await loadState();
     if (next) await fetchNext(auto);
   };
@@ -113,14 +126,21 @@ export function AgentConsolePage() {
       {countdown !== null && current && (
         <Alert tone="success">Calling {current.lead.name} in {countdown} seconds. <Button size="small" variant="secondary" onClick={() => setCountdown(null)}>Cancel</Button></Alert>
       )}
+      {offer && current && (
+        <Alert tone="success">
+          That number did not work out. The next number for {current.lead.name} is {offer.position}. {offer.phone}{offer.label ? ` (${offer.label})` : ''}.{' '}
+          <Button size="small" disabled={sp.reg !== 'registered' || inCall} onClick={() => { const o = offer; setOffer(null); markTried(o.id); void dialTo(sp, !!me?.maskNumbers, { leadId: current.lead.id, numberId: o.id }, o.phone); }}>Call it</Button>{' '}
+          <Button size="small" variant="secondary" onClick={() => setOffer(null)}>Not now</Button>
+        </Alert>
+      )}
       <Inbound sp={sp} />
       <TranscriptPanel />
 
       {current ? (
         <div className="dash">
           <Customer lead={current.lead} />
-          <CallPanel sp={sp} lead={current.lead} />
-          <WrapUp current={current} inCall={inCall} onSaved={done} onChanged={refreshLead} onError={setError} />
+          <CallPanel sp={sp} lead={current.lead} onDialed={markTried} />
+          <WrapUp key={wrapKey} current={current} inCall={inCall} onSaved={done} onChanged={refreshLead} onError={setError} />
           {current.campaign?.script && <Card title={`Script: ${current.campaign.name}`}><div style={{ whiteSpace: 'pre-wrap' }}>{current.campaign.script}</div></Card>}
           <History lead={current.lead} />
         </div>
@@ -156,7 +176,7 @@ async function dialTo(sp: ReturnType<typeof useSharedSoftphone>, hidden: boolean
   await sp.dial(number);
 }
 
-function CallPanel({ sp, lead }: { sp: ReturnType<typeof useSharedSoftphone>; lead: NextLead['lead'] }) {
+function CallPanel({ sp, lead, onDialed }: { sp: ReturnType<typeof useSharedSoftphone>; lead: NextLead['lead']; onDialed: (id: string) => void }) {
   const { me } = useAuth();
   const shown = useShownNumber();
   const c = sp.call;
@@ -174,19 +194,19 @@ function CallPanel({ sp, lead }: { sp: ReturnType<typeof useSharedSoftphone>; le
       {sp.error && <Alert>{sp.error}</Alert>}
       {c.note && c.state === 'idle' && <p className="hint">{c.note}</p>}
       <div className="row" style={{ marginTop: 10 }}>
-        {c.state === 'idle' && <Button disabled={!canDial} onClick={() => void dialTo(sp, !!me?.maskNumbers, { leadId: lead.id }, lead.phone)}>Call {lead.phone}</Button>}
+        {c.state === 'idle' && <Button disabled={!canDial} onClick={() => { onDialed(MAIN_NUMBER); void dialTo(sp, !!me?.maskNumbers, { leadId: lead.id }, lead.phone); }}>Call {lead.phone}</Button>}
         {c.state === 'incoming' && <Button onClick={sp.answer}>Answer</Button>}
         {c.state === 'in_call' && <Button variant="secondary" onClick={sp.mute}>{c.muted ? 'Unmute' : 'Mute'}</Button>}
         {c.state === 'in_call' && <Button variant="secondary" onClick={sp.hold}>{c.held ? 'Resume' : 'Hold'}</Button>}
         {c.state !== 'idle' && <Button variant="danger" onClick={sp.hangup}>Hang up</Button>}
       </div>
-      {c.state === 'idle' && <LeadNumbers leadId={lead.id} callDisabled={!canDial} onCall={(n) => void dialTo(sp, !!me?.maskNumbers, { leadId: lead.id, numberId: n.id }, n.phone)} />}
+      {c.state === 'idle' && <LeadNumbers leadId={lead.id} callDisabled={!canDial} onCall={(n) => { onDialed(n.id); void dialTo(sp, !!me?.maskNumbers, { leadId: lead.id, numberId: n.id }, n.phone); }} />}
       {c.state === 'idle' && sp.reg !== 'registered' && <p className="hint">Your phone is not connected. Open the Softphone screen to see why.</p>}
     </Card>
   );
 }
 
-function WrapUp({ current, inCall, onSaved, onChanged, onError }: { current: NextLead; inCall: boolean; onSaved: (msg: string, next: boolean) => void; onChanged: () => void; onError: (m: string) => void }) {
+function WrapUp({ current, inCall, onSaved, onChanged, onError }: { current: NextLead; inCall: boolean; onSaved: (msg: string, next: boolean, code?: string) => void; onChanged: () => void; onError: (m: string) => void }) {
   const [code, setCode] = useState('');
   const [remarks, setRemarks] = useState('');
   const [when, setWhen] = useState('');
@@ -200,7 +220,7 @@ function WrapUp({ current, inCall, onSaved, onChanged, onError }: { current: Nex
     try {
       await api.post(`/leads/${current.lead.id}/disposition`, { dispositionId: chosen.id, ...(remarks.trim() ? { remarks: remarks.trim() } : {}), ...(when ? { nextFollowUpAt: new Date(when).toISOString() } : {}) });
       await api.post('/agent/state', { state: 'available' }).catch(() => undefined);
-      onSaved(`Saved: ${chosen.name}.`, next);
+      onSaved(`Saved: ${chosen.name}.`, next, chosen.code);
     } catch (e) { onError(errText(e, 'Could not save')); } finally { setBusy(false); }
   }
   async function addNote() {

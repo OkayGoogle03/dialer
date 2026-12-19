@@ -125,7 +125,7 @@ Not built: deterministic and Gen-AI voice bots; deterministic and LLM email resp
 | Time or interval-based attempts | Built (minutes between attempts) |
 | Number-based attempts, day-wise attempts | Built (attempts in all, attempts in a day) |
 | Pass filter, advanced lead selection | Built (filters and allocation on Leads, and named, saved selections, private or shared; no rules that pick leads by themselves) |
-| Phone order rule | Partly (up to four other numbers per lead, called after the main one when an agent chooses; no automatic try-next rule) |
+| Phone order rule | Built for agents (up to four other numbers per lead; after no answer, busy or an invalid number the Agent Console offers the next number, in order, and the agent decides to call it; not dialled by itself, and not in progressive auto-call) |
 
 ## IVR, blaster and outbound IVR
 
