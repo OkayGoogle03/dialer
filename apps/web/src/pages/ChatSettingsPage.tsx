@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Alert, Button, Card, PageHeader, SelectField, TextField } from '@dialer/ui';
-import type { ChatCanned, ChatSettings, ChatStats } from '@dialer/shared-types';
+import type { ChatBotNode, ChatCanned, ChatSettings, ChatStats } from '@dialer/shared-types';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
@@ -8,12 +8,39 @@ import { clock } from '../monitor/levels';
 
 const DAYS = [{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }];
 const num = (v: string) => (v.trim() === '' ? NaN : Number(v));
+const MAX_DEPTH = 3;
+const blank = (): ChatBotNode => ({ label: '', reply: '', handoff: false, children: [] });
+
+/** The bot's menu as an editable tree: options with a reply, options under them (three levels), and options that pass the chat to an agent. */
+function BotOptions({ nodes, onChange, depth = 1 }: { nodes: ChatBotNode[]; onChange: (n: ChatBotNode[]) => void; depth?: number }) {
+  const set = (i: number, patch: Partial<ChatBotNode>) => onChange(nodes.map((n, k) => (k === i ? { ...n, ...patch } : n)));
+  const move = (i: number, by: -1 | 1) => { const to = i + by; if (to < 0 || to >= nodes.length) return; const next = [...nodes]; [next[i], next[to]] = [next[to], next[i]]; onChange(next); };
+  return (
+    <div className="bot-tree">
+      {nodes.map((n, i) => (
+        <div key={i} className="bot-node stack">
+          <TextField label={depth === 1 ? 'Option the visitor can pick' : 'Option under it'} value={n.label} maxLength={80} onChange={(e) => set(i, { label: e.target.value })} />
+          <div className="field"><label htmlFor={`bot-r-${depth}-${i}`}>The bot answers</label><textarea id={`bot-r-${depth}-${i}`} rows={2} maxLength={1000} value={n.reply} onChange={(e) => set(i, { reply: e.target.value })} /></div>
+          <label className="choice"><input type="checkbox" checked={n.handoff} onChange={(e) => set(i, { handoff: e.target.checked, children: e.target.checked ? [] : n.children })} /> Then pass the chat to an agent</label>
+          {!n.handoff && depth < MAX_DEPTH && <BotOptions nodes={n.children} depth={depth + 1} onChange={(children) => set(i, { children })} />}
+          <div className="row">
+            <Button size="small" variant="secondary" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>Up</Button>
+            <Button size="small" variant="secondary" disabled={i === nodes.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>Down</Button>
+            <Button size="small" variant="danger" onClick={() => onChange(nodes.filter((_, k) => k !== i))}>Remove</Button>
+          </div>
+        </div>
+      ))}
+      {nodes.length < 12 && <div className="row"><Button size="small" variant="secondary" onClick={() => onChange([...nodes, blank()])}>{depth === 1 ? 'Add an option' : 'Add an option under this one'}</Button></div>}
+    </div>
+  );
+}
 
 /** Switch web chat on, set its hours and target, write the ready-made replies, get the line for the website, and see the figures. */
 export function ChatSettingsPage() {
   const { me } = useAuth();
   const [s, setS] = useState<ChatSettings | null>(null);
   const [canned, setCanned] = useState<{ title: string; body: string }[] | null>(null);
+  const [bot, setBot] = useState<ChatBotNode[] | null>(null);
   const [days, setDays] = useState('7');
   const [stats, setStats] = useState<ChatStats | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -22,6 +49,7 @@ export function ChatSettingsPage() {
 
   useEffect(() => {
     api.get<ChatSettings>('/chat/settings').then(setS).catch((e) => setError(errText(e, 'Could not load the settings')));
+    api.get<ChatBotNode[]>('/chat/bot').then(setBot).catch(() => setBot([]));
     api.get<ChatCanned[]>('/chat/canned').then((list) => setCanned(list.map(({ title, body }) => ({ title, body })))).catch(() => setCanned([]));
   }, []);
   useEffect(() => { api.get<ChatStats>(`/chat/stats?days=${days}`).then(setStats).catch(() => setStats(null)); }, [days]);
@@ -37,6 +65,11 @@ export function ChatSettingsPage() {
   async function saveCanned() {
     setBusy(true); setError(null); setSaved(null);
     try { await api.put('/chat/canned', { items: canned }); setSaved('Ready-made replies saved.'); } catch (err) { setError(errText(err, 'Could not save the replies')); } finally { setBusy(false); }
+  }
+
+  async function saveBot() {
+    setBusy(true); setError(null); setSaved(null);
+    try { setBot(await api.put<ChatBotNode[]>('/chat/bot', { items: bot })); setSaved('The bot\'s options are saved.'); } catch (err) { setError(errText(err, 'Could not save the bot')); } finally { setBusy(false); }
   }
 
   return (
@@ -59,6 +92,8 @@ export function ChatSettingsPage() {
               <TextField label="First reply within (seconds)" type="number" min={10} max={3600} value={s.firstReplySeconds} onChange={(e) => setS({ ...s, firstReplySeconds: num(e.target.value) })} />
               <TextField label="Most chats for one agent" type="number" min={1} max={10} value={s.maxChatsPerAgent} onChange={(e) => setS({ ...s, maxChatsPerAgent: num(e.target.value) })} />
             </div>
+            <TextField label="Pass a chat back to the queue after (seconds, 0 is off)" type="number" min={0} max={3600} value={s.escalateSeconds} hint="When an agent has not replied within this time, another agent can take the chat. At least 30 seconds." onChange={(e) => setS({ ...s, escalateSeconds: num(e.target.value) })} />
+            <label className="choice"><input type="checkbox" checked={s.botEnabled} onChange={(e) => setS({ ...s, botEnabled: e.target.checked })} /> A bot answers first, from the options below (save the options before switching it on)</label>
             <div className="row"><Button busy={busy}>Save settings</Button></div>
           </form>
         </Card>
@@ -67,6 +102,11 @@ export function ChatSettingsPage() {
         <p className="hint" style={{ margin: 0 }}>Put this line on every page where the chat button should appear, just before the closing body tag.</p>
         <textarea readOnly rows={2} value={snippet} aria-label="Line for your website" onFocus={(e) => e.currentTarget.select()} />
         <div className="row"><Button variant="secondary" onClick={() => void navigator.clipboard?.writeText(snippet)}>Copy</Button></div>
+      </Card>
+      <Card title="Chat bot options" className="stack">
+        <p className="hint" style={{ margin: 0 }}>The bot has no AI. A visitor picks an option, or writes words that match one, and gets the answer you wrote. Visitors can always ask for an agent. You can type the word <b>menu</b> to go back.</p>
+        {bot && <BotOptions nodes={bot} onChange={setBot} />}
+        <div className="row"><Button busy={busy} onClick={() => void saveBot()}>Save options</Button></div>
       </Card>
       <Card title="Ready-made replies" className="stack">
         {canned?.map((c, i) => (
@@ -92,6 +132,7 @@ export function ChatSettingsPage() {
               <div className="stat"><div className="hint">Average first reply</div><div className="stat-value">{stats.averageFirstReplySeconds === null ? '—' : clock(stats.averageFirstReplySeconds)}</div></div>
               <div className="stat ok"><div className="hint">First reply within {stats.firstReplySeconds}s</div><div className="stat-value">{stats.slaMetPercent === null ? '—' : `${stats.slaMetPercent}%`}</div></div>
               <div className="stat"><div className="hint">Average rating ({stats.rated} rated)</div><div className="stat-value">{stats.averageRating ?? '—'}</div></div>
+              {stats.escalateSeconds > 0 && <div className="stat off"><div className="hint">Passed back to the queue</div><div className="stat-value">{stats.escalated}</div></div>}
             </div>
             {stats.agents.length > 0 && (
               <ul className="mon-list">{stats.agents.map((a) => <li key={a.userId}><span>{a.name}<span className="hint"> · {a.averageFirstReplySeconds === null ? 'no reply yet' : `first reply ${clock(a.averageFirstReplySeconds)}`}{a.averageRating ? ` · rated ${a.averageRating}` : ''}</span></span><b>{a.chats}</b></li>)}</ul>

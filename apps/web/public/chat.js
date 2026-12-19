@@ -2,8 +2,9 @@
 /*
  * Chat button for a company's website. Add to the page:
  *   <script src="https://YOUR-DIALER-ADDRESS/chat.js" data-company="your-company-id" async></script>
- * It shows a button; pressing it opens the chat window (a page of the dialer, in a frame). It reads nothing from the website except
- * its address (without the part after the question mark) so the agent can see where the visitor is.
+ * It shows a button; pressing it opens the chat window (a page of the dialer, in a frame). It passes the agent: the page address (without
+ * the part after the question mark), the page title, the address of the page the visitor came from (also without the question mark), the
+ * browser language, and the values of any data-context-* attributes on the script tag, for example data-context-plan="gold".
  */
 (function () {
   var me = document.currentScript;
@@ -12,6 +13,9 @@
   var origin = new URL(me.src).origin;
   var page = location.origin + location.pathname;
   var colour = me.getAttribute('data-colour') || '#e98b35';
+  var plain = function (u) { try { var x = new URL(u); return x.origin + x.pathname; } catch { return ''; } };
+  var context = {};
+  Array.prototype.forEach.call(me.attributes, function (a) { if (a.name.indexOf('data-context-') === 0) context[a.name.slice(13)] = a.value; });
 
   var button = document.createElement('button');
   button.type = 'button';
@@ -25,7 +29,9 @@
 
   button.addEventListener('click', function () {
     var open = frame.style.display === 'none';
-    if (open && !frame.src) frame.src = origin + '/chat-embed?c=' + encodeURIComponent(company) + '&p=' + encodeURIComponent(page);
+    if (open && !frame.src) frame.src = origin + '/chat-embed?c=' + encodeURIComponent(company) + '&p=' + encodeURIComponent(page)
+      + '&t=' + encodeURIComponent((document.title || '').slice(0, 200)) + '&r=' + encodeURIComponent(document.referrer ? plain(document.referrer) : '')
+      + '&l=' + encodeURIComponent((navigator.language || '').slice(0, 20)) + (Object.keys(context).length ? '&x=' + encodeURIComponent(JSON.stringify(context)) : '');
     frame.style.display = open ? 'block' : 'none';
     button.textContent = open ? 'Close' : 'Chat';
   });

@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import type { CallServerView, Paged, SoftphoneCallView } from '../api/types';
 import { errText, statusTone } from '../components/kit';
 import { ResultsOverview } from '../components/ResultsOverview';
+import { AttentionStrip } from '../components/AttentionStrip';
 
 const ROLE_LABEL: Record<string, string> = {
   tenant_admin: 'Tenant Admin', supervisor: 'Supervisor', team_leader: 'Team Leader', agent: 'Agent', auditor: 'Auditor', billing_admin: 'Billing Admin',
@@ -24,6 +25,7 @@ export function DashboardPage() {
           <div className="hint">{me.tenant.name} · {me.roles.map((r) => ROLE_LABEL[r] ?? r).join(', ')}</div>
         </div>
       </div>
+      <AttentionStrip />
       {(can('calls:make') || can('caller_import:manage')) && <ResultsOverview admin={can('caller_import:manage')} />}
       <div className="dash">
         {can('master_data:read') && <SetupCard canImport={can('caller_import:manage')} />}

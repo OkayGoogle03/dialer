@@ -8,6 +8,8 @@ import { errText } from '../components/kit';
 import { PhraseBadge, TalkLines } from '../transcription/TalkLines';
 import { CallQuality } from '../transcription/CallQuality';
 import { CallRecap } from '../transcription/CallRecap';
+import { CallEntities } from '../transcription/CallEntities';
+import { CallRating } from './CallRating';
 import { TalkSides } from '../transcription/TalkSummary';
 import { HistoryCall, RESULT, span, when } from './callHistory';
 
@@ -63,6 +65,8 @@ export function CallDetailsPage() {
         </Card>
       )}
       {view && view.lines.length > 0 && <Card title="Summary" className="stack"><CallRecap lines={view.lines} topics={topics} names={names} /></Card>}
+      {call?.endedAt && <Card title="Customer rating"><CallRating callId={id} /></Card>}
+      {view && view.lines.length > 0 && <Card title="Found in the call" className="stack"><CallEntities lines={view.lines} names={names} /></Card>}
       {view && view.lines.length > 0 && <Card title="Quality" className="stack"><CallQuality callId={id} canScore={can('transcripts:read_all')} /></Card>}
       {view?.measures && <Card title="Talk measures" className="stack"><TalkSides view={view} names={names} /></Card>}
       <Card title="Transcript">

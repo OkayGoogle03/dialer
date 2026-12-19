@@ -59,10 +59,10 @@ describe('Reports (TiDB)', () => {
 
   afterAll(async () => t?.close());
 
-  it('lists the eleven reports', async () => {
+  it('lists the twelve reports', async () => {
     const list = (await api(admin).get('/reports').expect(200)).body;
     expect(list.map((r: { key: string }) => r.key)).toEqual(REPORTS.map((r) => r.key));
-    expect(list).toHaveLength(11);
+    expect(list).toHaveLength(12);
   });
 
   it('runs every report without error and returns columns and rows', async () => {

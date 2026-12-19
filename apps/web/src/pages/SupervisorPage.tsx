@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Button, Card, DataTable, PageHeader, SelectField } from '@dialer/ui';
+import { AttentionStrip } from '../components/AttentionStrip';
 import type { ChatStats, MonitorAgent } from '@dialer/shared-types';
 import { api } from '../api/client';
 import { errText } from '../components/kit';
@@ -51,6 +52,7 @@ export function SupervisorPage() {
   return (
     <>
       <PageHeader title="Supervisor Console" actions={<Link className="btn secondary" to="/wallboard" target="_blank" rel="noopener">Open wallboard</Link>} />
+      <AttentionStrip />
       {(error || problem) && <Alert>{error ?? problem}</Alert>}
       <div className="stats">
         <div className="stat"><div className="hint">Agents working</div><div className="stat-value">{data ? working : '…'}</div></div>

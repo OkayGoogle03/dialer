@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Card, PageHeader, SelectField, TextField } from '@dialer/ui';
 import { api, CampaignView, DispositionView, saveBlob, TeamView, UserView } from '../api/client';
@@ -8,6 +8,11 @@ import { errText, Notice } from '../components/kit';
 interface Col { key: string; label: string; type?: 'text' | 'number' | 'duration' | 'datetime' | 'percent' }
 interface ReportResult { key: string; title: string; from: string; to: string; columns: Col[]; rows: Record<string, unknown>[]; total: number; truncated: boolean }
 interface CatalogEntry { key: string; title: string; description: string; filters: string[] }
+
+interface Design { report: string; columns: string[]; days: number; campaignId?: string; userId?: string; teamId?: string; dispositionId?: string }
+interface SavedDesign { id: string; name: string; design: Design; mine: boolean }
+const csvText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+const csvCell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 const PAGE = 25;
 const ALL = { value: '', label: 'All' };
@@ -25,7 +30,7 @@ function show(c: Col, v: unknown): string {
 
 export function ReportsPage() {
   const { can } = useAuth();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const key = params.get('r') ?? '';
   const [catalog, setCatalog] = useState<CatalogEntry[] | null>(null);
   const [f, setF] = useState({ from: daysAgo(6), to: istToday(), campaignId: '', userId: '', teamId: '', dispositionId: '', q: '' });
@@ -38,6 +43,12 @@ export function ReportsPage() {
   const [users, setUsers] = useState<UserView[]>([]);
   const [teams, setTeams] = useState<TeamView[]>([]);
   const [outcomes, setOutcomes] = useState<DispositionView[]>([]);
+  // a designed report: the columns to show (null is all of them), the designs kept, and the one being named
+  const [shown, setShown] = useState<string[] | null>(null);
+  const [designs, setDesigns] = useState<SavedDesign[]>([]);
+  const [designName, setDesignName] = useState('');
+  const [designing, setDesigning] = useState(false);
+  const pendingCols = useRef<string[] | null>(null);
 
   useEffect(() => {
     api.get<CatalogEntry[]>('/reports').then(setCatalog).catch((e) => setError(errText(e, 'Failed to load the reports')));
@@ -45,7 +56,10 @@ export function ReportsPage() {
     api.get<{ items: UserView[] }>('/users?limit=200').then((r) => setUsers(r.items)).catch(() => undefined);
     api.get<TeamView[]>('/teams').then(setTeams).catch(() => undefined);
     api.get<DispositionView[]>('/dispositions').then(setOutcomes).catch(() => undefined);
+    api.get<SavedDesign[]>('/report-designs').then(setDesigns).catch(() => undefined);
   }, []);
+  // choosing another report starts with all its columns, but opening a designed report brings its own
+  useEffect(() => { setShown(pendingCols.current); pendingCols.current = null; }, [key]);
 
   const entry = catalog?.find((c) => c.key === key);
   const query = useMemo(() => {
@@ -65,6 +79,30 @@ export function ReportsPage() {
   useEffect(() => { const done = () => setPrinting(false); window.addEventListener('afterprint', done); return () => window.removeEventListener('afterprint', done); }, []);
   function printAll() { setPrinting(true); setTimeout(() => window.print(), 150); }
 
+  function applyDesign(d: SavedDesign) {
+    pendingCols.current = d.design.columns;
+    setShown(d.design.columns);
+    setF({ ...f, from: daysAgo(d.design.days - 1), to: istToday(), campaignId: d.design.campaignId ?? '', userId: d.design.userId ?? '', teamId: d.design.teamId ?? '', dispositionId: d.design.dispositionId ?? '', q: '' });
+    if (d.design.report !== key) setParams({ r: d.design.report });
+    else pendingCols.current = null;
+  }
+  async function saveDesign() {
+    if (!data || !designName.trim()) return;
+    const cols = (shown ?? data.columns.map((c) => c.key)).filter((k) => data.columns.some((c) => c.key === k));
+    const days = Math.max(1, Math.min(366, Math.round((Date.parse(`${f.to}T00:00:00Z`) - Date.parse(`${f.from}T00:00:00Z`)) / 86_400_000) + 1));
+    const design: Design = { report: key, columns: cols, days, ...Object.fromEntries((['campaignId', 'userId', 'teamId', 'dispositionId'] as const).filter((k) => f[k]).map((k) => [k, f[k]])) };
+    try { const d = await api.post<SavedDesign>('/report-designs', { name: designName, design }); setDesigns([...designs, d].sort((a, b) => a.name.localeCompare(b.name))); setDesignName(''); setDesigning(false); setError(null); } catch (e) { setError(errText(e, 'Could not save the design')); }
+  }
+  async function removeDesign(d: SavedDesign) {
+    try { await api.delete(`/report-designs/${d.id}`); setDesigns(designs.filter((x) => x.id !== d.id)); } catch (e) { setError(errText(e, 'Could not remove the design')); }
+  }
+  /** Only the columns on the screen, as the server cannot know which ones a person hid. */
+  function downloadShown() {
+    if (!data) return;
+    const cols = data.columns.filter((c) => !shown || shown.includes(c.key));
+    const text = [cols.map((c) => csvCell(csvText(c.label))).join(','), ...data.rows.map((r) => cols.map((c) => csvCell(csvText(show(c, r[c.key]) === '—' ? '' : show(c, r[c.key])))).join(','))].join('\r\n');
+    saveBlob(new Blob([`\uFEFF${text}\r\n`], { type: 'text/csv;charset=utf-8' }), `${key}_${data.from}_${data.to}.csv`);
+  }
   async function download(format: 'csv' | 'xlsx') {
     try { const { blob, filename } = await api.download('GET', `/reports/${key}/export?format=${format}&${query}`); saveBlob(blob, filename); } catch (e) { setError(errText(e, 'Export failed')); }
   }
@@ -79,8 +117,8 @@ export function ReportsPage() {
     <>
       <PageHeader title={entry?.title ?? 'Reports'} actions={data && (
         <div className="row no-print">
-          {can('reports:export') && <Button variant="secondary" onClick={() => download('csv')}>CSV</Button>}
-          {can('reports:export') && <Button variant="secondary" onClick={() => download('xlsx')}>Excel</Button>}
+          {can('reports:export') && <Button variant="secondary" onClick={() => (shown ? downloadShown() : void download('csv'))}>CSV</Button>}
+          {can('reports:export') && !shown && <Button variant="secondary" onClick={() => download('xlsx')}>Excel</Button>}
           <Button variant="secondary" onClick={printAll}>PDF / Print</Button>
         </div>
       )} />
@@ -99,6 +137,40 @@ export function ReportsPage() {
           {[['Today', 0], ['Last 7 days', 6], ['Last 30 days', 29]].map(([label, n]) => <Button key={label as string} size="small" variant="secondary" onClick={() => setF({ ...f, from: daysAgo(n as number), to: istToday() })}>{label}</Button>)}
         </div>
       </Card>
+      {data && (
+        <Card className="no-print stack">
+          <details>
+            <summary>Design this report: choose the columns, then keep it under a name</summary>
+            <div className="stack" style={{ marginTop: 8 }}>
+              <div className="row" style={{ flexWrap: 'wrap' }}>
+                {data.columns.map((c) => (
+                  <label key={c.key} className="choice"><input type="checkbox" checked={!shown || shown.includes(c.key)} onChange={(e) => {
+                    const now = shown ?? data.columns.map((x) => x.key);
+                    const next = e.target.checked ? data.columns.map((x) => x.key).filter((k) => k === c.key || now.includes(k)) : now.filter((k) => k !== c.key);
+                    setShown(next.length === 0 ? now : next.length === data.columns.length ? null : next);
+                  }} /> {c.label}</label>
+                ))}
+              </div>
+              {designing ? (
+                <div className="inline-form">
+                  <TextField label="Name" value={designName} maxLength={80} onChange={(e) => setDesignName(e.target.value)} />
+                  <Button disabled={!designName.trim()} onClick={() => void saveDesign()}>Save design</Button>
+                  <Button variant="secondary" onClick={() => setDesigning(false)}>Cancel</Button>
+                </div>
+              ) : <div className="row"><Button variant="secondary" onClick={() => setDesigning(true)}>Keep this design</Button></div>}
+              <p className="hint" style={{ margin: 0 }}>A design keeps the report, its columns, the filters and the length of the period (not the dates, so it is always up to date).{shown ? ' Excel is not offered while columns are hidden; CSV gives the columns shown.' : ''}</p>
+            </div>
+          </details>
+        </Card>
+      )}
+      {designs.length > 0 && (
+        <Card title="Designed reports" className="no-print">
+          <ul className="mon-list">
+            {designs.map((d) => <li key={d.id}><span><button type="button" className="link-btn" onClick={() => applyDesign(d)}><strong>{d.name}</strong></button><span className="hint"> · {catalog?.find((c) => c.key === d.design.report)?.title ?? d.design.report} · last {d.design.days} day{d.design.days === 1 ? '' : 's'}</span></span>
+              {(d.mine || can('tenant:manage')) && <Button size="small" variant="danger" onClick={() => void removeDesign(d)}>Remove</Button>}</li>)}
+          </ul>
+        </Card>
+      )}
       {error && <Alert>{error}</Alert>}
       {loading && !data && <p className="hint">Loading…</p>}
       {data && (
@@ -106,10 +178,10 @@ export function ReportsPage() {
           <p className="hint">{data.title}: {data.from} to {data.to} · {data.total} row{data.total === 1 ? '' : 's'}{data.truncated ? ' (the first 5000 are shown; narrow the dates)' : ''}</p>
           <div className="table-wrap">
             <table>
-              <thead><tr>{data.columns.map((c) => <th key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{c.label}</th>)}</tr></thead>
+              <thead><tr>{data.columns.filter((c) => !shown || shown.includes(c.key)).map((c) => <th key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{c.label}</th>)}</tr></thead>
               <tbody>
                 {rows.length === 0 ? <tr><td colSpan={data.columns.length} className="empty">Nothing in this period.</td></tr> : rows.map((r, i) => (
-                  <tr key={i}>{data.columns.map((c) => <td key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{show(c, r[c.key])}</td>)}</tr>
+                  <tr key={i}>{data.columns.filter((c) => !shown || shown.includes(c.key)).map((c) => <td key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{show(c, r[c.key])}</td>)}</tr>
                 ))}
               </tbody>
             </table>

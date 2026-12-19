@@ -6,6 +6,8 @@ Checked on 18 December 2026 against the brochure "Teckinfo Omni Channel Presenta
 - **Partly**: a smaller version exists; the note says what is missing.
 - **Not built**: and why. The reasons are one of four: it needs the call server configured (queues, IVR, recording); it needs an outside account or money (email, WhatsApp, social, SMS); it was ruled out (AI voice bots, AI replies); or it is infrastructure and certification, not software.
 
+For every item still missing, why, how it could be built and what it needs, see `docs/teckinfo-not-built.md` (updated 19 December 2026, after a second round of building).
+
 Where this document says "no AI", the feature is made from word lists and counting, so it can miss a way of saying something.
 
 ## Platform and product
@@ -20,7 +22,7 @@ Where this document says "no AI", the feature is made from word lists and counti
 | Speech analytics | Partly | Talk measures and alert phrases from text; tone of voice is not available (no audio kept) |
 | Sentiment and keyword analysis | Partly | Customer mood from word lists; alert phrases; no AI |
 | AI Agent Assist | Partly | Suggested replies chosen by rules from the last turns, in the customer's language; no AI |
-| Speech-to-text, call summarization, entity detection | Partly | Transcription yes; summary from the words (Customer and Agent summary); no entity detection |
+| Speech-to-text, call summarization, entity detection | Built | Transcription; summary from the words; phone numbers, amounts, dates, e-mail addresses and reference numbers found by patterns (no names or places; no AI) |
 | AI voice bots with transfer to live agents | Not built | AI replies to customers ruled out |
 | Auto email responder | Not built | Needs a mail account; AI ruled out |
 | Pre-built connectors for CRMs | Partly | Signed webhooks, saved SMS/email/CRM settings and a delivery log; no ready-made connector |
@@ -45,7 +47,7 @@ Where this document says "no AI", the feature is made from word lists and counti
 | Password reset by the user | Built | Change it on My profile; forgot password with the authenticator code (two-step users); an administrator sets a new one under Users. No e-mail reset link: there is no e-mail service |
 | Agent OS Windows and Linux | Partly | Windows desktop app; any other system through the browser |
 | Unified agent | Partly | Calls and chats on one console; email and social not built |
-| Drag-and-drop flow designer (bots, IVR, email) | Not built | |
+| Drag-and-drop flow designer (bots, IVR, email) | Partly | A tree editor for the chat bot's menu; not drag and drop, and not for IVR or e-mail |
 | SIP softphone, WebRTC | Built | In the browser and in the Windows app |
 | Secure RTP with TLS | Partly | Depends on the call server being set up for it |
 | G.729 codec | Not built | Licence |
@@ -106,7 +108,7 @@ Not built: deterministic and Gen-AI voice bots; deterministic and LLM email resp
 | Centralized lead uploader | Built | Leads and Call Lists import |
 | Pacing ratio | Not built | Only for predictive modes |
 | Dynamic or sticky caller ID | Not built | |
-| C-SAT on call | Not built | |
+| C-SAT on call | Partly | The customer's rating (1 to 5) written down by the agent or a supervisor, with a report; not asked by the call server's IVR |
 | Advanced dialing rules | Built | See the next table |
 | Do not call management | Built | Enforced on the server for every call |
 | Consent gateway IVR | Partly | Consent records; no IVR |
@@ -122,7 +124,7 @@ Not built: deterministic and Gen-AI voice bots; deterministic and LLM email resp
 | Lead expire or fail after the limit | Built |
 | Time or interval-based attempts | Built (minutes between attempts) |
 | Number-based attempts, day-wise attempts | Built (attempts in all, attempts in a day) |
-| Pass filter, advanced lead selection | Partly (filters and allocation on Leads; no saved selection rules) |
+| Pass filter, advanced lead selection | Built (filters and allocation on Leads, and named, saved selections, private or shared; no rules that pick leads by themselves) |
 | Phone order rule | Not built (a lead has one number) |
 
 ## IVR, blaster and outbound IVR
@@ -137,7 +139,7 @@ Not built: self-service and multilevel IVR, AI or ML voice assistance, outbound 
 | Login from a mobile | Partly | The screens fit a phone; calling from a phone browser is limited |
 | SMS and IVR OTP login | Not built | |
 | Real-time agent monitoring | Built | Supervisor Console |
-| Mobile app for Android and iOS | Not built | |
+| Mobile app for Android and iOS | Partly | The web app can be installed from Chrome or Edge with its own icon; no native app |
 | Centralized call recording | Not built | |
 | Agent productivity analysis | Built | Reports |
 
@@ -153,12 +155,12 @@ Not built: mailboxes, routing, templates, SLA colours, auto ticket generation; W
 | Intelligent routing | Built | To the online agent with the fewest chats, up to a limit |
 | Unicode languages | Built | Tested in Hindi |
 | Canned messages | Built | Ready-made replies |
-| SLA management | Partly | A first-reply target, late chats flagged, figures; no escalation |
+| SLA management | Built | A first-reply target, late chats flagged, a chat nobody answered goes back to the queue once, figures; no e-mail or SMS escalation |
 | Interaction statistics | Built | Chats, answered, first reply, target met, ratings, by agent |
-| Integrated chat bots | Not built | |
+| Integrated chat bots | Built | A menu-driven bot with an editor (three levels, hand-over to an agent). No AI |
 | Multiple concurrent chats | Built | |
-| File transfer | Not built | |
-| Context passed from the website | Partly | The page address only |
+| File transfer | Built | Both ways in chat, up to 1.5 MB, images, PDF, text, CSV, Word and Excel, checked inside, always a download |
+| Context passed from the website | Built | Page address and title, where the visitor came from, language, and values the website chooses |
 | Online and offline support | Built | Visitors can leave a message when nobody is online |
 | Customer rating at the end | Built | 1 to 5 stars with a comment |
 
@@ -168,7 +170,7 @@ Not built: mailboxes, routing, templates, SLA colours, auto ticket generation; W
 |---|---|---|
 | Templates, CC and BCC, attachments, auto-trigger | Not built | No mail sending |
 | Multichannel delivery: SMS, email, WhatsApp | Not built | Settings and a connection test exist; sending does not |
-| System, service and disk alerts | Not built | |
+| System, service and disk alerts | Partly | A strip for supervisors: agent stuck in after-call work, failing calls, late chats, overdue callbacks. No disk or service health, no e-mail or SMS |
 | Agent status alerts | Built | Colour limits on the Supervisor Console and Wallboard |
 | Message to agents | Built | A supervisor's message across every agent's screen |
 
@@ -197,7 +199,7 @@ Built: a page for a TV with no menus, refreshing every 8 seconds, with figures, 
 |---|---|---|
 | Predefined reports, filters, operational metrics, productivity | Built | 11 reports |
 | Export in multiple formats | Built | CSV, Excel, print to PDF |
-| Design your own dump reports | Not built | |
+| Design your own dump reports | Partly | Choose a report, its columns, filters and period, keep it under a name; CSV of the columns shown. No free-form designer |
 | Scheduled and emailed reports | Not built | Needs a mail account |
 | Customized dashboards | Partly | Fixed dashboard and Supervisor Console |
 

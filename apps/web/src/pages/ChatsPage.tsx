@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Button, Card, PageHeader } from '@dialer/ui';
 import type { ChatInbox, ChatInboxItem, ChatMessageView, ChatThread } from '@dialer/shared-types';
-import { api } from '../api/client';
+import { api, saveBlob } from '../api/client';
 import { errText } from '../components/kit';
 
 /** Messages not shown yet. Two requests can overlap and bring the same messages twice. */
@@ -44,7 +44,7 @@ export function ChatsPage() {
           {box?.waiting.length === 0 && <p className="hint">Nobody is waiting.</p>}
           {box?.waiting.map((c) => (
             <div key={c.id} className="chats-item">
-              <div><b>{c.visitorName}</b> <span className="hint">· {ago(c.startedAt)}</span> {c.overSla && <Badge tone="off">Late</Badge>}</div>
+              <div><b>{c.visitorName}</b> <span className="hint">· {ago(c.startedAt)}</span> {c.escalated && <Badge tone="off">Passed back</Badge>} {c.overSla && <Badge tone="off">Late</Badge>}</div>
               <div className="hint" lang="mul">{c.preview}</div>
               <Button size="small" onClick={() => void take(c)}>Take</Button>
             </div>
@@ -71,6 +71,7 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
   const [error, setError] = useState<string | null>(null);
   const last = useRef(0);
   const log = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
 
   const poll = useCallback(async () => {
     if (document.hidden) return;
@@ -90,6 +91,14 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
     setDraft(''); setError(null);
     try { await api.post(`/chat/sessions/${id}/messages`, { body: text }); void poll(); } catch (err) { setDraft(text); setError(errText(err, 'Could not send')); }
   }
+  async function attach(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    try { await api.upload(`/chat/sessions/${id}/files`, file); void poll(); } catch (err) { setError(errText(err, 'Could not send the file')); } finally { if (picker.current) picker.current.value = ''; }
+  }
+  async function download(fileId: string, name: string) {
+    try { const { blob } = await api.download('GET', `/chat/sessions/${id}/files/${fileId}`); saveBlob(blob, name); } catch (err) { setError(errText(err, 'Could not download the file')); }
+  }
   async function end() {
     try { await api.post(`/chat/sessions/${id}/close`); onEnded(); void poll(); } catch (err) { setError(errText(err, 'Could not end the chat')); }
   }
@@ -98,9 +107,20 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
   return (
     <Card title={thread?.visitorName ?? 'Conversation'} className="chats-thread">
       {thread && <p className="hint" style={{ margin: '0 0 8px' }}>{[thread.visitorContact, thread.pageUrl].filter(Boolean).join(' · ') || 'No contact given'}{thread.rating ? ` · rated ${thread.rating} of 5` : ''}</p>}
+      {thread && (thread.pageTitle || thread.referrer || thread.language || Object.keys(thread.context ?? {}).length > 0) && (
+        <p className="hint chats-ctx">
+          {thread.pageTitle && <span>Page: {thread.pageTitle}</span>}
+          {thread.referrer && <span>Came from: {thread.referrer}</span>}
+          {thread.language && <span>Language: {thread.language}</span>}
+          {Object.entries(thread.context ?? {}).map(([k, v]) => <span key={k}>{k}: {v}</span>)}
+        </p>
+      )}
+      {thread?.escalated && <Alert tone="success">This chat was passed back to the queue once because it was not answered in time.</Alert>}
       {error && <Alert>{error}</Alert>}
       <div className="chats-log" ref={log} role="log" aria-live="polite">
-        {messages.map((m) => (m.sender === 'system' ? <p key={m.seq} className="chatw-sys" lang="mul">{m.body}</p> : <p key={m.seq} className={`chatw-msg ${m.sender === 'agent' ? 'agent' : 'visitor'}`} lang="mul">{m.body}</p>))}
+        {messages.map((m) => (m.sender === 'system' ? <p key={m.seq} className="chatw-sys" lang="mul">{m.body}</p>
+          : m.file ? <p key={m.seq} className={`chatw-msg ${m.sender === 'agent' ? 'agent' : 'visitor'}`}><button type="button" className="chatw-file" onClick={() => void download(m.file!.id, m.file!.name)}>Attachment: {m.file.name} ({Math.max(1, Math.round(m.file.size / 1024))} KB)</button></p>
+          : <p key={m.seq} className={`chatw-msg ${m.sender === 'agent' || m.sender === 'bot' ? 'agent' : 'visitor'}`} lang="mul">{m.body}</p>))}
       </div>
       {closed ? <p className="hint" style={{ margin: 0 }}>This chat has ended.</p> : (
         <form className="stack" onSubmit={send}>
@@ -111,7 +131,12 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
             </select>
           )}
           <textarea rows={3} aria-label="Your reply" maxLength={2000} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
-          <div className="row"><Button disabled={!draft.trim()}>Send</Button><Button type="button" variant="secondary" onClick={() => void end()}>End chat</Button></div>
+          <div className="row">
+            <Button disabled={!draft.trim()}>Send</Button>
+            <input ref={picker} type="file" hidden aria-label="Choose a file" onChange={(e) => void attach(e.target.files?.[0])} />
+            <Button type="button" variant="secondary" onClick={() => picker.current?.click()}>Send a file</Button>
+            <Button type="button" variant="secondary" onClick={() => void end()}>End chat</Button>
+          </div>
         </form>
       )}
     </Card>

@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatMessageView, ChatThread, PublicChatConfig } from '@dialer/shared-types';
 import '@dialer/ui/styles.css';
 
@@ -13,6 +13,7 @@ const addNew = (shown: ChatMessageView[], got: ChatMessageView[]) => { const see
 
 const BASE = '/api/v1/public/chat';
 const POLL_MS = 2500;
+const fileSize = (n: number) => (n < 1024 ? `${n} B` : n < 1_048_576 ? `${Math.round(n / 1024)} KB` : `${(n / 1_048_576).toFixed(1)} MB`);
 const key = (c: string) => `dialer.chat.${c}`;
 
 interface Saved { id: string; token: string }
@@ -20,9 +21,10 @@ const readSaved = (c: string): Saved | null => { try { const v = JSON.parse(loca
 const writeSaved = (c: string, v: Saved | null) => { try { if (v) localStorage.setItem(key(c), JSON.stringify(v)); else localStorage.removeItem(key(c)); } catch { /* a browser that keeps nothing: the chat lasts until the page closes */ } };
 
 async function call<T>(method: string, path: string, body?: unknown, token?: string): Promise<T> {
+  const form = body instanceof FormData;
   const res = await fetch(`${BASE}${path}`, {
-    method, headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { 'x-chat-token': token } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    method, headers: { Accept: 'application/json', ...(body !== undefined && !form ? { 'Content-Type': 'application/json' } : {}), ...(token ? { 'x-chat-token': token } : {}) },
+    body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   });
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
@@ -32,11 +34,20 @@ async function call<T>(method: string, path: string, body?: unknown, token?: str
 
 export function ChatEmbed() {
   const company = (new URLSearchParams(location.search).get('c') ?? '').toLowerCase();
-  const page = new URLSearchParams(location.search).get('p') ?? '';
+  const query = new URLSearchParams(location.search);
+  const page = query.get('p') ?? '';
+  /** What the website's chat button passed along: the page title, where the visitor came from, their language, and a few values the website chose. */
+  const site = useMemo(() => {
+    let context: Record<string, string> | undefined;
+    try { const x = JSON.parse(query.get('x') ?? 'null'); if (x && typeof x === 'object' && !Array.isArray(x)) context = x; } catch { /* nothing passed */ }
+    return { pageTitle: query.get('t') || undefined, referrer: query.get('r') || undefined, language: query.get('l') || undefined, context };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [config, setConfig] = useState<PublicChatConfig | null | 'unavailable'>(null);
   const [saved, setSaved] = useState<Saved | null>(() => readSaved(company));
   const [messages, setMessages] = useState<ChatMessageView[]>([]);
-  const [thread, setThread] = useState<Pick<ChatThread, 'status' | 'agentName' | 'rated'> | null>(null);
+  const [thread, setThread] = useState<Pick<ChatThread, 'status' | 'agentName' | 'rated' | 'options'> | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState('');
@@ -52,7 +63,7 @@ export function ChatEmbed() {
     if (!saved || document.hidden) return;
     try {
       const t = await call<ChatThread>('GET', `/${saved.id}/messages?c=${encodeURIComponent(company)}&after=${last.current}`, undefined, saved.token);
-      setThread({ status: t.status, agentName: t.agentName, rated: t.rated });
+      setThread({ status: t.status, agentName: t.agentName, rated: t.rated, options: t.options });
       if (t.messages.length) { last.current = Math.max(last.current, t.messages[t.messages.length - 1].seq); setMessages((m) => addNew(m, t.messages)); }
     } catch (e) {
       if ((e as { status?: number }).status === 404) { writeSaved(company, null); setSaved(null); setMessages([]); last.current = 0; setThread(null); } // an old chat that no longer exists
@@ -71,7 +82,7 @@ export function ChatEmbed() {
     if (!form.name.trim() || !form.message.trim()) return setError('Please give your name and a message.');
     setBusy(true); setError(null);
     try {
-      const r = await call<{ sessionId: string; token: string }>('POST', '/start', { c: company, name: form.name, contact: form.contact || undefined, message: form.message, pageUrl: page || undefined });
+      const r = await call<{ sessionId: string; token: string }>('POST', '/start', { c: company, name: form.name, contact: form.contact || undefined, message: form.message, pageUrl: page || undefined, ...site });
       const s = { id: r.sessionId, token: r.token };
       writeSaved(company, s); last.current = 0; setMessages([]); setSaved(s);
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
@@ -82,6 +93,34 @@ export function ChatEmbed() {
     const text = draft;
     setDraft(''); setError(null);
     try { await call('POST', `/${saved.id}/messages?c=${encodeURIComponent(company)}`, { body: text }, saved.token); void poll(); } catch (err) { setDraft(text); setError((err as Error).message); }
+  }
+  async function choose(id: string) {
+    if (!saved) return;
+    setError(null);
+    try { await call('POST', `/${saved.id}/choose?c=${encodeURIComponent(company)}`, { nodeId: id }, saved.token); void poll(); } catch (err) { setError((err as Error).message); void poll(); }
+  }
+  async function askForAgent() {
+    if (!saved) return;
+    setError(null);
+    try { await call('POST', `/${saved.id}/agent?c=${encodeURIComponent(company)}`, {}, saved.token); void poll(); } catch (err) { setError((err as Error).message); }
+  }
+  async function attach(file: File | undefined) {
+    if (!saved || !file) return;
+    setError(null);
+    const body = new FormData();
+    body.append('file', file);
+    try { await call('POST', `/${saved.id}/files?c=${encodeURIComponent(company)}`, body, saved.token); void poll(); } catch (err) { setError((err as Error).message); } finally { if (picker.current) picker.current.value = ''; }
+  }
+  async function download(fileId: string, name: string) {
+    if (!saved) return;
+    try {
+      const res = await fetch(`${BASE}/${saved.id}/files/${fileId}?c=${encodeURIComponent(company)}`, { headers: { 'x-chat-token': saved.token } });
+      if (!res.ok) throw new Error('Could not download the file');
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url; a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (err) { setError((err as Error).message); }
   }
   async function finish() {
     if (!saved) return;
@@ -114,7 +153,15 @@ export function ChatEmbed() {
           <div className="chatw-log" ref={box} role="log" aria-live="polite">
             {messages.map((m) => (m.sender === 'system'
               ? <p key={m.seq} className="chatw-sys" lang="mul">{m.body}</p>
-              : <p key={m.seq} className={`chatw-msg ${m.sender}`} lang="mul">{m.body}</p>))}
+              : m.file
+                ? <p key={m.seq} className={`chatw-msg ${m.sender}`}><button type="button" className="chatw-file" onClick={() => void download(m.file!.id, m.file!.name)}>Attachment: {m.file.name} ({fileSize(m.file.size)})</button></p>
+                : <p key={m.seq} className={`chatw-msg ${m.sender === 'bot' ? 'agent' : m.sender}`} lang="mul">{m.body}</p>))}
+            {thread?.status === 'bot' && (
+              <div className="chatw-options" role="group" aria-label="Options">
+                {thread.options?.map((o) => <button key={o.id} type="button" onClick={() => void choose(o.id)}>{o.label}</button>)}
+                <button type="button" className="agent" onClick={() => void askForAgent()}>Talk to an agent</button>
+              </div>
+            )}
           </div>
           {error && <p className="chatw-error" role="alert">{error}</p>}
           {closed ? (
@@ -136,6 +183,8 @@ export function ChatEmbed() {
               <textarea rows={2} maxLength={2000} placeholder="Type a message" aria-label="Message" value={draft} onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(e as unknown as FormEvent); } }} />
               <button className="chatw-btn" disabled={!draft.trim()}>Send</button>
+              <input ref={picker} type="file" hidden aria-label="Choose a file" onChange={(e) => void attach(e.target.files?.[0])} />
+              {thread?.status === 'active' && <button type="button" className="chatw-link" onClick={() => picker.current?.click()}>Send a file</button>}
               <button type="button" className="chatw-link" onClick={() => void finish()}>End chat</button>
             </form>
           )}

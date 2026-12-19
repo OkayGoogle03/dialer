@@ -165,6 +165,20 @@ const callDetail: Run = async (tx, f, r) => {
   };
 };
 
+/** Customers' own ratings of calls (1 to 5), as the agent or a supervisor wrote them down. */
+const csat: Run = async (tx, f, r) => {
+  const uf = userFilter(f, 'c.user_id');
+  const rows = await tx.query(
+    `SELECT u.display_name AS agent, COUNT(*) AS rated, AVG(x.score) AS average, COALESCE(SUM(x.score >= 4), 0) AS good, COALESCE(SUM(x.score <= 2), 0) AS poor
+       FROM call_csat x JOIN call_sessions c ON c.tenant_id = :tenantId AND c.id = x.call_id LEFT JOIN users u ON u.tenant_id = :tenantId AND u.id = c.user_id
+      WHERE x.tenant_id = :tenantId AND x.created_at >= :from AND x.created_at <= :to${uf.sql} GROUP BY c.user_id, u.display_name ORDER BY average DESC, rated DESC`, { ...win(r), ...uf.p });
+  return {
+    columns: [{ key: 'agent', label: 'Agent' }, { key: 'rated', label: 'Calls rated', type: 'number' }, { key: 'average', label: 'Average rating (of 5)', type: 'number' },
+      { key: 'good', label: 'Rated 4 or 5', type: 'number' }, { key: 'poor', label: 'Rated 1 or 2', type: 'number' }, { key: 'goodShare', label: 'Satisfied', type: 'percent' }],
+    rows: rows.map((x) => ({ agent: x.agent ?? '—', rated: num(x.rated), average: Math.round(num(x.average) * 10) / 10, good: num(x.good), poor: num(x.poor), goodShare: pct(num(x.good), num(x.rated)) })),
+  };
+};
+
 const hourly: Run = async (tx, f, r) => {
   const uf = userFilter(f, 'user_id');
   const rows = await tx.query(
@@ -259,6 +273,7 @@ export const REPORTS: { key: string; title: string; description: string; filters
   { key: 'dnc', title: 'Do Not Call', description: 'Numbers added and removed, and calls that were refused.', filters: [], run: dncReport },
   { key: 'login-logout', title: 'Agent login and logout', description: 'When each agent logged in and out, and for how long.', filters: ['userId', 'teamId'], run: loginLogout },
   { key: 'breaks', title: 'Breaks', description: 'Every break an agent took.', filters: ['userId', 'teamId'], run: breaks },
+  { key: 'csat', title: 'Customer satisfaction', description: 'How customers rated calls, for each agent.', filters: ['userId', 'teamId'], run: csat },
   { key: 'hourly-calls', title: 'Calls by hour', description: 'When calls happen during the day.', filters: ['userId', 'teamId'], run: hourly },
   { key: 'productivity', title: 'Productivity', description: 'Where each agent\'s logged-in time went.', filters: ['userId', 'teamId'], run: productivity },
 ];

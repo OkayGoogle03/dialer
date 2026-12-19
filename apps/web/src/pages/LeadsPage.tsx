@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 import { selectColumn, useSelection } from '../components/selection';
 import { LeadDetailPanel, LeadForm, statusLabel } from './LeadDetail';
+import { SavedViews } from './SavedViews';
 
 const PAGE_SIZE = 25;
 const ALL = { value: '', label: 'All' };
@@ -67,6 +68,7 @@ export function LeadsPage() {
       {open === 'new' && <Card title="New lead"><LeadForm canMove campaigns={campaigns} agents={agents} onSaved={done} onCancel={() => setOpen(null)} /></Card>}
       {open && open !== 'new' && <LeadDetailPanel id={open} manage={manage} campaigns={campaigns} agents={agents} onChanged={load} onClose={() => setOpen(null)} />}
       {error && <Alert>{error}</Alert>}
+      <SavedViews page="leads" current={filters} onApply={(f) => change({ q: f.q ?? '', status: f.status ?? '', campaignId: f.campaignId ?? '', archived: f.archived ?? 'no' })} />
       <form className="inline-form list-bar" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 12 }}>
         <TextField label="Search" type="search" value={filters.q} placeholder="Name, number, email" onChange={(e) => change({ q: e.target.value })} />
         <SelectField label="Status" value={filters.status} onChange={(e) => change({ status: e.target.value })} options={[ALL, ...LEAD_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))]} />

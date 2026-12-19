@@ -20,6 +20,7 @@ Modules with their screens (`apps/web/src/components/navModel.tsx`): Dashboard Â
 | 11 | Web chat | 0029 |
 | 12 | Two-step login, company security choices | 0030 |
 | 13 | Signed-in devices, inactivity, sign-in addresses, password rule | 0031 |
+| 14 | Chat bot, chat files, late-chat pass-back, customer rating of calls, saved selections and report designs | 0032 |
 
 ## Dialing rules and skills (migration 0026)
 - On a campaign (Campaigns, Edit, Dialing rules): most attempts in all, most attempts in a day, days allowed after the first attempt, minutes to wait between attempts, and what a lead becomes when the limits are used up (Expired or Failed). Every rule is optional; a campaign with none behaves as before.
@@ -86,6 +87,20 @@ Modules with their screens (`apps/web/src/components/navModel.tsx`): Dashboard Â
 
 ## Putting it on the live database
 Run in order, only with the owner's approval: `0016`, `0017`, `0018`, `0019` (`pnpm db:migrate`), then give the API database users access to the new tables (`dbctl.mjs setup-roles` does this for every table; to avoid changing passwords, grant only the new tables: `dnc_numbers, dnc_history, consents, callbacks, agent_states, agent_state_log, integrations, integration_logs`). Deploy the code after the migrations, never before.
+
+
+## Second round of features (migration 0032)
+
+- **Chat bot** (Web Chat settings, "Chat bot options"): a menu of options, three levels deep, up to 60 in all. A visitor picks one, or writes words that share a word with an option's name, and gets the answer written for it. "agent" or the button "Talk to an agent" passes the chat to the queue; "menu" goes back to the main menu. A chat the bot is answering is not shown to agents until it is passed over (status `bot`; it ends by itself after 6 hours). There is no AI.
+- **Chat files**: either side can send a file of up to 1.5 MB, ten per chat. Only images, PDF, text, CSV, Word and Excel files are taken, and the start of each file must match its name. Files are stored in the database with the chat (removed with it after 90 days) and are always sent back as a download. The chat window offers "Send a file" once an agent has joined, and the server refuses a file while the bot is still answering.
+- **Passing a late chat back**: with "Pass a chat back to the queue after" set (30 seconds or more), a chat that its agent has not answered in that time goes back to the queue once, and is not given to the same agent automatically.
+- **Website context**: the chat button passes the page title, the page the visitor came from, the browser language and up to ten short values from `data-context-*` attributes. The agent sees them above the conversation.
+- **Customer rating of a call (C-SAT)**: on Call details, the agent of the call or a supervisor writes down the customer's rating (1 to 5) and a comment, after the call has ended. The "Customer satisfaction" report shows it for each agent.
+- **Saved lead selections**: on Leads, named sets of filters, private to a person or shared by an administrator (30 per person).
+- **Designed reports**: on Reports, hide columns, then keep the design (report, columns, filters, length of the period) under a name for everyone who may see reports (100 per company). Excel is not offered while columns are hidden.
+- **Needs attention** (no table): supervisors see a strip on the dashboard and the Supervisor Console: an agent in after-call work for over 10 minutes, half or more of at least five calls in the past hour failing, chats waiting past the first-reply target or with no agent online, callbacks over 15 minutes late.
+- **Found in the call** (no table): phone numbers, amounts, dates, e-mail addresses and reference numbers picked out of a transcript by patterns, shown on Call details.
+- **Install as an app**: a web manifest and icons let Chrome and Edge install the web app.
 
 ## Not built
 - **Recording** (storage, playback, access log, retention): the call servers are not set up to record yet, and no recording would exist to play.

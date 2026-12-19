@@ -212,13 +212,20 @@ export interface ChatSettings {
   /** a first reply later than this misses the target */
   firstReplySeconds: number;
   maxChatsPerAgent: number;
+  /** a chat with no first reply after this long goes back to the queue for someone else; 0 is off */
+  escalateSeconds: number;
+  /** a menu-driven bot answers first and hands over to an agent when asked */
+  botEnabled: boolean;
 }
+export interface ChatBotNode { label: string; reply: string; handoff: boolean; children: ChatBotNode[] }
 export interface ChatCanned { id: string; title: string; body: string }
 export type PublicChatConfig = { enabled: false } | { enabled: true; online: boolean; company: string; welcome: string; offlineMessage: string };
-export interface ChatMessageView { seq: number; sender: "visitor" | "agent" | "system"; body: string; at: string }
+export interface ChatMessageView { seq: number; sender: "visitor" | "agent" | "system" | "bot"; body: string; at: string; file?: { id: string; name: string; size: number } }
 export interface ChatThread {
-  status: "waiting" | "active" | "closed";
+  status: "bot" | "waiting" | "active" | "closed";
   agentName: string | null;
+  /** while the bot is answering: what the visitor can pick */
+  options?: { id: string; label: string }[];
   rated: boolean;
   messages: ChatMessageView[];
   /** only in the agent's view */
@@ -226,8 +233,13 @@ export interface ChatThread {
   pageUrl?: string | null;
   visitorContact?: string | null;
   rating?: number | null;
+  pageTitle?: string | null;
+  referrer?: string | null;
+  language?: string | null;
+  context?: Record<string, string>;
+  escalated?: boolean;
 }
-export interface ChatInboxItem { id: string; visitorName: string; pageUrl: string | null; status: "waiting" | "active"; startedAt: string; preview: string; needsReply: boolean; overSla: boolean }
+export interface ChatInboxItem { id: string; visitorName: string; pageUrl: string | null; status: "waiting" | "active"; startedAt: string; preview: string; needsReply: boolean; overSla: boolean; escalated: boolean }
 export interface ChatInbox { enabled: boolean; maxChats: number; firstReplySeconds: number; waiting: ChatInboxItem[]; mine: ChatInboxItem[]; canned: ChatCanned[] }
 export interface ChatStats {
   days: number;
@@ -242,6 +254,9 @@ export interface ChatStats {
   firstReplySeconds: number;
   averageRating: number | null;
   rated: number;
+  /** chats passed back to the queue because nobody replied in time, in the period */
+  escalated: number;
+  escalateSeconds: number;
   agents: { userId: string; name: string; chats: number; averageFirstReplySeconds: number | null; averageRating: number | null }[];
 }
 export interface BroadcastView { id: string; message: string; createdAt: string; expiresAt: string }
