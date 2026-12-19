@@ -5,6 +5,7 @@ import { api, CampaignView, DispositionView, saveBlob, TeamView, UserView } from
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 import { t as tr } from '../i18n';
+import { serverText } from '../i18n/serverText';
 
 interface Col { key: string; label: string; type?: 'text' | 'number' | 'duration' | 'datetime' | 'percent' }
 interface ReportResult { key: string; title: string; from: string; to: string; columns: Col[]; rows: Record<string, unknown>[]; total: number; truncated: boolean }
@@ -116,14 +117,14 @@ export function ReportsPage() {
 
   return (
     <>
-      <PageHeader title={entry?.title ?? tr('Reports')} actions={data && (
+      <PageHeader title={entry ? serverText(entry.title) : tr('Reports')} actions={data && (
         <div className="row no-print">
           {can('reports:export') && <Button variant="secondary" onClick={() => (shown ? downloadShown() : void download('csv'))}>{tr('CSV')}</Button>}
           {can('reports:export') && !shown && <Button variant="secondary" onClick={() => download('xlsx')}>{tr('Excel')}</Button>}
           <Button variant="secondary" onClick={printAll}>{tr('PDF / Print')}</Button>
         </div>
       )} />
-      {entry && <Notice>{tr('{description} Days are India time.', { description: entry.description })}</Notice>}
+      {entry && <Notice>{tr('{description} Days are India time.', { description: serverText(entry.description) })}</Notice>}
       <Card className="no-print">
         <div className="inline-form">
           <TextField label={tr('From')} type="date" value={f.from} max={f.to} onChange={set('from')} />
@@ -149,7 +150,7 @@ export function ReportsPage() {
                     const now = shown ?? data.columns.map((x) => x.key);
                     const next = e.target.checked ? data.columns.map((x) => x.key).filter((k) => k === c.key || now.includes(k)) : now.filter((k) => k !== c.key);
                     setShown(next.length === 0 ? now : next.length === data.columns.length ? null : next);
-                  }} /> {c.label}</label>
+                  }} /> {serverText(c.label)}</label>
                 ))}
               </div>
               {designing ? (
@@ -167,7 +168,7 @@ export function ReportsPage() {
       {designs.length > 0 && (
         <Card title={tr('Designed reports')} className="no-print">
           <ul className="mon-list">
-            {designs.map((d) => <li key={d.id}><span><button type="button" className="link-btn" onClick={() => applyDesign(d)}><strong>{d.name}</strong></button><span className="hint"> · {catalog?.find((c) => c.key === d.design.report)?.title ?? d.design.report}{' '}{tr('· last')}{' '}{d.design.days}{' '}{tr('day')}{d.design.days === 1 ? '' : 's'}</span></span>
+            {designs.map((d) => <li key={d.id}><span><button type="button" className="link-btn" onClick={() => applyDesign(d)}><strong>{d.name}</strong></button><span className="hint"> · {serverText(catalog?.find((c) => c.key === d.design.report)?.title ?? '') || d.design.report}{' '}{tr('· last')}{' '}{d.design.days}{' '}{tr('day')}{d.design.days === 1 ? '' : 's'}</span></span>
               {(d.mine || can('tenant:manage')) && <Button size="small" variant="danger" onClick={() => void removeDesign(d)}>{tr('Remove')}</Button>}</li>)}
           </ul>
         </Card>
@@ -176,10 +177,10 @@ export function ReportsPage() {
       {loading && !data && <p className="hint">{tr('Loading…')}</p>}
       {data && (
         <>
-          <p className="hint">{data.title}: {data.from}{' '}{tr('to')}{' '}{data.to} · {data.total}{' '}{tr('row')}{data.total === 1 ? '' : 's'}{data.truncated ? tr(' (the first 5000 are shown; narrow the dates)') : ''}</p>
+          <p className="hint">{serverText(data.title)}: {data.from}{' '}{tr('to')}{' '}{data.to} · {data.total}{' '}{tr('row')}{data.total === 1 ? '' : 's'}{data.truncated ? tr(' (the first 5000 are shown; narrow the dates)') : ''}</p>
           <div className="table-wrap">
             <table>
-              <thead><tr>{data.columns.filter((c) => !shown || shown.includes(c.key)).map((c) => <th key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{c.label}</th>)}</tr></thead>
+              <thead><tr>{data.columns.filter((c) => !shown || shown.includes(c.key)).map((c) => <th key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{serverText(c.label)}</th>)}</tr></thead>
               <tbody>
                 {rows.length === 0 ? <tr><td colSpan={data.columns.length} className="empty">{tr('Nothing in this period.')}</td></tr> : rows.map((r, i) => (
                   <tr key={i}>{data.columns.filter((c) => !shown || shown.includes(c.key)).map((c) => <td key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{show(c, r[c.key])}</td>)}</tr>
