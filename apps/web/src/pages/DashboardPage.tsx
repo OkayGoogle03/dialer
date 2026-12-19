@@ -7,6 +7,8 @@ import type { CallServerView, Paged, SoftphoneCallView } from '../api/types';
 import { errText, statusTone } from '../components/kit';
 import { ResultsOverview } from '../components/ResultsOverview';
 import { AttentionStrip } from '../components/AttentionStrip';
+import { usePreferences } from '../preferences/PreferencesContext';
+import { applyDashboard, DashboardChooser, DashCard } from './dashboardLayout';
 
 const ROLE_LABEL: Record<string, string> = {
   tenant_admin: 'Tenant Admin', supervisor: 'Supervisor', team_leader: 'Team Leader', agent: 'Agent', auditor: 'Auditor', billing_admin: 'Billing Admin',
@@ -15,8 +17,20 @@ const ROLE_LABEL: Record<string, string> = {
 /** Tenant home screen. Each card appears only when the signed-in user's permissions allow its data. */
 export function DashboardPage() {
   const { me, can } = useAuth();
+  const { prefs, save } = usePreferences();
+  const [choosing, setChoosing] = useState(false);
   if (!me) return null;
   const cards = [can('calls:make'), can('master_data:read'), can('calls:read_all'), can('users:read')];
+  const available: DashCard[] = [
+    { id: 'results', title: 'Call results', fixed: true, show: can('calls:make') || can('caller_import:manage') },
+    { id: 'setup', title: 'Calling setup', show: can('master_data:read') },
+    { id: 'calls', title: can('calls:read_all') ? 'Latest calls' : 'My recent calls', show: can('calls:make') },
+    { id: 'live', title: 'Live agents', show: can('calls:monitor') },
+    { id: 'today', title: 'Last 24 hours', show: can('calls:read_all') },
+    { id: 'people', title: 'People', show: can('users:read') },
+  ].filter((c) => c.show);
+  const layout = applyDashboard(available, prefs.dashboard);
+  const shown = (id: string) => layout.visible.includes(id);
   return (
     <>
       <div className="topbar">
@@ -24,15 +38,23 @@ export function DashboardPage() {
           <h1 style={{ margin: 0 }}>Welcome, {me.user.displayName}</h1>
           <div className="hint">{me.tenant.name} · {me.roles.map((r) => ROLE_LABEL[r] ?? r).join(', ')}</div>
         </div>
+        {available.length > 0 && <Button size="small" variant="secondary" onClick={() => setChoosing((c) => !c)}>{choosing ? 'Close' : 'Customise'}</Button>}
       </div>
+      {choosing && <DashboardChooser cards={available} layout={layout} onSave={(d) => save({ dashboard: d })} />}
       <AttentionStrip />
-      {(can('calls:make') || can('caller_import:manage')) && <ResultsOverview admin={can('caller_import:manage')} />}
+      {shown('results') && (can('calls:make') || can('caller_import:manage')) && <ResultsOverview admin={can('caller_import:manage')} />}
       <div className="dash">
-        {can('master_data:read') && <SetupCard canImport={can('caller_import:manage')} />}
-        {can('calls:make') && <MyCallsCard />}
-        {can('calls:monitor') && <LiveAgentsCard />}
-        {can('calls:read_all') && <TodayCard />}
-        {can('users:read') && <PeopleCard />}
+        {layout.order.map((id) => {
+          if (!shown(id)) return null;
+          switch (id) {
+            case 'setup': return <SetupCard key={id} canImport={can('caller_import:manage')} />;
+            case 'calls': return <MyCallsCard key={id} />;
+            case 'live': return <LiveAgentsCard key={id} />;
+            case 'today': return <TodayCard key={id} />;
+            case 'people': return <PeopleCard key={id} />;
+            default: return null;
+          }
+        })}
         {!cards.some(Boolean) && (
           <Card title="Your access"><p className="hint" style={{ margin: 0 }}>Your role ({me.roles.map((r) => ROLE_LABEL[r] ?? r).join(', ')}) does not have working screens yet. Reports, audit log and billing arrive in a later release; ask your administrator if you need access to something else.</p></Card>
         )}

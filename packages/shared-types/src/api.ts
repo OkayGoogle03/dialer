@@ -150,6 +150,7 @@ export interface LeadView {
 
 export interface LeadHistoryEntry { id: string; kind: string; userName: string | null; summary: string; createdAt: string }
 export interface LeadDetail extends LeadView { history: LeadHistoryEntry[] }
+export interface Preferences { dashboard: { hidden: string[]; order: string[] } | null; language: "en" | "hi" }
 export interface WorkflowRuleView {
   id: string; name: string; dispositionId: string; dispositionName: string | null;
   action: "callback" | "status" | "notice"; callbackHours: number | null; status: string | null; message: string | null; active: boolean;

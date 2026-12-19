@@ -2,6 +2,7 @@ import { StrictMode, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
+import { PreferencesProvider } from './preferences/PreferencesContext';
 import { Shell } from './components/Shell';
 import { BrandingPage } from './pages/BrandingPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -63,6 +64,7 @@ const root = createRoot(document.getElementById('root')!);
 const app = (
   <StrictMode>
     <AuthProvider>
+      <PreferencesProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
@@ -109,6 +111,7 @@ const app = (
         </Routes>
       </BrowserRouter>
       <DialogHost />
+      </PreferencesProvider>
     </AuthProvider>
   </StrictMode>
 );
