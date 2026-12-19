@@ -40,7 +40,7 @@ describe('coverage of the screens that are translated', () => {
     const missing = new Set<string>();
     for (const f of files) {
       const src = fs.readFileSync(f, 'utf8');
-      for (const m of src.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) { const key = m[1].replace(/\\'/g, "'"); if (!(key in hi)) missing.add(`${path.basename(f)}: ${key}`); }
+      for (const m of src.matchAll(/\btr?\('((?:[^'\\]|\\.)*)'/g)) { const key = m[1].replace(/\\'/g, "'"); if (!(key in hi)) missing.add(`${path.basename(f)}: ${key}`); }
     }
     const nav = fs.readFileSync(path.join(root, 'components', 'navModel.tsx'), 'utf8');
     for (const m of nav.matchAll(/label: '((?:[^'\\]|\\.)*)'/g)) if (!(m[1] in hi)) missing.add(`navModel: ${m[1]}`);

@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { t } from '../i18n';
 import { Alert, Badge, Button, Card, PageHeader } from '@dialer/ui';
 import type { ChatInbox, ChatInboxItem, ChatMessageView, ChatThread } from '@dialer/shared-types';
 import { api, saveBlob } from '../api/client';
@@ -35,30 +36,30 @@ export function ChatsPage() {
 
   return (
     <>
-      <PageHeader title="Chats" />
+      <PageHeader title={t('Chats')} />
       {error && <Alert>{error}</Alert>}
-      {box && !box.enabled && <Alert tone="success">Web chat is switched off for your company. An administrator can turn it on under Administration, Web Chat.</Alert>}
+      {box && !box.enabled && <Alert tone="success">{t('Web chat is switched off for your company. An administrator can turn it on under Administration, Web Chat.')}</Alert>}
       <div className="chats">
-        <aside className="chats-list" aria-label="Chats">
+        <aside className="chats-list" aria-label={t('Chats')}>
           <h3>Waiting ({box?.waiting.length ?? 0})</h3>
-          {box?.waiting.length === 0 && <p className="hint">Nobody is waiting.</p>}
+          {box?.waiting.length === 0 && <p className="hint">{t('Nobody is waiting.')}</p>}
           {box?.waiting.map((c) => (
             <div key={c.id} className="chats-item">
-              <div><b>{c.visitorName}</b> <span className="hint">· {ago(c.startedAt)}</span> {c.escalated && <Badge tone="off">Passed back</Badge>} {c.overSla && <Badge tone="off">Late</Badge>}</div>
+              <div><b>{c.visitorName}</b> <span className="hint">· {ago(c.startedAt)}</span> {c.escalated && <Badge tone="off">{t('Passed back')}</Badge>} {c.overSla && <Badge tone="off">{t('Late')}</Badge>}</div>
               <div className="hint" lang="mul">{c.preview}</div>
-              <Button size="small" onClick={() => void take(c)}>Take</Button>
+              <Button size="small" onClick={() => void take(c)}>{t('Take')}</Button>
             </div>
           ))}
           <h3>My chats ({box?.mine.length ?? 0} of {box?.maxChats ?? 0})</h3>
-          {box?.mine.length === 0 && <p className="hint">You have no chat open.</p>}
+          {box?.mine.length === 0 && <p className="hint">{t('You have no chat open.')}</p>}
           {box?.mine.map((c) => (
             <button key={c.id} type="button" className={`chats-item pick${open === c.id ? ' on' : ''}`} onClick={() => setOpen(c.id)}>
-              <div><b>{c.visitorName}</b> {c.needsReply && <span className="chats-dot" aria-label="Needs a reply" />}</div>
+              <div><b>{c.visitorName}</b> {c.needsReply && <span className="chats-dot" aria-label={t('Needs a reply')} />}</div>
               <div className="hint" lang="mul">{c.preview}</div>
             </button>
           ))}
         </aside>
-        {open && box ? <Conversation key={open} id={open} box={box} onEnded={load} /> : <Card title="Conversation"><p className="hint" style={{ margin: 0 }}>Take a waiting chat, or open one of yours.</p></Card>}
+        {open && box ? <Conversation key={open} id={open} box={box} onEnded={load} /> : <Card title={t('Conversation')}><p className="hint" style={{ margin: 0 }}>{t('Take a waiting chat, or open one of yours.')}</p></Card>}
       </div>
     </>
   );
@@ -115,27 +116,27 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
           {Object.entries(thread.context ?? {}).map(([k, v]) => <span key={k}>{k}: {v}</span>)}
         </p>
       )}
-      {thread?.escalated && <Alert tone="success">This chat was passed back to the queue once because it was not answered in time.</Alert>}
+      {thread?.escalated && <Alert tone="success">{t('This chat was passed back to the queue once because it was not answered in time.')}</Alert>}
       {error && <Alert>{error}</Alert>}
       <div className="chats-log" ref={log} role="log" aria-live="polite">
         {messages.map((m) => (m.sender === 'system' ? <p key={m.seq} className="chatw-sys" lang="mul">{m.body}</p>
           : m.file ? <p key={m.seq} className={`chatw-msg ${m.sender === 'agent' ? 'agent' : 'visitor'}`}><button type="button" className="chatw-file" onClick={() => void download(m.file!.id, m.file!.name)}>Attachment: {m.file.name} ({Math.max(1, Math.round(m.file.size / 1024))} KB)</button></p>
           : <p key={m.seq} className={`chatw-msg ${m.sender === 'agent' || m.sender === 'bot' ? 'agent' : 'visitor'}`} lang="mul">{m.body}</p>))}
       </div>
-      {closed ? <p className="hint" style={{ margin: 0 }}>This chat has ended.</p> : (
+      {closed ? <p className="hint" style={{ margin: 0 }}>{t('This chat has ended.')}</p> : (
         <form className="stack" onSubmit={send}>
           {box.canned.length > 0 && (
-            <select aria-label="Ready-made reply" value="" onChange={(e) => { const c = box.canned.find((x) => x.id === e.target.value); if (c) setDraft((d) => (d ? `${d} ${c.body}` : c.body)); }}>
-              <option value="">Insert a ready-made reply…</option>
+            <select aria-label={t('Ready-made reply')} value="" onChange={(e) => { const c = box.canned.find((x) => x.id === e.target.value); if (c) setDraft((d) => (d ? `${d} ${c.body}` : c.body)); }}>
+              <option value="">{t('Insert a ready-made reply…')}</option>
               {box.canned.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
             </select>
           )}
-          <textarea rows={3} aria-label="Your reply" maxLength={2000} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
+          <textarea rows={3} aria-label={t('Your reply')} maxLength={2000} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
           <div className="row">
-            <Button disabled={!draft.trim()}>Send</Button>
-            <input ref={picker} type="file" hidden aria-label="Choose a file" onChange={(e) => void attach(e.target.files?.[0])} />
-            <Button type="button" variant="secondary" onClick={() => picker.current?.click()}>Send a file</Button>
-            <Button type="button" variant="secondary" onClick={() => void end()}>End chat</Button>
+            <Button disabled={!draft.trim()}>{t('Send')}</Button>
+            <input ref={picker} type="file" hidden aria-label={t('Choose a file')} onChange={(e) => void attach(e.target.files?.[0])} />
+            <Button type="button" variant="secondary" onClick={() => picker.current?.click()}>{t('Send a file')}</Button>
+            <Button type="button" variant="secondary" onClick={() => void end()}>{t('End chat')}</Button>
           </div>
         </form>
       )}

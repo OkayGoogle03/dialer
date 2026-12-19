@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { Alert, Badge, Button, Card, SelectField, TextField, confirmDialog } from '@dialer/ui';
 import { api, CampaignView, DispositionView, LEAD_STATUSES, LeadDetail, LeadView, UserView } from '../api/client';
 import { errText } from '../components/kit';
@@ -24,8 +25,8 @@ export function LeadForm({ lead, canMove, campaigns, agents, onSaved, onCancel }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!f.name.trim()) return setError('Enter the name');
-    if (!f.phone.trim()) return setError('Enter the mobile number');
+    if (!f.name.trim()) return setError(t('Enter the name'));
+    if (!f.phone.trim()) return setError(t('Enter the mobile number'));
     setBusy(true); setError(null);
     try {
       if (lead) {
@@ -45,16 +46,16 @@ export function LeadForm({ lead, canMove, campaigns, agents, onSaved, onCancel }
   return (
     <form onSubmit={submit} noValidate style={{ maxWidth: 560 }}>
       {error && <Alert>{error}</Alert>}
-      <TextField label="Name *" value={f.name} onChange={set('name')} autoComplete="off" />
-      <TextField label="Mobile number *" value={f.phone} onChange={set('phone')} autoComplete="off" hint="10-digit Indian number, or +country code and number" />
-      <TextField label="Email" type="email" value={f.email} onChange={set('email')} autoComplete="off" />
-      <TextField label="Company" value={f.company} onChange={set('company')} autoComplete="off" />
-      <TextField label="Source" value={f.source} onChange={set('source')} autoComplete="off" hint="Where this lead came from" />
-      {canMove && campaigns.length > 0 && <SelectField label="Campaign" value={f.campaignId} onChange={set('campaignId')} options={[{ value: '', label: 'No campaign' }, ...campaigns.filter((c) => c.status !== 'stopped' || c.id === f.campaignId).map((c) => ({ value: c.id, label: c.name }))]} />}
-      {canMove && agents.length > 0 && <SelectField label="Agent" value={f.assignedUserId} onChange={set('assignedUserId')} options={[{ value: '', label: 'Not given to anyone' }, ...agents.map((u) => ({ value: u.id, label: u.displayName }))]} />}
-      {lead && <SelectField label="Status" value={f.status} onChange={set('status')} options={LEAD_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />}
-      <div className="field"><label htmlFor="lead-remarks">Remarks</label><textarea id="lead-remarks" rows={3} maxLength={1000} value={f.remarks} onChange={(e) => setF({ ...f, remarks: e.target.value })} /></div>
-      <div className="row"><Button busy={busy}>{lead ? 'Save lead' : 'Add lead'}</Button><Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button></div>
+      <TextField label={t('Name *')} value={f.name} onChange={set('name')} autoComplete="off" />
+      <TextField label={t('Mobile number *')} value={f.phone} onChange={set('phone')} autoComplete="off" hint="10-digit Indian number, or +country code and number" />
+      <TextField label={t('Email')} type="email" value={f.email} onChange={set('email')} autoComplete="off" />
+      <TextField label={t('Company')} value={f.company} onChange={set('company')} autoComplete="off" />
+      <TextField label={t('Source')} value={f.source} onChange={set('source')} autoComplete="off" hint="Where this lead came from" />
+      {canMove && campaigns.length > 0 && <SelectField label={t('Campaign')} value={f.campaignId} onChange={set('campaignId')} options={[{ value: '', label: 'No campaign' }, ...campaigns.filter((c) => c.status !== 'stopped' || c.id === f.campaignId).map((c) => ({ value: c.id, label: c.name }))]} />}
+      {canMove && agents.length > 0 && <SelectField label={t('Agent')} value={f.assignedUserId} onChange={set('assignedUserId')} options={[{ value: '', label: 'Not given to anyone' }, ...agents.map((u) => ({ value: u.id, label: u.displayName }))]} />}
+      {lead && <SelectField label={t('Status')} value={f.status} onChange={set('status')} options={LEAD_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />}
+      <div className="field"><label htmlFor="lead-remarks">{t('Remarks')}</label><textarea id="lead-remarks" rows={3} maxLength={1000} value={f.remarks} onChange={(e) => setF({ ...f, remarks: e.target.value })} /></div>
+      <div className="row"><Button busy={busy}>{lead ? 'Save lead' : 'Add lead'}</Button><Button type="button" variant="secondary" onClick={onCancel}>{t('Cancel')}</Button></div>
     </form>
   );
 }
@@ -81,7 +82,7 @@ export function LeadDetailPanel({ id, manage, campaigns, agents, onChanged, onCl
     try { await api.delete(`/leads/${lead.id}`); onChanged(); onClose(); } catch (e) { setError(errText(e, 'Delete failed')); }
   }
 
-  if (!lead) return <Card title="Lead">{error ? <Alert>{error}</Alert> : <p className="hint">Loading…</p>}</Card>;
+  if (!lead) return <Card title={t('Lead')}>{error ? <Alert>{error}</Alert> : <p className="hint">{t('Loading…')}</p>}</Card>;
   const archived = !!lead.archivedAt;
   return (
     <Card title={lead.name}>
@@ -91,29 +92,29 @@ export function LeadDetailPanel({ id, manage, campaigns, agents, onChanged, onCl
       ) : (
         <>
           <dl className="call-details">
-            <div><dt>Mobile</dt><dd>{lead.phone}</dd></div>
-            <div><dt>Status</dt><dd><Badge>{statusLabel(lead.status)}</Badge>{archived && <Badge tone="off">Archived</Badge>}</dd></div>
-            <div><dt>Email</dt><dd>{lead.email ?? '—'}</dd></div>
-            <div><dt>Company</dt><dd>{lead.company ?? '—'}</dd></div>
-            <div><dt>Source</dt><dd>{lead.source ?? '—'}</dd></div>
-            <div><dt>Campaign</dt><dd>{lead.campaignName ?? '—'}</dd></div>
-            <div><dt>Agent</dt><dd>{lead.assignedUserName ?? '—'}</dd></div>
-            <div><dt>Follow-up</dt><dd>{lead.nextFollowUpAt ? new Date(lead.nextFollowUpAt).toLocaleString() : '—'}</dd></div>
-            <div><dt>Remarks</dt><dd>{lead.remarks ?? '—'}</dd></div>
+            <div><dt>{t('Mobile')}</dt><dd>{lead.phone}</dd></div>
+            <div><dt>{t('Status')}</dt><dd><Badge>{statusLabel(lead.status)}</Badge>{archived && <Badge tone="off">{t('Archived')}</Badge>}</dd></div>
+            <div><dt>{t('Email')}</dt><dd>{lead.email ?? '—'}</dd></div>
+            <div><dt>{t('Company')}</dt><dd>{lead.company ?? '—'}</dd></div>
+            <div><dt>{t('Source')}</dt><dd>{lead.source ?? '—'}</dd></div>
+            <div><dt>{t('Campaign')}</dt><dd>{lead.campaignName ?? '—'}</dd></div>
+            <div><dt>{t('Agent')}</dt><dd>{lead.assignedUserName ?? '—'}</dd></div>
+            <div><dt>{t('Follow-up')}</dt><dd>{lead.nextFollowUpAt ? new Date(lead.nextFollowUpAt).toLocaleString() : '—'}</dd></div>
+            <div><dt>{t('Remarks')}</dt><dd>{lead.remarks ?? '—'}</dd></div>
           </dl>
           <div className="row" style={{ margin: '12px 0' }}>
-            {!archived && <Button size="small" onClick={() => setEditing(true)}>Edit</Button>}
-            {manage && !archived && <Button size="small" variant="secondary" onClick={() => run(() => api.post(`/leads/${lead.id}/archive`), 'Archive failed')}>Archive</Button>}
-            {manage && archived && <Button size="small" variant="secondary" onClick={() => run(() => api.post(`/leads/${lead.id}/restore`), 'Restore failed')}>Restore</Button>}
-            {manage && archived && <Button size="small" variant="danger" onClick={remove}>Delete</Button>}
-            <Button size="small" variant="secondary" onClick={onClose}>Close</Button>
+            {!archived && <Button size="small" onClick={() => setEditing(true)}>{t('Edit')}</Button>}
+            {manage && !archived && <Button size="small" variant="secondary" onClick={() => run(() => api.post(`/leads/${lead.id}/archive`), 'Archive failed')}>{t('Archive')}</Button>}
+            {manage && archived && <Button size="small" variant="secondary" onClick={() => run(() => api.post(`/leads/${lead.id}/restore`), 'Restore failed')}>{t('Restore')}</Button>}
+            {manage && archived && <Button size="small" variant="danger" onClick={remove}>{t('Delete')}</Button>}
+            <Button size="small" variant="secondary" onClick={onClose}>{t('Close')}</Button>
           </div>
           <LeadNumbers leadId={lead.id} canEdit={!archived} />
           <CustomerOverview leadId={lead.id} refresh={lead.history.length} />
           {!archived && <CallOutcome lead={lead} onSaved={changed} onError={setError} />}
           {!archived && <AddNote leadId={lead.id} onSaved={changed} onError={setError} />}
-          <h3 style={{ margin: '16px 0 6px', fontSize: 14 }}>History</h3>
-          {lead.history.length === 0 ? <p className="hint">Nothing yet.</p> : (
+          <h3 style={{ margin: '16px 0 6px', fontSize: 14 }}>{t('History')}</h3>
+          {lead.history.length === 0 ? <p className="hint">{t('Nothing yet.')}</p> : (
             <ul className="hint" style={{ margin: 0, paddingLeft: 18 }}>
               {[...lead.history].reverse().map((h) => <li key={h.id}><strong>{new Date(h.createdAt).toLocaleString()}</strong> · {h.userName ?? 'System'} · {h.summary}</li>)}
             </ul>
@@ -134,8 +135,8 @@ function AddNote({ leadId, onSaved, onError }: { leadId: string; onSaved: () => 
   }
   return (
     <div className="row" style={{ alignItems: 'flex-end', marginBottom: 8 }}>
-      <TextField label="Add a note" value={text} maxLength={500} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} />
-      <Button size="small" busy={busy} onClick={save}>Save note</Button>
+      <TextField label={t('Add a note')} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} />
+      <Button size="small" busy={busy} onClick={save}>{t('Save note')}</Button>
     </div>
   );
 }
@@ -168,10 +169,10 @@ function CallOutcome({ lead, onSaved, onError }: { lead: LeadDetail; onSaved: ()
 
   return (
     <div className="row" style={{ alignItems: 'flex-end', marginBottom: 8 }}>
-      <SelectField label="Call outcome" value={code} onChange={(e) => setCode(e.target.value)} options={[{ value: '', label: 'Choose…' }, ...options.map((d) => ({ value: d.id, label: d.name }))]} />
-      {chosen?.requiresCallback && <TextField label="Call back at" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />}
-      <TextField label="Remarks" value={remarks} maxLength={1000} onChange={(e) => setRemarks(e.target.value)} />
-      <Button size="small" busy={busy} onClick={save}>Save outcome</Button>
+      <SelectField label={t('Call outcome')} value={code} onChange={(e) => setCode(e.target.value)} options={[{ value: '', label: 'Choose…' }, ...options.map((d) => ({ value: d.id, label: d.name }))]} />
+      {chosen?.requiresCallback && <TextField label={t('Call back at')} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />}
+      <TextField label={t('Remarks')} value={remarks} maxLength={1000} onChange={(e) => setRemarks(e.target.value)} />
+      <Button size="small" busy={busy} onClick={save}>{t('Save outcome')}</Button>
     </div>
   );
 }

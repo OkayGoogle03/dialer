@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t } from '../i18n';
 import type { LiveCallView, TranscriptView } from '@dialer/shared-types';
 import { Alert, Button, Card, DataTable, PageHeader } from '@dialer/ui';
 import { api } from '../api/client';
@@ -36,16 +37,16 @@ export function LiveCallsPage() {
   const call = calls?.find((c) => c.callId === open);
   return (
     <>
-      <PageHeader title="Live Calls" />
+      <PageHeader title={t('Live Calls')} />
       {list?.problem && <Alert>{list.problem}</Alert>}
-      {list?.data && !list.data.enabled && <Alert>Live transcription is not switched on for your company.</Alert>}
-      <Notice>You see the text a few seconds after it is said, once a sentence is finished. You cannot hear the call or speak on it from here.</Notice>
-      <Card title="Calls in progress" className="stack">
-        <DataTable rows={calls} rowKey={(c) => c.callId} empty="No answered calls right now."
+      {list?.data && !list.data.enabled && <Alert>{t('Live transcription is not switched on for your company.')}</Alert>}
+      <Notice>{t('You see the text a few seconds after it is said, once a sentence is finished. You cannot hear the call or speak on it from here.')}</Notice>
+      <Card title={t('Calls in progress')} className="stack">
+        <DataTable rows={calls} rowKey={(c) => c.callId} empty={t('No answered calls right now.')}
           columns={[
-            { key: 'a', header: 'Agent', render: (c) => <strong>{c.agentName ?? '—'}</strong> },
-            { key: 'n', header: 'From / To', render: (c) => <>{c.direction === 'received' ? 'From' : 'To'} {c.number ?? '—'}</> },
-            { key: 's', header: 'Answered', render: (c) => new Date(c.answeredAt).toLocaleTimeString() },
+            { key: 'a', header: t('Agent'), render: (c) => <strong>{c.agentName ?? '—'}</strong> },
+            { key: 'n', header: t('From / To'), render: (c) => <>{c.direction === 'received' ? 'From' : 'To'} {c.number ?? '—'}</> },
+            { key: 's', header: t('Answered'), render: (c) => new Date(c.answeredAt).toLocaleTimeString() },
             { key: 'p', header: 'Phrase alerts', render: (c) => (c.phrases.length ? <div className="row">{c.phrases.map((p) => <PhraseBadge key={p.phrase} flag={p} />)}</div> : '—') },
             { key: 'v', header: '', render: (c) => <Button size="small" variant="secondary" aria-expanded={open === c.callId} onClick={() => setOpen(open === c.callId ? null : c.callId)}>{open === c.callId ? 'Hide' : 'Follow'}</Button> },
           ]} />
@@ -62,8 +63,8 @@ function Follow({ callId, title }: { callId: string; title: string }) {
     <Card title={title}>
       {got?.problem && <p className="hint" role="status">{got.problem}</p>}
       {view?.measures && <p className="hint">{talkText(view.measures)}</p>}
-      {!view ? <p className="hint">Loading…</p> : <TalkLines lines={view.lines} names={{ agent: 'Agent', customer: 'Customer' }} mine="agent"
-        flags={view.alerts} empty="No text for this call yet." />}
+      {!view ? <p className="hint">{t('Loading…')}</p> : <TalkLines lines={view.lines} names={{ agent: 'Agent', customer: 'Customer' }} mine="agent"
+        flags={view.alerts} empty={t('No text for this call yet.')} />}
     </Card>
   );
 }

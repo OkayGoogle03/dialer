@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { t } from '../i18n';
 import { Alert, Card, DataTable, DonutChart, LineChart, StackedBars, StatsCard } from '@dialer/ui';
 import { api } from '../api/client';
 import type { CallDashboard } from '../api/types';
@@ -41,7 +42,7 @@ export function ResultsOverview({ admin }: { admin: boolean }) {
   }, [data]);
 
   if (error) return <Alert>{error}</Alert>;
-  if (!data || !chart) return <Card title="Call results"><div className="empty">Loading…</div></Card>;
+  if (!data || !chart) return <Card title={t('Call results')}><div className="empty">{t('Loading…')}</div></Card>;
 
   const success = data.counts.success ?? 0;
   const notSuccess = data.counts.not_success ?? 0;
@@ -53,40 +54,40 @@ export function ResultsOverview({ admin }: { admin: boolean }) {
     <>
       <div className="page-header" style={{ marginBottom: 'var(--space-4)' }}>
         <div className="hint">{admin ? 'All call lists' : 'Your call lists'} · results update every few seconds</div>
-        <div className="seg" role="group" aria-label="Period">
+        <div className="seg" role="group" aria-label={t('Period')}>
           {RANGES.map((r) => <button key={r.days} type="button" aria-pressed={days === r.days} onClick={() => setDays(r.days)}>{r.label}</button>)}
         </div>
       </div>
       <div className="dash-top">
-        <StatsCard title="Success" value={success} description="phone reached" highlight />
-        <StatsCard title="Not success" value={notSuccess} description="never rang" tone={notSuccess ? 'off' : undefined} />
-        <StatsCard title="Success rate" value={rate === null ? '—' : `${rate}%`} description={`${done} calls finished`} />
-        <StatsCard title="Still to call" value={todo} description="pending rows" />
-        <StatsCard title="Avg talk time" value={fmtSecs(data.avgTalkSeconds)} description={`${data.answered} answered`} />
+        <StatsCard title={t('Success')} value={success} description="phone reached" highlight />
+        <StatsCard title={t('Not success')} value={notSuccess} description="never rang" tone={notSuccess ? 'off' : undefined} />
+        <StatsCard title={t('Success rate')} value={rate === null ? '—' : `${rate}%`} description={`${done} calls finished`} />
+        <StatsCard title={t('Still to call')} value={todo} description="pending rows" />
+        <StatsCard title={t('Avg talk time')} value={fmtSecs(data.avgTalkSeconds)} description={`${data.answered} answered`} />
       </div>
       <div className="dash-main">
         <Card title={`Calls per day · last ${data.days} days`}>
           <LineChart labels={chart.labels} series={[{ name: 'Success', color: GREEN, points: chart.success }, { name: 'Not success', color: RED, points: chart.notSuccess }]} />
         </Card>
-        <Card title="Call results">
+        <Card title={t('Call results')}>
           <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
             <DonutChart size={168} centerLabel="rows" segments={[{ label: 'Success', value: success, color: GREEN }, { label: 'Not success', value: notSuccess, color: RED }, { label: 'To do', value: todo, color: ORANGE }]} />
           </div>
         </Card>
       </div>
       <div className="dash-two">
-        <Card title="By process"><StackedBars rows={data.byProcess.map((p) => ({ name: p.name, a: p.success, b: p.notSuccess }))} aLabel="Success" bLabel="Not success" aColor={GREEN} bColor={RED} /></Card>
-        <Card title="By service provider"><StackedBars rows={data.byProvider.map((p) => ({ name: p.name, a: p.success, b: p.notSuccess }))} aLabel="Success" bLabel="Not success" aColor={GREEN} bColor={RED} /></Card>
+        <Card title={t('By process')}><StackedBars rows={data.byProcess.map((p) => ({ name: p.name, a: p.success, b: p.notSuccess }))} aLabel="Success" bLabel="Not success" aColor={GREEN} bColor={RED} /></Card>
+        <Card title={t('By service provider')}><StackedBars rows={data.byProvider.map((p) => ({ name: p.name, a: p.success, b: p.notSuccess }))} aLabel="Success" bLabel="Not success" aColor={GREEN} bColor={RED} /></Card>
       </div>
-      <Card title="Recent activity">
-        <DataTable rows={data.recent} rowKey={(r) => r.id} empty="No calls placed from a call list yet."
+      <Card title={t('Recent activity')}>
+        <DataTable rows={data.recent} rowKey={(r) => r.id} empty={t('No calls placed from a call list yet.')}
           columns={[
-            { key: 't', header: 'Called', render: (r) => (r.calledAt ? new Date(r.calledAt).toLocaleString() : '') },
-            { key: 'p', header: 'Phone', render: (r) => r.phone ?? '' },
-            { key: 'pr', header: 'Process', render: (r) => r.processName ?? '—' },
-            { key: 'sv', header: 'Service Provider', render: (r) => r.serviceProvider ?? '—' },
-            { key: 's', header: 'Status', render: (r) => statusBadge(r.status) },
-            { key: 'n', header: 'Note', render: (r) => <span className="hint">{r.result ?? ''}</span> },
+            { key: 't', header: t('Called'), render: (r) => (r.calledAt ? new Date(r.calledAt).toLocaleString() : '') },
+            { key: 'p', header: t('Phone'), render: (r) => r.phone ?? '' },
+            { key: 'pr', header: t('Process'), render: (r) => r.processName ?? '—' },
+            { key: 'sv', header: t('Service Provider'), render: (r) => r.serviceProvider ?? '—' },
+            { key: 's', header: t('Status'), render: (r) => statusBadge(r.status) },
+            { key: 'n', header: t('Note'), render: (r) => <span className="hint">{r.result ?? ''}</span> },
           ]} />
       </Card>
     </>

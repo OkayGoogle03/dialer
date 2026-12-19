@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField } from '@dialer/ui';
 import { api, ConsentView } from '../api/client';
 import { errText, Notice } from '../components/kit';
@@ -17,25 +18,25 @@ export function ConsentPage() {
 
   return (
     <>
-      <PageHeader title="Consent" />
-      <Notice>A record of what each customer agreed to. Records are only added, never changed: the newest one for a number and a kind of contact is what counts. If a customer withdraws consent to be called, the number goes on the Do Not Call list at once.</Notice>
+      <PageHeader title={t('Consent')} />
+      <Notice>{t('A record of what each customer agreed to. Records are only added, never changed: the newest one for a number and a kind of contact is what counts. If a customer withdraws consent to be called, the number goes on the Do Not Call list at once.')}</Notice>
       <RecordConsent onSaved={load} />
       <form className="inline-form" onSubmit={(e) => e.preventDefault()} style={{ margin: '12px 0' }}>
-        <TextField label="Show one number" type="search" value={phone} placeholder="Leave empty for the latest" onChange={(e) => setPhone(e.target.value)} />
+        <TextField label={t('Show one number')} type="search" value={phone} placeholder={t('Leave empty for the latest')} onChange={(e) => setPhone(e.target.value)} />
       </form>
       {error && <Alert>{error}</Alert>}
       <DataTable
         rows={data?.items ?? null}
         rowKey={(c) => c.id}
-        empty="No consent records yet."
+        empty={t('No consent records yet.')}
         columns={[
-          { key: 't', header: 'When', render: (c) => new Date(c.createdAt).toLocaleString() },
-          { key: 'p', header: 'Number', render: (c) => <strong>{c.phone}</strong> },
-          { key: 'k', header: 'Contact by', render: (c) => TYPES.find((t) => t.value === c.type)?.label ?? c.type },
-          { key: 's', header: 'Answer', render: (c) => <Badge tone={c.status === 'granted' ? 'ok' : 'off'}>{c.status === 'granted' ? 'Agreed' : 'Withdrawn'}</Badge> },
-          { key: 'o', header: 'How it was given', render: (c) => c.source },
-          { key: 'n', header: 'Note', render: (c) => c.note ?? '—' },
-          { key: 'u', header: 'Recorded by', render: (c) => c.recordedByName ?? '—' },
+          { key: 't', header: t('When'), render: (c) => new Date(c.createdAt).toLocaleString() },
+          { key: 'p', header: t('Number'), render: (c) => <strong>{c.phone}</strong> },
+          { key: 'k', header: t('Contact by'), render: (c) => TYPES.find((t) => t.value === c.type)?.label ?? c.type },
+          { key: 's', header: t('Answer'), render: (c) => <Badge tone={c.status === 'granted' ? 'ok' : 'off'}>{c.status === 'granted' ? 'Agreed' : 'Withdrawn'}</Badge> },
+          { key: 'o', header: t('How it was given'), render: (c) => c.source },
+          { key: 'n', header: t('Note'), render: (c) => c.note ?? '—' },
+          { key: 'u', header: t('Recorded by'), render: (c) => c.recordedByName ?? '—' },
         ]}
       />
       {data && data.total > 50 && <p className="hint">Showing the latest 50 of {data.total}. Search a number to see all of its records.</p>}
@@ -50,8 +51,8 @@ function RecordConsent({ onSaved }: { onSaved: () => void }) {
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!f.phone.trim()) return setError('Enter the phone number');
-    if (!f.source.trim()) return setError('Say how the answer was given, for example "phone call" or "web form"');
+    if (!f.phone.trim()) return setError(t('Enter the phone number'));
+    if (!f.source.trim()) return setError(t('Say how the answer was given, for example "phone call" or "web form"'));
     setBusy(true); setError(null); setDone(null);
     try {
       await api.post('/consents', { phone: f.phone, type: f.type, status: f.status, source: f.source.trim(), ...(f.note.trim() ? { note: f.note.trim() } : {}) });
@@ -61,18 +62,18 @@ function RecordConsent({ onSaved }: { onSaved: () => void }) {
     } catch (err) { setError(errText(err, 'Could not save')); } finally { setBusy(false); }
   }
   return (
-    <Card title="Record an answer">
+    <Card title={t('Record an answer')}>
       <form onSubmit={submit} noValidate style={{ maxWidth: 520 }}>
         {error && <Alert>{error}</Alert>}
         {done && <Alert tone="success">{done}</Alert>}
-        <TextField label="Phone number *" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} autoComplete="off" />
+        <TextField label={t('Phone number *')} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} autoComplete="off" />
         <div className="row">
-          <SelectField label="Contact by" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={TYPES} />
-          <SelectField label="Answer" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} options={STATUS} />
+          <SelectField label={t('Contact by')} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={TYPES} />
+          <SelectField label={t('Answer')} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} options={STATUS} />
         </div>
-        <TextField label="How it was given *" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} autoComplete="off" hint="For example: phone call, web form, SMS reply" />
-        <TextField label="Note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} autoComplete="off" />
-        <Button busy={busy}>Save</Button>
+        <TextField label={t('How it was given *')} value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} autoComplete="off" hint="For example: phone call, web form, SMS reply" />
+        <TextField label={t('Note')} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} autoComplete="off" />
+        <Button busy={busy}>{t('Save')}</Button>
       </form>
     </Card>
   );

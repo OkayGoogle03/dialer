@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { t } from '../i18n';
 import type { CallerIdSettings } from '@dialer/shared-types';
 import { Alert, Button, Card, PageHeader, SelectField, TextField } from '@dialer/ui';
 import { api } from '../api/client';
@@ -30,26 +31,26 @@ export function CallerIdPage() {
 
   return (
     <>
-      <PageHeader title="Caller ID" />
-      <Notice>The number a customer sees when an agent calls. Each call asks the call server to show one of your numbers. Whether it is shown depends on the call server and the carrier behind it, and they may only allow numbers your company owns.</Notice>
+      <PageHeader title={t('Caller ID')} />
+      <Notice>{t('The number a customer sees when an agent calls. Each call asks the call server to show one of your numbers. Whether it is shown depends on the call server and the carrier behind it, and they may only allow numbers your company owns.')}</Notice>
       {error && <Alert>{error}</Alert>}
       {data && (
-        <Card title="How a number is chosen">
-          <SelectField label="Choose the number" value={data.mode} onChange={(e) => void run(() => api.put('/caller-id/mode', { mode: e.target.value }), 'Could not change it')} options={MODES} />
-          <p className="hint">Same customer, same number: a customer is shown the number they were last shown, so they see one number from you. Take turns: calls use the numbers one after the other.</p>
+        <Card title={t('How a number is chosen')}>
+          <SelectField label={t('Choose the number')} value={data.mode} onChange={(e) => void run(() => api.put('/caller-id/mode', { mode: e.target.value }), 'Could not change it')} options={MODES} />
+          <p className="hint">{t('Same customer, same number: a customer is shown the number they were last shown, so they see one number from you. Take turns: calls use the numbers one after the other.')}</p>
         </Card>
       )}
-      <Card title="Your numbers">
-        {data && data.numbers.length === 0 && <p className="hint">None yet.</p>}
+      <Card title={t('Your numbers')}>
+        {data && data.numbers.length === 0 && <p className="hint">{t('None yet.')}</p>}
         <ul className="mon-list">
           {data?.numbers.map((n) => (
-            <li key={n.id}>{n.phone}{n.label ? ` (${n.label})` : ''} <Button size="small" variant="danger" onClick={() => void run(() => api.delete(`/caller-id/numbers/${n.id}`), 'Could not remove it')}>Remove</Button></li>
+            <li key={n.id}>{n.phone}{n.label ? ` (${n.label})` : ''} <Button size="small" variant="danger" onClick={() => void run(() => api.delete(`/caller-id/numbers/${n.id}`), 'Could not remove it')}>{t('Remove')}</Button></li>
           ))}
         </ul>
         <form className="inline-form" onSubmit={(e) => void add(e)}>
-          <TextField label="Number" value={phone} maxLength={40} onChange={(e) => setPhone(e.target.value)} />
-          <TextField label="Name (optional)" value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} />
-          <Button type="submit" disabled={!phone.trim()}>Add</Button>
+          <TextField label={t('Number')} value={phone} maxLength={40} onChange={(e) => setPhone(e.target.value)} />
+          <TextField label={t('Name (optional)')} value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} />
+          <Button type="submit" disabled={!phone.trim()}>{t('Add')}</Button>
         </form>
       </Card>
     </>

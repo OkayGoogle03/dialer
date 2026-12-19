@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { Link } from 'react-router-dom';
 import { Alert, Badge, Button, DataTable, PageHeader, SelectField, TextField } from '@dialer/ui';
 import { api, CallbackView } from '../api/client';
@@ -32,19 +33,19 @@ export function CallbacksPage() {
 
   return (
     <>
-      <PageHeader title="Callbacks" />
-      <Notice>Calls a customer asked for later. They are made when an agent picks a call outcome that needs a callback time. Overdue ones are marked.</Notice>
+      <PageHeader title={t('Callbacks')} />
+      <Notice>{t('Calls a customer asked for later. They are made when an agent picks a call outcome that needs a callback time. Overdue ones are marked.')}</Notice>
       {data && data.due > 0 && status === 'pending' && <Alert>{data.due} callback{data.due === 1 ? ' is' : 's are'} due now or overdue.</Alert>}
       {error && <Alert>{error}</Alert>}
       <form className="inline-form" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 12 }}>
-        <SelectField label="Show" value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS} />
-        {manage && <SelectField label="Whose" value={scope} onChange={(e) => setScope(e.target.value)} options={[{ value: 'mine', label: 'Mine' }, { value: 'all', label: 'Everyone\'s' }]} />}
+        <SelectField label={t('Show')} value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS} />
+        {manage && <SelectField label={t('Whose')} value={scope} onChange={(e) => setScope(e.target.value)} options={[{ value: 'mine', label: 'Mine' }, { value: 'all', label: 'Everyone\'s' }]} />}
       </form>
       {moving && (
         <div className="row" style={{ alignItems: 'flex-end', marginBottom: 12 }}>
-          <TextField label="New time" type="datetime-local" value={moving.when} onChange={(e) => setMoving({ ...moving, when: e.target.value })} />
-          <Button size="small" onClick={saveMove}>Save time</Button>
-          <Button size="small" variant="secondary" onClick={() => setMoving(null)}>Cancel</Button>
+          <TextField label={t('New time')} type="datetime-local" value={moving.when} onChange={(e) => setMoving({ ...moving, when: e.target.value })} />
+          <Button size="small" onClick={saveMove}>{t('Save time')}</Button>
+          <Button size="small" variant="secondary" onClick={() => setMoving(null)}>{t('Cancel')}</Button>
         </div>
       )}
       <DataTable
@@ -52,17 +53,17 @@ export function CallbacksPage() {
         rowKey={(c) => c.id}
         empty={status === 'pending' ? 'No callbacks waiting.' : 'Nothing here.'}
         columns={[
-          { key: 'w', header: 'Call at', render: (c) => <>{new Date(c.scheduledAt).toLocaleString()}{c.overdue && <> <Badge tone="off">Overdue</Badge></>}</> },
-          { key: 'l', header: 'Customer', render: (c) => <><Link to="/leads"><strong>{c.leadName}</strong></Link><div className="hint">{c.leadPhone}</div></> },
-          { key: 'a', header: 'Agent', render: (c) => c.userName ?? '—' },
-          { key: 'n', header: 'Note', render: (c) => c.note ?? '—' },
-          { key: 's', header: 'Status', render: (c) => <Badge tone={c.status === 'done' ? 'ok' : c.status === 'cancelled' ? 'off' : undefined}>{STATUS.find((s) => s.value === c.status)?.label ?? c.status}</Badge> },
+          { key: 'w', header: t('Call at'), render: (c) => <>{new Date(c.scheduledAt).toLocaleString()}{c.overdue && <> <Badge tone="off">{t('Overdue')}</Badge></>}</> },
+          { key: 'l', header: t('Customer'), render: (c) => <><Link to="/leads"><strong>{c.leadName}</strong></Link><div className="hint">{c.leadPhone}</div></> },
+          { key: 'a', header: t('Agent'), render: (c) => c.userName ?? '—' },
+          { key: 'n', header: t('Note'), render: (c) => c.note ?? '—' },
+          { key: 's', header: t('Status'), render: (c) => <Badge tone={c.status === 'done' ? 'ok' : c.status === 'cancelled' ? 'off' : undefined}>{STATUS.find((s) => s.value === c.status)?.label ?? c.status}</Badge> },
           {
             key: 'x', header: '', render: (c) => c.status === 'pending' && (
               <div className="row">
-                <Button size="small" onClick={() => act(c.id, 'done')}>Done</Button>
-                <Button size="small" variant="secondary" onClick={() => setMoving({ id: c.id, when: toLocal(c.scheduledAt) })}>Move</Button>
-                <Button size="small" variant="secondary" onClick={() => act(c.id, 'cancel')}>Cancel</Button>
+                <Button size="small" onClick={() => act(c.id, 'done')}>{t('Done')}</Button>
+                <Button size="small" variant="secondary" onClick={() => setMoving({ id: c.id, when: toLocal(c.scheduledAt) })}>{t('Move')}</Button>
+                <Button size="small" variant="secondary" onClick={() => act(c.id, 'cancel')}>{t('Cancel')}</Button>
               </div>
             ),
           },

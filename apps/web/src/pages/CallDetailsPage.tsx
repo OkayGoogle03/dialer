@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { SuggestedReplyView, TranscriptView } from '@dialer/shared-types';
 import { Alert, Badge, Button, Card, PageHeader } from '@dialer/ui';
@@ -56,7 +57,7 @@ export function CallDetailsPage() {
 
   return (
     <>
-      <PageHeader title="Call details" actions={<Button variant="secondary" onClick={() => (fromList ? navigate(-1) : navigate('/call-history'))}>Back to Call History</Button>} />
+      <PageHeader title={t('Call details')} actions={<Button variant="secondary" onClick={() => (fromList ? navigate(-1) : navigate('/call-history'))}>{t('Back to Call History')}</Button>} />
       {problem && <Alert>{problem}</Alert>}
       {call && (
         <Card title={`${call.direction === 'received' ? 'From' : 'To'} ${call.otherName ?? call.otherNumber ?? 'Unknown'}`} className="stack">
@@ -64,14 +65,14 @@ export function CallDetailsPage() {
           <dl className="call-details">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         </Card>
       )}
-      {view && view.lines.length > 0 && <Card title="Summary" className="stack"><CallRecap lines={view.lines} topics={topics} names={names} /></Card>}
-      {call?.endedAt && <Card title="Customer rating"><CallRating callId={id} /></Card>}
-      {view && view.lines.length > 0 && <Card title="Found in the call" className="stack"><CallEntities lines={view.lines} names={names} /></Card>}
-      {view && view.lines.length > 0 && <Card title="Quality" className="stack"><CallQuality callId={id} canScore={can('transcripts:read_all')} /></Card>}
-      {view?.measures && <Card title="Talk measures" className="stack"><TalkSides view={view} names={names} /></Card>}
-      <Card title="Transcript">
-        {textProblem ? <p className="hint">{textProblem}</p> : !view ? <p className="hint">Loading…</p>
-          : <TalkLines lines={view.lines} names={names} mine="agent" flags={view.alerts} empty="No transcript was saved for this call." />}
+      {view && view.lines.length > 0 && <Card title={t('Summary')} className="stack"><CallRecap lines={view.lines} topics={topics} names={names} /></Card>}
+      {call?.endedAt && <Card title={t('Customer rating')}><CallRating callId={id} /></Card>}
+      {view && view.lines.length > 0 && <Card title={t('Found in the call')} className="stack"><CallEntities lines={view.lines} names={names} /></Card>}
+      {view && view.lines.length > 0 && <Card title={t('Quality')} className="stack"><CallQuality callId={id} canScore={can('transcripts:read_all')} /></Card>}
+      {view?.measures && <Card title={t('Talk measures')} className="stack"><TalkSides view={view} names={names} /></Card>}
+      <Card title={t('Transcript')}>
+        {textProblem ? <p className="hint">{textProblem}</p> : !view ? <p className="hint">{t('Loading…')}</p>
+          : <TalkLines lines={view.lines} names={names} mine="agent" flags={view.alerts} empty={t('No transcript was saved for this call.')} />}
       </Card>
     </>
   );

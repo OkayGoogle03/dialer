@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Card, DataTable, PageHeader, SelectField, TextField } from '@dialer/ui';
 import { api, QA_KINDS, QaCriterion, QaOverview, Sentiment } from '../api/client';
@@ -20,8 +21,8 @@ export function QualityPage() {
   const tab = params.get('tab') === 'scorecard' ? 'scorecard' : 'overview';
   return (
     <>
-      <PageHeader title="Quality" />
-      <div className="seg page-tabs" role="group" aria-label="Quality sections">
+      <PageHeader title={t('Quality')} />
+      <div className="seg page-tabs" role="group" aria-label={t('Quality sections')}>
         {([['overview', 'Scores'], ['scorecard', 'Scorecard']] as const).map(([key, label]) => (
           <button key={key} type="button" aria-pressed={tab === key} onClick={() => setParams(key === 'overview' ? {} : { tab: key }, { replace: true })}>{label}</button>
         ))}
@@ -52,44 +53,44 @@ function Scores() {
 
   return (
     <>
-      <Notice>Each call that has a saved transcript is scored against your scorecard, and the customer's mood is read from their own words. It follows the words the scorecard lists, not their meaning, so it can miss a way of saying something. Scores of calls older than 90 days are kept, but they can no longer be scored again.</Notice>
+      <Notice>{t('Each call that has a saved transcript is scored against your scorecard, and the customer\'s mood is read from their own words. It follows the words the scorecard lists, not their meaning, so it can miss a way of saying something. Scores of calls older than 90 days are kept, but they can no longer be scored again.')}</Notice>
       {error && <Alert>{error}</Alert>}
       <div className="row" style={{ marginBottom: 12, alignItems: 'flex-end' }}>
-        <SelectField label="Show" value={days} onChange={(e) => setDays(e.target.value)} options={DAYS} />
+        <SelectField label={t('Show')} value={days} onChange={(e) => setDays(e.target.value)} options={DAYS} />
         <Button busy={busy} variant={o && o.pending > 0 ? 'primary' : 'secondary'} onClick={() => void scoreNew()}>{o && o.pending > 0 ? `Score ${o.pending} new call${o.pending === 1 ? '' : 's'}` : 'Score new calls'}</Button>
         {note && <span className="hint">{note}</span>}
       </div>
       <div className="stats">
-        <div className="stat"><div className="hint">Calls scored</div><div className="stat-value">{o?.count ?? '…'}</div></div>
-        <div className="stat"><div className="hint">Average score</div><div className="stat-value">{o ? (o.averageScore ?? '—') : '…'}</div></div>
-        <div className="stat ok"><div className="hint">Positive customers</div><div className="stat-value">{o?.sentiment.positive ?? '…'}</div></div>
-        <div className="stat"><div className="hint">Neutral</div><div className="stat-value">{o?.sentiment.neutral ?? '…'}</div></div>
-        <div className="stat off"><div className="hint">Negative customers</div><div className="stat-value">{o?.sentiment.negative ?? '…'}</div></div>
+        <div className="stat"><div className="hint">{t('Calls scored')}</div><div className="stat-value">{o?.count ?? '…'}</div></div>
+        <div className="stat"><div className="hint">{t('Average score')}</div><div className="stat-value">{o ? (o.averageScore ?? '—') : '…'}</div></div>
+        <div className="stat ok"><div className="hint">{t('Positive customers')}</div><div className="stat-value">{o?.sentiment.positive ?? '…'}</div></div>
+        <div className="stat"><div className="hint">{t('Neutral')}</div><div className="stat-value">{o?.sentiment.neutral ?? '…'}</div></div>
+        <div className="stat off"><div className="hint">{t('Negative customers')}</div><div className="stat-value">{o?.sentiment.negative ?? '…'}</div></div>
       </div>
-      <Card title="Agents" className="stack">
-        <DataTable rows={o?.agents ?? null} rowKey={(a) => a.userId ?? 'none'} empty="No call has been scored in this time."
+      <Card title={t('Agents')} className="stack">
+        <DataTable rows={o?.agents ?? null} rowKey={(a) => a.userId ?? 'none'} empty={t('No call has been scored in this time.')}
           columns={[
-            { key: 'n', header: 'Agent', render: (a) => <strong>{a.name}</strong> },
-            { key: 'c', header: 'Calls', render: (a) => a.count },
-            { key: 's', header: 'Average score', render: (a) => <span className={`qa-score ${level(a.averageScore)}`}>{a.averageScore}</span> },
+            { key: 'n', header: t('Agent'), render: (a) => <strong>{a.name}</strong> },
+            { key: 'c', header: t('Calls'), render: (a) => a.count },
+            { key: 's', header: t('Average score'), render: (a) => <span className={`qa-score ${level(a.averageScore)}`}>{a.averageScore}</span> },
           ]} />
       </Card>
-      <Card title="Scorecard criteria, weakest first" className="stack">
-        <DataTable rows={o?.criteria ?? null} rowKey={(c) => c.name} empty="Nothing yet."
+      <Card title={t('Scorecard criteria, weakest first')} className="stack">
+        <DataTable rows={o?.criteria ?? null} rowKey={(c) => c.name} empty={t('Nothing yet.')}
           columns={[
-            { key: 'n', header: 'Criterion', render: (c) => c.name },
-            { key: 'c', header: 'Calls', render: (c) => c.count },
-            { key: 'p', header: 'Passed', render: (c) => <span className={`qa-score ${level(c.passRate)}`}>{c.passRate}%</span> },
+            { key: 'n', header: t('Criterion'), render: (c) => c.name },
+            { key: 'c', header: t('Calls'), render: (c) => c.count },
+            { key: 'p', header: t('Passed'), render: (c) => <span className={`qa-score ${level(c.passRate)}`}>{c.passRate}%</span> },
           ]} />
       </Card>
-      <Card title="Calls" className="stack">
-        <DataTable rows={o?.calls ?? null} rowKey={(c) => c.callId} empty="No call has been scored in this time."
+      <Card title={t('Calls')} className="stack">
+        <DataTable rows={o?.calls ?? null} rowKey={(c) => c.callId} empty={t('No call has been scored in this time.')}
           columns={[
-            { key: 't', header: 'When', render: (c) => when(c.startedAt) },
-            { key: 'a', header: 'Agent', render: (c) => c.agentName ?? '—' },
-            { key: 's', header: 'Score', render: (c) => <span className={`qa-score ${level(c.score)}`}>{c.score}</span> },
-            { key: 'm', header: 'Customer', render: (c) => SENTIMENT[c.sentiment] },
-            { key: 'd', header: '', render: (c) => <Link to={`/call-history/${c.callId}`}>Open</Link> },
+            { key: 't', header: t('When'), render: (c) => when(c.startedAt) },
+            { key: 'a', header: t('Agent'), render: (c) => c.agentName ?? '—' },
+            { key: 's', header: t('Score'), render: (c) => <span className={`qa-score ${level(c.score)}`}>{c.score}</span> },
+            { key: 'm', header: t('Customer'), render: (c) => SENTIMENT[c.sentiment] },
+            { key: 'd', header: '', render: (c) => <Link to={`/call-history/${c.callId}`}>{t('Open')}</Link> },
           ]} />
       </Card>
     </>
@@ -125,40 +126,40 @@ function Scorecard() {
     <>
       <Notice>The scorecard is what a call is scored against. A call's score is the share of the total weight it earned. Each criterion's result is kept with the score, so changing the scorecard does not change old scores; score a call again to use the new one.</Notice>
       {error && <Alert>{error}</Alert>}
-      {list && list.length === 0 && manage && <div className="row" style={{ marginBottom: 12 }}><Button busy={busy} onClick={() => void starter()}>Add a starter scorecard</Button></div>}
+      {list && list.length === 0 && manage && <div className="row" style={{ marginBottom: 12 }}><Button busy={busy} onClick={() => void starter()}>{t('Add a starter scorecard')}</Button></div>}
       {list?.map((c, i) => (
         <Card key={i} title={c.name || `Criterion ${i + 1}`}>
           <div className="stack" style={{ maxWidth: 640 }}>
-            <TextField label="Name" value={c.name} disabled={!manage} maxLength={100} onChange={(e) => change(i, { name: e.target.value })} autoComplete="off" />
-            <SelectField label="What it checks" value={c.kind} onChange={(e) => change(i, { kind: e.target.value as QaCriterion['kind'] })} options={QA_KINDS.map((k) => ({ value: k, label: KIND[k] }))} />
+            <TextField label={t('Name')} value={c.name} disabled={!manage} maxLength={100} onChange={(e) => change(i, { name: e.target.value })} autoComplete="off" />
+            <SelectField label={t('What it checks')} value={c.kind} onChange={(e) => change(i, { kind: e.target.value as QaCriterion['kind'] })} options={QA_KINDS.map((k) => ({ value: k, label: KIND[k] }))} />
             {(c.kind === 'says' || c.kind === 'avoids') && (
               <div className="field">
-                <label htmlFor={`qa-p-${i}`}>Phrases (one on each line, English or Hindi)</label>
+                <label htmlFor={`qa-p-${i}`}>{t('Phrases (one on each line, English or Hindi)')}</label>
                 <textarea id={`qa-p-${i}`} rows={4} disabled={!manage} value={c.phrases.join('\n')} onChange={(e) => change(i, { phrases: e.target.value.split('\n') })} />
               </div>
             )}
             {c.kind === 'says' && (
               <div className="row">
-                <SelectField label="Where" value={c.place} onChange={(e) => change(i, { place: e.target.value as QaCriterion['place'] })} options={PLACE} />
-                {c.place !== 'any' && <TextField label="Within seconds" type="number" min={5} max={600} value={c.seconds ?? ''} disabled={!manage} onChange={(e) => change(i, { seconds: asNumber(e.target.value) })} />}
+                <SelectField label={t('Where')} value={c.place} onChange={(e) => change(i, { place: e.target.value as QaCriterion['place'] })} options={PLACE} />
+                {c.place !== 'any' && <TextField label={t('Within seconds')} type="number" min={5} max={600} value={c.seconds ?? ''} disabled={!manage} onChange={(e) => change(i, { seconds: asNumber(e.target.value) })} />}
               </div>
             )}
             {c.kind === 'talk_share' && (
               <div className="row">
-                <TextField label="Agent speaks at least (%)" type="number" min={0} max={100} value={c.min ?? ''} disabled={!manage} onChange={(e) => change(i, { min: asNumber(e.target.value) })} />
+                <TextField label={t('Agent speaks at least (%)')} type="number" min={0} max={100} value={c.min ?? ''} disabled={!manage} onChange={(e) => change(i, { min: asNumber(e.target.value) })} />
                 <TextField label="at most (%)" type="number" min={0} max={100} value={c.max ?? ''} disabled={!manage} onChange={(e) => change(i, { max: asNumber(e.target.value) })} />
               </div>
             )}
             {(c.kind === 'silences' || c.kind === 'overlaps') && <TextField label={c.kind === 'silences' ? 'Most long silences allowed' : 'Most times talking over allowed'} type="number" min={0} max={50} value={c.max ?? ''} disabled={!manage} onChange={(e) => change(i, { max: asNumber(e.target.value) })} />}
-            <TextField label="Weight (1 to 100)" type="number" min={1} max={100} value={c.weight} disabled={!manage} onChange={(e) => change(i, { weight: Number(e.target.value) })} />
-            {manage && <div className="row"><Button size="small" variant="danger" onClick={() => { setList(list.filter((_, n) => n !== i)); setSaved(false); }}>Remove</Button></div>}
+            <TextField label={t('Weight (1 to 100)')} type="number" min={1} max={100} value={c.weight} disabled={!manage} onChange={(e) => change(i, { weight: Number(e.target.value) })} />
+            {manage && <div className="row"><Button size="small" variant="danger" onClick={() => { setList(list.filter((_, n) => n !== i)); setSaved(false); }}>{t('Remove')}</Button></div>}
           </div>
         </Card>
       ))}
       {list && manage && (
         <div className="row" style={{ marginTop: 12, alignItems: 'center' }}>
-          <Button variant="secondary" disabled={list.length >= 30} onClick={() => { setList([...list, blank()]); setSaved(false); }}>Add a criterion</Button>
-          <Button busy={busy} disabled={list.length === 0 && saved} onClick={() => void save()}>Save scorecard</Button>
+          <Button variant="secondary" disabled={list.length >= 30} onClick={() => { setList([...list, blank()]); setSaved(false); }}>{t('Add a criterion')}</Button>
+          <Button busy={busy} disabled={list.length === 0 && saved} onClick={() => void save()}>{t('Save scorecard')}</Button>
           <span className="hint">{list.length} criteria, total weight {total}{saved ? ' · saved' : ''}</span>
         </div>
       )}

@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { t as tr } from '../i18n';
 import { Alert, Button, Card, DataTable, PageHeader, TextField, confirmDialog } from '@dialer/ui';
 import { fieldErrors, teamSchema } from '@dialer/validation';
 import { api, ApiError, Page, TeamView, UserView } from '../api/client';
@@ -35,23 +36,23 @@ export function TeamsPage() {
 
   return (
     <>
-      <PageHeader title="Teams" actions={can('teams:manage') && <Button onClick={() => setCreating((c) => !c)}>{creating ? 'Cancel' : 'New team'}</Button>} />
+      <PageHeader title={tr('Teams')} actions={can('teams:manage') && <Button onClick={() => setCreating((c) => !c)}>{creating ? 'Cancel' : 'New team'}</Button>} />
       {creating && <CreateTeam onCreated={() => { setCreating(false); load(); }} />}
       {members && <MembersEditor team={members} onDone={() => { setMembers(null); load(); }} />}
       {error && <Alert>{error}</Alert>}
       <DataTable
         rows={teams}
         rowKey={(t) => t.id}
-        empty="No teams yet."
+        empty={tr('No teams yet.')}
         columns={[
-          { key: 'name', header: 'Team', render: (t) => <strong>{t.name}</strong> },
-          { key: 'dept', header: 'Department', render: (t) => t.department ?? '—' },
-          { key: 'members', header: 'Members', render: (t) => t.memberCount },
+          { key: 'name', header: tr('Team'), render: (t) => <strong>{t.name}</strong> },
+          { key: 'dept', header: tr('Department'), render: (t) => t.department ?? '—' },
+          { key: 'members', header: tr('Members'), render: (t) => t.memberCount },
           {
             key: 'actions', header: '', render: (t) => can('teams:manage') && (
               <div className="row">
-                <Button size="small" variant="secondary" onClick={() => setMembers(t)}>Members</Button>
-                <Button size="small" variant="danger" onClick={() => remove(t)}>Delete</Button>
+                <Button size="small" variant="secondary" onClick={() => setMembers(t)}>{tr('Members')}</Button>
+                <Button size="small" variant="danger" onClick={() => remove(t)}>{tr('Delete')}</Button>
               </div>
             ),
           },
@@ -83,12 +84,12 @@ function CreateTeam({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Card title="New team">
+    <Card title={tr('New team')}>
       <form onSubmit={submit} noValidate style={{ maxWidth: 420 }}>
         {error && <Alert>{error}</Alert>}
-        <TextField label="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} error={errs.name} />
-        <TextField label="Department" value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })} />
-        <Button busy={busy}>Create team</Button>
+        <TextField label={tr('Name')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} error={errs.name} />
+        <TextField label={tr('Department')} value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })} />
+        <Button busy={busy}>{tr('Create team')}</Button>
       </form>
     </Card>
   );
@@ -122,7 +123,7 @@ function MembersEditor({ team, onDone }: { team: TeamView; onDone: () => void })
   return (
     <Card title={`Members of ${team.name}`}>
       {error && <Alert>{error}</Alert>}
-      {!users ? <p className="hint">Loading…</p> : (
+      {!users ? <p className="hint">{tr('Loading…')}</p> : (
         <div className="checks" style={{ marginBottom: 16 }}>
           {users.map((u) => (
             <label key={u.id}>
@@ -137,8 +138,8 @@ function MembersEditor({ team, onDone }: { team: TeamView; onDone: () => void })
         </div>
       )}
       <div className="row">
-        <Button busy={busy} onClick={save}>Save members</Button>
-        <Button variant="secondary" onClick={onDone}>Cancel</Button>
+        <Button busy={busy} onClick={save}>{tr('Save members')}</Button>
+        <Button variant="secondary" onClick={onDone}>{tr('Cancel')}</Button>
       </div>
     </Card>
   );

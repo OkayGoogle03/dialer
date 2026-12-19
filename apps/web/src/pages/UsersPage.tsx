@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { Button, confirmDialog, PasswordInput, SelectField } from '@dialer/ui';
 import { api, ApiError, Page, RoleView, UserView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -54,20 +55,20 @@ export function UsersPage() {
   return (
     <>
       <div className="topbar">
-        <h1>Users</h1>
+        <h1>{t('Users')}</h1>
         {can('users:manage') && <button className="btn" onClick={() => setShowCreate((s) => !s)}>{showCreate ? 'Cancel' : 'Add user'}</button>}
       </div>
       {showCreate && <CreateUserForm roles={roles} onCreated={() => { setShowCreate(false); load(); }} />}
       {passwordOf && <SetPasswordForm key={passwordOf.id} user={passwordOf} onClose={() => setPasswordOf(null)} />}
       {rolesOf && <UserRolesForm key={rolesOf.id} user={rolesOf} roles={roles} onClose={() => setRolesOf(null)} onSaved={() => { setRolesOf(null); load(); }} />}
       <div className="field" style={{ maxWidth: 320 }}>
-        <label htmlFor="search">Search</label>
-        <input id="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or email" />
+        <label htmlFor="search">{t('Search')}</label>
+        <input id="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Name or email')} />
       </div>
       {error && <div className="error" role="alert">{error}</div>}
-      {!page ? <div className="empty">Loading…</div> : page.items.length === 0 ? <div className="empty">No users found.</div> : (
+      {!page ? <div className="empty">{t('Loading…')}</div> : page.items.length === 0 ? <div className="empty">{t('No users found.')}</div> : (
         <table>
-          <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th><th>Last login</th>{can('users:manage') && <th />}</tr></thead>
+          <thead><tr><th>{t('Name')}</th><th>{t('Email')}</th><th>{t('Roles')}</th><th>{t('Status')}</th><th>{t('Last login')}</th>{can('users:manage') && <th />}</tr></thead>
           <tbody>
             {page.items.map((u) => (
               <tr key={u.id}>
@@ -77,7 +78,7 @@ export function UsersPage() {
                 <td><span className={`badge ${u.status === 'active' ? 'ok' : 'off'}`}>{u.status}</span></td>
                 <td>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : '—'}</td>
                 {can('users:manage') && (
-                  <td>{u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setRolesOf(u); window.scrollTo({ top: 0 }); }}>Edit role</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setPasswordOf(u); window.scrollTo({ top: 0 }); }}>Set password</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => void signOutEverywhere(u)}>Sign out everywhere</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => toggleStatus(u)}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => resetTwoStep(u)}>Reset two-step</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => removeUser(u)}>Delete</button>}</td>
+                  <td>{u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setRolesOf(u); window.scrollTo({ top: 0 }); }}>{t('Edit role')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setPasswordOf(u); window.scrollTo({ top: 0 }); }}>{t('Set password')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => void signOutEverywhere(u)}>{t('Sign out everywhere')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => toggleStatus(u)}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => resetTwoStep(u)}>{t('Reset two-step')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => removeUser(u)}>{t('Delete')}</button>}</td>
                 )}
               </tr>
             ))}
@@ -98,7 +99,7 @@ function SetPasswordForm({ user, onClose }: { user: UserView; onClose: () => voi
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (password !== again) { setError('The two passwords are not the same'); return; }
+    if (password !== again) { setError(t('The two passwords are not the same')); return; }
     setBusy(true); setError(null);
     try { await api.post(`/users/${user.id}/password`, { password }); setDone(true); } catch (e) { setError(e instanceof ApiError ? e.message : 'Could not set it'); } finally { setBusy(false); }
   }
@@ -108,16 +109,16 @@ function SetPasswordForm({ user, onClose }: { user: UserView; onClose: () => voi
       {done ? (
         <>
           <div className="success" role="status">Done. {user.displayName} is signed out everywhere and signs in with the new password. Give it to them in person or by phone, not by email or chat.</div>
-          <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
+          <Button type="button" variant="secondary" onClick={onClose}>{t('Close')}</Button>
         </>
       ) : (
         <>
           {error && <div className="error" role="alert">{error}</div>}
-          <div className="field"><label htmlFor="sp-pw">New password</label><PasswordInput id="sp-pw" autoComplete="new-password" required minLength={min} value={password} onChange={(e) => setPassword(e.target.value)} /><span className="hint">At least {min} characters, including a letter and a digit.</span></div>
-          <div className="field"><label htmlFor="sp-pw2">Type it again</label><PasswordInput id="sp-pw2" autoComplete="new-password" required minLength={min} value={again} onChange={(e) => setAgain(e.target.value)} /></div>
+          <div className="field"><label htmlFor="sp-pw">{t('New password')}</label><PasswordInput id="sp-pw" autoComplete="new-password" required minLength={min} value={password} onChange={(e) => setPassword(e.target.value)} /><span className="hint">At least {min} characters, including a letter and a digit.</span></div>
+          <div className="field"><label htmlFor="sp-pw2">{t('Type it again')}</label><PasswordInput id="sp-pw2" autoComplete="new-password" required minLength={min} value={again} onChange={(e) => setAgain(e.target.value)} /></div>
           <div className="row" style={{ gap: 8 }}>
-            <Button busy={busy} disabled={busy || password.length < min || !again}>Set password</Button>
-            <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+            <Button busy={busy} disabled={busy || password.length < min || !again}>{t('Set password')}</Button>
+            <Button type="button" variant="secondary" onClick={onClose}>{t('Cancel')}</Button>
           </div>
         </>
       )}
@@ -160,10 +161,10 @@ function UserRolesForm({ user, roles, onClose, onSaved }: { user: UserView; role
           </label>
         ))}
       </div>
-      <p className="hint">A change takes effect within 15 minutes, or as soon as this user signs in again.</p>
+      <p className="hint">{t('A change takes effect within 15 minutes, or as soon as this user signs in again.')}</p>
       <div className="row">
         <button className="btn" disabled={busy || !chosen.size}>{busy ? 'Saving…' : 'Save roles'}</button>
-        <button type="button" className="btn secondary" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn secondary" onClick={onClose}>{t('Cancel')}</button>
       </div>
     </form>
   );
@@ -191,16 +192,16 @@ function CreateUserForm({ roles, onCreated }: { roles: RoleView[]; onCreated: ()
 
   return (
     <form className="card" style={{ marginBottom: 24, maxWidth: 480 }} onSubmit={submit}>
-      <h2>New user</h2>
+      <h2>{t('New user')}</h2>
       {error && <div className="error" role="alert">{error}</div>}
-      <div className="field"><label htmlFor="nu-name">Display name</label><input id="nu-name" required value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></div>
-      <div className="field"><label htmlFor="nu-email">Email</label><input id="nu-email" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+      <div className="field"><label htmlFor="nu-name">{t('Display name')}</label><input id="nu-name" required value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></div>
+      <div className="field"><label htmlFor="nu-email">{t('Email')}</label><input id="nu-email" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
       <div className="field">
-        <label htmlFor="nu-pw">Initial password</label>
+        <label htmlFor="nu-pw">{t('Initial password')}</label>
         <PasswordInput id="nu-pw" autoComplete="new-password" required minLength={min} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <span className="hint">At least {min} characters, including a letter and a digit.</span>
       </div>
-      <SelectField label="Role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} options={roles.map((r) => ({ value: r.key, label: r.name }))} />
+      <SelectField label={t('Role')} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} options={roles.map((r) => ({ value: r.key, label: r.name }))} />
       <button className="btn" disabled={busy}>{busy ? 'Creating…' : 'Create user'}</button>
     </form>
   );

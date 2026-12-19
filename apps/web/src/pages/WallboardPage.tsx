@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t as tr } from '../i18n';
 import { clock, levelOf, loadLimits, secondsSince, STATE_LABEL } from '../monitor/levels';
 import { useOverview } from '../monitor/useOverview';
 
@@ -43,9 +44,9 @@ export function WallboardPage() {
         {tiles.map(([label, value, tone]) => <div key={label} className={`wall-tile${tone ? ` ${tone}` : ''}`}><span>{label}</span><b>{value}</b></div>)}
       </div>
       <div className="wall-body">
-        <section aria-label="Agents">
-          <h2>Agents</h2>
-          {data && data.agents.length === 0 && <p className="wall-none">Nobody is logged in.</p>}
+        <section aria-label={tr('Agents')}>
+          <h2>{tr('Agents')}</h2>
+          {data && data.agents.length === 0 && <p className="wall-none">{tr('Nobody is logged in.')}</p>}
           <div className="wall-agents">
             {data?.agents.map((a) => {
               const s = secondsSince(a.since, now, skew);
@@ -62,15 +63,15 @@ export function WallboardPage() {
           </div>
         </section>
         <aside>
-          <section aria-label="Call outcomes today">
-            <h2>Outcomes today</h2>
-            {data && data.outcomes.length === 0 ? <p className="wall-none">None yet.</p> : (
+          <section aria-label={tr('Call outcomes today')}>
+            <h2>{tr('Outcomes today')}</h2>
+            {data && data.outcomes.length === 0 ? <p className="wall-none">{tr('None yet.')}</p> : (
               <ul>{data?.outcomes.slice(0, 8).map((o) => <li key={o.name}><span>{o.name}</span><b>{o.count}</b></li>)}</ul>
             )}
           </section>
-          <section aria-label="Campaigns">
-            <h2>Campaigns</h2>
-            {data && data.campaigns.length === 0 ? <p className="wall-none">None running.</p> : (
+          <section aria-label={tr('Campaigns')}>
+            <h2>{tr('Campaigns')}</h2>
+            {data && data.campaigns.length === 0 ? <p className="wall-none">{tr('None running.')}</p> : (
               <ul>{data?.campaigns.map((c) => <li key={c.id}><span>{c.name}</span><b>{c.callable}</b></li>)}</ul>
             )}
           </section>

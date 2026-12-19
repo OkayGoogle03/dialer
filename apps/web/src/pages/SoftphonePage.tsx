@@ -1,4 +1,5 @@
 import { TranscriptPanel } from '../transcription/TranscriptPanel';
+import { t } from '../i18n';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField, confirmDialog } from '@dialer/ui';
@@ -73,8 +74,8 @@ export function SoftphonePage() {
   if (sp.loaded && !sp.config?.accounts.length) {
     return (
       <>
-        <PageHeader title="Softphone" />
-        <Notice>You do not have a SIP account yet. Ask your administrator to add one for you (Call Servers → SIP tab), with the call server and SIP ID to register.</Notice>
+        <PageHeader title={t('Softphone')} />
+        <Notice>{t('You do not have a SIP account yet. Ask your administrator to add one for you (Call Servers → SIP tab), with the call server and SIP ID to register.')}</Notice>
         {sp.error && <Alert>{sp.error}</Alert>}
       </>
     );
@@ -83,7 +84,7 @@ export function SoftphonePage() {
   const direct = (sp.account?.callServer.connectionMode ?? (sp.account && /^wss?$/.test(sp.account.callServer.transport) ? 'direct' : 'bridge')) === 'direct';
   return (
     <>
-      <PageHeader title="Softphone" actions={<Badge tone={sp.reg === 'registered' ? 'ok' : sp.reg === 'failed' || sp.reg === 'unavailable' ? 'off' : undefined}>{REG_LABEL[sp.reg]}</Badge>} />
+      <PageHeader title={t('Softphone')} actions={<Badge tone={sp.reg === 'registered' ? 'ok' : sp.reg === 'failed' || sp.reg === 'unavailable' ? 'off' : undefined}>{REG_LABEL[sp.reg]}</Badge>} />
       <Notice>
         Your phone registers with the call server your administrator configured, using your own SIP ID. Dial a number (or use your call list); the prefix is added automatically. If the server's IP changes, this page picks up the new address on its own.
       </Notice>
@@ -92,45 +93,45 @@ export function SoftphonePage() {
       {sp.error && <Alert>{sp.error}</Alert>}
       {sp.call.note && sp.call.state === 'idle' && <Alert tone={sp.call.noteOk ? 'success' : 'error'}>{sp.call.note}</Alert>}
       <div className="sp-grid">
-        <Card title="Phone">
-          <div className="conn-info" aria-label="Connection">
-            <div><span className="hint">Mode</span><b>{direct ? 'Direct browser-to-PBX (WSS + WebRTC)' : 'Windows desktop app (UDP/TCP SIP)'}</b></div>
-            <div><span className="hint">Extension</span><b>{sp.account?.sipId ?? '—'}</b></div>
-            <div><span className="hint">Call server</span><b>{sp.account?.callServer.name ?? '—'}</b></div>
-            <div><span className="hint">Connection</span><b>{REG_LABEL[sp.reg]}</b></div>
-            <div><span className="hint">Call</span><b>{CALL_LABEL[sp.call.state]}</b></div>
-            {direct && <div><span className="hint">Voice relay</span><b>{sp.relayConfigured ? 'Set up' : 'Not set up'}</b></div>}
+        <Card title={t('Phone')}>
+          <div className="conn-info" aria-label={t('Connection')}>
+            <div><span className="hint">{t('Mode')}</span><b>{direct ? 'Direct browser-to-PBX (WSS + WebRTC)' : 'Windows desktop app (UDP/TCP SIP)'}</b></div>
+            <div><span className="hint">{t('Extension')}</span><b>{sp.account?.sipId ?? '—'}</b></div>
+            <div><span className="hint">{t('Call server')}</span><b>{sp.account?.callServer.name ?? '—'}</b></div>
+            <div><span className="hint">{t('Connection')}</span><b>{REG_LABEL[sp.reg]}</b></div>
+            <div><span className="hint">{t('Call')}</span><b>{CALL_LABEL[sp.call.state]}</b></div>
+            {direct && <div><span className="hint">{t('Voice relay')}</span><b>{sp.relayConfigured ? 'Set up' : 'Not set up'}</b></div>}
           </div>
           {direct && sp.account?.callServer.webrtcUrl && <p className="hint" style={{ margin: '0 0 8px' }}>{sp.account.callServer.webrtcUrl}</p>}
           {direct && (
             <details className="audio-dev">
-              <summary>Microphone and speaker</summary>
+              <summary>{t('Microphone and speaker')}</summary>
               <div className="stack" style={{ marginTop: 8 }}>
-                {!sp.devices.labelled && <div><Button size="small" variant="secondary" type="button" onClick={() => void sp.grantMic()}>Allow microphone to list devices</Button></div>}
-                <SelectField label="Microphone" value={sp.micId} onChange={(e) => sp.setMicId(e.target.value)}
+                {!sp.devices.labelled && <div><Button size="small" variant="secondary" type="button" onClick={() => void sp.grantMic()}>{t('Allow microphone to list devices')}</Button></div>}
+                <SelectField label={t('Microphone')} value={sp.micId} onChange={(e) => sp.setMicId(e.target.value)}
                   options={[{ value: '', label: 'System default' }, ...sp.devices.mics.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => ({ value: d.deviceId, label: d.label || `Microphone ${i + 1}` }))]} />
                 {sp.sinkSupported
-                  ? <SelectField label="Speaker" value={sp.speakerId} onChange={(e) => sp.setSpeakerId(e.target.value)}
+                  ? <SelectField label={t('Speaker')} value={sp.speakerId} onChange={(e) => sp.setSpeakerId(e.target.value)}
                       options={[{ value: '', label: 'System default' }, ...sp.devices.speakers.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => ({ value: d.deviceId, label: d.label || `Speaker ${i + 1}` }))]} />
-                  : <p className="hint" style={{ margin: 0 }}>This browser plays calls on the system default speaker (choosing a speaker needs Chrome or Edge).</p>}
-                <span className="hint">Remembered on this computer. During a call, switch under "Call sound".</span>
+                  : <p className="hint" style={{ margin: 0 }}>{t('This browser plays calls on the system default speaker (choosing a speaker needs Chrome or Edge).')}</p>}
+                <span className="hint">{t('Remembered on this computer. During a call, switch under "Call sound".')}</span>
               </div>
             </details>
           )}
           {(sp.config?.accounts.length ?? 0) > 1 && (
-            <SelectField label="SIP account" value={sp.accountId} onChange={(e) => sp.setAccountId(e.target.value)}
+            <SelectField label={t('SIP account')} value={sp.accountId} onChange={(e) => sp.setAccountId(e.target.value)}
               options={(sp.config?.accounts ?? []).map((a) => ({ value: a.id, label: `${a.sipId} @ ${a.callServer.name}` }))} />
           )}
           {sp.call.state === 'incoming' ? (
             <div className="stack">
               <Alert tone="success">Incoming call from {sp.call.callerName ? `${sp.call.callerName} (${shown(sp.call.number)})` : shown(sp.call.number)}</Alert>
-              <div className="row"><Button busy={!!sp.call.answering} disabled={!!sp.call.answering} onClick={sp.answer}>{sp.call.answering ? 'Answering…' : 'Answer'}</Button><Button variant="danger" onClick={sp.hangup}>Reject</Button></div>
+              <div className="row"><Button busy={!!sp.call.answering} disabled={!!sp.call.answering} onClick={sp.answer}>{sp.call.answering ? 'Answering…' : 'Answer'}</Button><Button variant="danger" onClick={sp.hangup}>{t('Reject')}</Button></div>
             </div>
           ) : (
             <form onSubmit={submit} noValidate style={{ maxWidth: 360 }}>
-              <SelectField label="Prefix" value={option} onChange={(e) => setOption(e.target.value)} disabled={busy}
+              <SelectField label={t('Prefix')} value={option} onChange={(e) => setOption(e.target.value)} disabled={busy}
                 options={prefixOptions} />
-              <TextField label="Number" value={busy ? shown(sp.call.number) : number} onChange={(e) => setNumber(e.target.value)} disabled={busy} autoComplete="off" inputMode="tel"
+              <TextField label={t('Number')} value={busy ? shown(sp.call.number) : number} onChange={(e) => setNumber(e.target.value)} disabled={busy} autoComplete="off" inputMode="tel"
                 hint={!busy && preview ? `Will dial: ${preview}` : busy ? 'Dialled number' : typed && option === 'auto' ? 'The prefix is taken from your Call Lists if this number is in one; otherwise it is dialled as typed' : 'National number, or +E.164 for international (no prefix added)'} />
               <div className="dialpad" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, margin: '12px 0' }}>
                 {PAD.map((k) => <Button key={k} type="button" variant="secondary" onClick={() => press(k)}>{k}</Button>)}
@@ -144,13 +145,13 @@ export function SoftphonePage() {
                   <CallAudioStatus sp={sp} />
                   <SoundPicker sp={sp} />
                   <div className="row">
-                    <Button type="button" variant="danger" onClick={sp.hangup}>Hang up</Button>
+                    <Button type="button" variant="danger" onClick={sp.hangup}>{t('Hang up')}</Button>
                     {sp.call.state === 'in_call' && <Button type="button" variant="secondary" onClick={sp.mute}>{sp.call.muted ? 'Unmute' : 'Mute'}</Button>}
                   </div>
                 </div>
               ) : (
                 <div className="row">
-                  <Button disabled={sp.reg !== 'registered' || typed.length < 3}>Call</Button>
+                  <Button disabled={sp.reg !== 'registered' || typed.length < 3}>{t('Call')}</Button>
                   <Button type="button" variant="secondary" onClick={() => setNumber((n) => n.slice(0, -1))} disabled={!number}>⌫</Button>
                 </div>
               )}
@@ -158,20 +159,20 @@ export function SoftphonePage() {
           )}
         </Card>
         <TranscriptPanel />
-        <Card title="Recent calls" className="sp-calls">
-          <div className="sp-scroll"><DataTable rows={log} rowKey={(c) => c.id} empty="No calls yet."
+        <Card title={t('Recent calls')} className="sp-calls">
+          <div className="sp-scroll"><DataTable rows={log} rowKey={(c) => c.id} empty={t('No calls yet.')}
             columns={[
-              { key: 't', header: 'Started', render: (c) => new Date(c.startedAt).toLocaleTimeString() },
-              { key: 'd', header: 'Dialled', render: (c) => <>{c.dialed}{c.prefix && <div className="hint">typed {c.entered} + prefix {c.prefix}</div>}{c.processName && <div className="hint">Process: {c.processName}</div>}</> },
-              { key: 's', header: 'Status', render: (c) => c.outcome
+              { key: 't', header: t('Started'), render: (c) => new Date(c.startedAt).toLocaleTimeString() },
+              { key: 'd', header: t('Dialled'), render: (c) => <>{c.dialed}{c.prefix && <div className="hint">typed {c.entered} + prefix {c.prefix}</div>}{c.processName && <div className="hint">Process: {c.processName}</div>}</> },
+              { key: 's', header: t('Status'), render: (c) => c.outcome
                 ? <><Badge tone={c.outcome.status === 'success' ? 'ok' : 'off'}>{c.outcome.status === 'success' ? 'Success' : 'Not success'}</Badge><div className="hint">{c.outcome.note}</div>{c.durationSeconds != null && c.durationSeconds > 0 && <div className="hint">{c.durationSeconds}s</div>}</>
                 : <><Badge tone={c.status === 'completed' ? 'ok' : c.status === 'failed' ? 'off' : undefined}>{c.status}</Badge>{c.durationSeconds != null && <div className="hint">{c.durationSeconds}s</div>}</> },
             ]} /></div>
-          <div style={{ marginTop: 8 }}><Button size="small" variant="secondary" onClick={loadLog}>Refresh</Button></div>
+          <div style={{ marginTop: 8 }}><Button size="small" variant="secondary" onClick={loadLog}>{t('Refresh')}</Button></div>
         </Card>
       </div>
       <MyCallList sp={sp} />
-      <p className="hint">Browser calling needs your call server to accept WebRTC over secure WebSocket (WSS). Admins can see and edit the server address under <Link to="/call-servers">Call Servers</Link>.</p>
+      <p className="hint">{t('Browser calling needs your call server to accept WebRTC over secure WebSocket (WSS). Admins can see and edit the server address under')} <Link to="/call-servers">{t('Call Servers')}</Link>.</p>
     </>
   );
 }
@@ -248,14 +249,14 @@ function MyCallList({ sp }: { sp: Softphone }) {
   }
   const redial = (i: CallListItem) => ['pending', 'success', 'not_success', 'failed', 'not_answered', 'completed'].includes(i.status);
   return (
-    <Card title="My call list" className="stack sp-list">
+    <Card title={t('My call list')} className="stack sp-list">
       <div className="list-bar">
         <div className="inline-form">
-          <SelectField label="List" value={listId ?? ''} onChange={(e) => setListId(e.target.value)} options={lists.map((l) => ({ value: l.id, label: l.name }))} />
+          <SelectField label={t('List')} value={listId ?? ''} onChange={(e) => setListId(e.target.value)} options={lists.map((l) => ({ value: l.id, label: l.name }))} />
           <div className="row inline-actions">
-            <Button disabled={!idle || !next || sp.reg === 'idle'} onClick={() => next && void dial(next)}>Call next</Button>
-            <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Auto-dial next</label>
-            <Button variant="secondary" size="small" onClick={() => listId && exportList(listId, setMsg)}>Export Excel</Button>
+            <Button disabled={!idle || !next || sp.reg === 'idle'} onClick={() => next && void dial(next)}>{t('Call next')}</Button>
+            <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> {t('Auto-dial next')}</label>
+            <Button variant="secondary" size="small" onClick={() => listId && exportList(listId, setMsg)}>{t('Export Excel')}</Button>
           </div>
         </div>
         {data && <div className="list-chart"><ResultDonut counts={data.counts} /></div>}
@@ -263,7 +264,7 @@ function MyCallList({ sp }: { sp: Softphone }) {
       <BulkBar count={sel.selected.size} noun="row" busy={bulkBusy} onDelete={deleteSelected} onClear={sel.clear} />
       {msg && <Alert>{msg}</Alert>}
       <CallListRows items={data?.items ?? null} error={error} selection={sel}
-        action={(i) => redial(i) ? <Button size="small" variant="secondary" disabled={!idle || sp.reg === 'idle'} onClick={() => startRedial(i)}>{i.status === 'pending' ? 'Call' : 'Redial'}</Button> : null} />
+        action={(i) => (redial(i) ? <Button size="small" variant="secondary" disabled={!idle || sp.reg === 'idle'} onClick={() => startRedial(i)}>{i.status === 'pending' ? t('Call') : t('Redial')}</Button> : null)} />
     </Card>
   );
 }

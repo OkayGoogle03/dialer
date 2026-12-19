@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { t } from '../i18n';
 import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField } from '@dialer/ui';
 import { api, CampaignView, LEAD_STATUSES, LeadImportResult, LeadPage, LeadView, saveBlob, UserView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -57,7 +58,7 @@ export function LeadsPage() {
 
   return (
     <>
-      <PageHeader title="Leads" actions={manage && (
+      <PageHeader title={t('Leads')} actions={manage && (
         <div className="row">
           <Button variant="secondary" onClick={() => setImporting((v) => !v)}>{importing ? 'Close import' : 'Import'}</Button>
           <Button onClick={() => setOpen(open === 'new' ? null : 'new')}>{open === 'new' ? 'Cancel' : 'New lead'}</Button>
@@ -65,16 +66,16 @@ export function LeadsPage() {
       )} />
       <Notice>People you call, with the full history of every contact. A phone number can be in the list once. Archive a lead to hide it; only archived leads can be deleted.</Notice>
       {importing && <ImportCard campaigns={campaigns} onDone={() => { load(); }} />}
-      {open === 'new' && <Card title="New lead"><LeadForm canMove campaigns={campaigns} agents={agents} onSaved={done} onCancel={() => setOpen(null)} /></Card>}
+      {open === 'new' && <Card title={t('New lead')}><LeadForm canMove campaigns={campaigns} agents={agents} onSaved={done} onCancel={() => setOpen(null)} /></Card>}
       {open && open !== 'new' && <LeadDetailPanel id={open} manage={manage} campaigns={campaigns} agents={agents} onChanged={load} onClose={() => setOpen(null)} />}
       {error && <Alert>{error}</Alert>}
       <SavedViews page="leads" current={filters} onApply={(f) => change({ q: f.q ?? '', status: f.status ?? '', campaignId: f.campaignId ?? '', archived: f.archived ?? 'no' })} />
       <form className="inline-form list-bar" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 12 }}>
-        <TextField label="Search" type="search" value={filters.q} placeholder="Name, number, email" onChange={(e) => change({ q: e.target.value })} />
-        <SelectField label="Status" value={filters.status} onChange={(e) => change({ status: e.target.value })} options={[ALL, ...LEAD_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))]} />
-        <SelectField label="Campaign" value={filters.campaignId} onChange={(e) => change({ campaignId: e.target.value })} options={campaignOptions} />
-        <SelectField label="Show" value={filters.archived} onChange={(e) => change({ archived: e.target.value })} options={[{ value: 'no', label: 'Active leads' }, { value: 'yes', label: 'Archived leads' }]} />
-        <Button type="button" variant="secondary" onClick={exportCsv}>Export CSV</Button>
+        <TextField label={t('Search')} type="search" value={filters.q} placeholder={t('Name, number, email')} onChange={(e) => change({ q: e.target.value })} />
+        <SelectField label={t('Status')} value={filters.status} onChange={(e) => change({ status: e.target.value })} options={[ALL, ...LEAD_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))]} />
+        <SelectField label={t('Campaign')} value={filters.campaignId} onChange={(e) => change({ campaignId: e.target.value })} options={campaignOptions} />
+        <SelectField label={t('Show')} value={filters.archived} onChange={(e) => change({ archived: e.target.value })} options={[{ value: 'no', label: 'Active leads' }, { value: 'yes', label: 'Archived leads' }]} />
+        <Button type="button" variant="secondary" onClick={exportCsv}>{t('Export CSV')}</Button>
       </form>
       {manage && sel.selected.size > 0 && <Allocate ids={[...sel.selected]} campaigns={campaigns} agents={agents} onDone={done} onClear={sel.clear} />}
       <DataTable
@@ -83,20 +84,20 @@ export function LeadsPage() {
         empty={filters.q || filters.status || filters.campaignId ? 'No lead matches these filters.' : 'No leads yet. Add one or import a file.'}
         columns={[
           ...(manage ? [selectColumn<LeadView>(data?.items ?? null, (l) => l.id, sel)] : []),
-          { key: 'name', header: 'Name', render: (l) => <button type="button" className="link-btn" onClick={() => setOpen(l.id)}><strong>{l.name}</strong></button> },
-          { key: 'phone', header: 'Phone', render: (l) => l.phone },
-          { key: 'status', header: 'Status', render: (l) => <Badge tone={tone(l.status)}>{statusLabel(l.status)}</Badge> },
-          { key: 'campaign', header: 'Campaign', render: (l) => l.campaignName ?? '—' },
-          { key: 'agent', header: 'Agent', render: (l) => l.assignedUserName ?? '—' },
-          { key: 'follow', header: 'Follow-up', render: (l) => (l.nextFollowUpAt ? new Date(l.nextFollowUpAt).toLocaleString() : '—') },
+          { key: 'name', header: t('Name'), render: (l) => <button type="button" className="link-btn" onClick={() => setOpen(l.id)}><strong>{l.name}</strong></button> },
+          { key: 'phone', header: t('Phone'), render: (l) => l.phone },
+          { key: 'status', header: t('Status'), render: (l) => <Badge tone={tone(l.status)}>{statusLabel(l.status)}</Badge> },
+          { key: 'campaign', header: t('Campaign'), render: (l) => l.campaignName ?? '—' },
+          { key: 'agent', header: t('Agent'), render: (l) => l.assignedUserName ?? '—' },
+          { key: 'follow', header: t('Follow-up'), render: (l) => (l.nextFollowUpAt ? new Date(l.nextFollowUpAt).toLocaleString() : '—') },
         ]}
       />
       {data && data.total > 0 && (
         <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
           <span className="hint">{data.total} lead{data.total === 1 ? '' : 's'} · page {page} of {pages}</span>
           <div className="row">
-            <Button size="small" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
-            <Button size="small" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+            <Button size="small" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('Previous')}</Button>
+            <Button size="small" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>{t('Next')}</Button>
           </div>
         </div>
       )}
@@ -110,7 +111,7 @@ function Allocate({ ids, campaigns, agents, onDone, onClear }: { ids: string[]; 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function apply() {
-    if (!campaignId && !userId) return setError('Choose a campaign, an agent, or both');
+    if (!campaignId && !userId) return setError(t('Choose a campaign, an agent, or both'));
     setBusy(true);
     try {
       const body: Record<string, unknown> = { leadIds: ids };
@@ -123,10 +124,10 @@ function Allocate({ ids, campaigns, agents, onDone, onClear }: { ids: string[]; 
   return (
     <div className="bulk-bar" style={{ marginBottom: 12 }}>
       <strong>{ids.length} selected</strong>
-      <SelectField label="Campaign" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} options={[{ value: '', label: 'Keep as is' }, ...campaigns.filter((c) => c.status !== 'stopped').map((c) => ({ value: c.id, label: c.name }))]} />
-      <SelectField label="Agent" value={userId} onChange={(e) => setUserId(e.target.value)} options={[{ value: '', label: 'Keep as is' }, ...agents.map((u) => ({ value: u.id, label: u.displayName }))]} />
-      <Button size="small" busy={busy} onClick={apply}>Give leads</Button>
-      <Button size="small" variant="secondary" onClick={onClear}>Clear</Button>
+      <SelectField label={t('Campaign')} value={campaignId} onChange={(e) => setCampaignId(e.target.value)} options={[{ value: '', label: 'Keep as is' }, ...campaigns.filter((c) => c.status !== 'stopped').map((c) => ({ value: c.id, label: c.name }))]} />
+      <SelectField label={t('Agent')} value={userId} onChange={(e) => setUserId(e.target.value)} options={[{ value: '', label: 'Keep as is' }, ...agents.map((u) => ({ value: u.id, label: u.displayName }))]} />
+      <Button size="small" busy={busy} onClick={apply}>{t('Give leads')}</Button>
+      <Button size="small" variant="secondary" onClick={onClear}>{t('Clear')}</Button>
       {error && <Alert>{error}</Alert>}
     </div>
   );
@@ -139,7 +140,7 @@ function ImportCard({ campaigns, onDone }: { campaigns: CampaignView[]; onDone: 
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LeadImportResult | null>(null);
   async function go() {
-    if (!file) return setError('Choose a .csv or .xlsx file first');
+    if (!file) return setError(t('Choose a .csv or .xlsx file first'));
     setBusy(true); setError(null); setResult(null);
     try {
       setResult(await api.upload<LeadImportResult>('/leads/import', file, undefined, true, campaignId ? { campaignId } : {}));
@@ -147,12 +148,12 @@ function ImportCard({ campaigns, onDone }: { campaigns: CampaignView[]; onDone: 
     } catch (e) { setError(errText(e, 'Import failed')); } finally { setBusy(false); }
   }
   return (
-    <Card title="Import leads">
+    <Card title={t('Import leads')}>
       <p className="hint">Columns: Name and Phone are required; Email, Company, Source and Remarks are optional. Up to 5000 rows in a .csv or .xlsx file. Numbers already in the list, repeated numbers and invalid rows are skipped and listed below.</p>
       <div className="row" style={{ alignItems: 'flex-end' }}>
-        <input type="file" accept=".csv,.xlsx" aria-label="Lead file" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); }} />
-        <SelectField label="Put them in campaign" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} options={[{ value: '', label: 'No campaign' }, ...campaigns.filter((c) => c.status !== 'stopped').map((c) => ({ value: c.id, label: c.name }))]} />
-        <Button busy={busy} onClick={go}>Import</Button>
+        <input type="file" accept=".csv,.xlsx" aria-label={t('Lead file')} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); }} />
+        <SelectField label={t('Put them in campaign')} value={campaignId} onChange={(e) => setCampaignId(e.target.value)} options={[{ value: '', label: 'No campaign' }, ...campaigns.filter((c) => c.status !== 'stopped').map((c) => ({ value: c.id, label: c.name }))]} />
+        <Button busy={busy} onClick={go}>{t('Import')}</Button>
       </div>
       {error && <Alert>{error}</Alert>}
       {result && (

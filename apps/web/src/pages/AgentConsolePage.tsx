@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { Link } from 'react-router-dom';
 import { Alert, Badge, Button, Card, PageHeader, SelectField, TextField } from '@dialer/ui';
 import { AgentStateView, api, CallerLookup, CampaignView, MissedCall, NextLead } from '../api/client';
@@ -95,11 +96,11 @@ export function AgentConsolePage() {
 
   return (
     <>
-      <PageHeader title="Agent Console" />
-      <Notice>Your workspace for calling: your state, the next customer, the call, the script, and what happened. Your state follows the call server, so it changes by itself while you are on a call.</Notice>
+      <PageHeader title={t('Agent Console')} />
+      <Notice>{t('Your workspace for calling: your state, the next customer, the call, the script, and what happened. Your state follows the call server, so it changes by itself while you are on a call.')}</Notice>
       {error && <Alert>{error}</Alert>}
       {notice && <Alert tone="success">{notice}</Alert>}
-      <Card title="You">
+      <Card title={t('You')}>
         <div className="row" style={{ alignItems: 'center' }}>
           <strong>{me?.user.displayName}</strong>
           <Badge tone={tone(state)}>{STATE_LABEL[state] ?? state}</Badge>
@@ -108,29 +109,29 @@ export function AgentConsolePage() {
         </div>
         <div className="row" style={{ marginTop: 10 }}>
           {state === 'logged_out' || state === 'offline'
-            ? <Button size="small" onClick={() => setState('available')}>Log in</Button>
+            ? <Button size="small" onClick={() => setState('available')}>{t('Log in')}</Button>
             : <>
-              <Button size="small" variant="secondary" disabled={state === 'available' || inCall} onClick={() => setState('available')}>Available</Button>
-              <Button size="small" variant="secondary" disabled={state === 'break' || inCall} onClick={() => setState('break')}>Take a break</Button>
-              <Button size="small" variant="secondary" disabled={inCall} onClick={() => setState('logged_out')}>Log out</Button>
+              <Button size="small" variant="secondary" disabled={state === 'available' || inCall} onClick={() => setState('available')}>{t('Available')}</Button>
+              <Button size="small" variant="secondary" disabled={state === 'break' || inCall} onClick={() => setState('break')}>{t('Take a break')}</Button>
+              <Button size="small" variant="secondary" disabled={inCall} onClick={() => setState('logged_out')}>{t('Log out')}</Button>
             </>}
         </div>
       </Card>
 
       <div className="row" style={{ margin: '12px 0', alignItems: 'flex-end' }}>
-        <SelectField label="Campaign" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} options={[{ value: '', label: 'Any of mine' }, ...campaigns.map((c) => ({ value: c.id, label: c.name }))]} />
+        <SelectField label={t('Campaign')} value={campaignId} onChange={(e) => setCampaignId(e.target.value)} options={[{ value: '', label: 'Any of mine' }, ...campaigns.map((c) => ({ value: c.id, label: c.name }))]} />
         <Button busy={busy} disabled={inCall || state === 'break'} onClick={() => fetchNext(false)}>{current ? 'Skip to the next lead' : 'Get the next lead'}</Button>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Call the next customer automatically after I save (progressive campaigns)</label>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> {t('Call the next customer automatically after I save (progressive campaigns)')}</label>
         {current && <span className="hint">{current.reason}</span>}
       </div>
       {countdown !== null && current && (
-        <Alert tone="success">Calling {current.lead.name} in {countdown} seconds. <Button size="small" variant="secondary" onClick={() => setCountdown(null)}>Cancel</Button></Alert>
+        <Alert tone="success">Calling {current.lead.name} in {countdown} seconds. <Button size="small" variant="secondary" onClick={() => setCountdown(null)}>{t('Cancel')}</Button></Alert>
       )}
       {offer && current && (
         <Alert tone="success">
           That number did not work out. The next number for {current.lead.name} is {offer.position}. {offer.phone}{offer.label ? ` (${offer.label})` : ''}.{' '}
-          <Button size="small" disabled={sp.reg !== 'registered' || inCall} onClick={() => { const o = offer; setOffer(null); markTried(o.id); void dialTo(sp, !!me?.maskNumbers, { leadId: current.lead.id, numberId: o.id }, o.phone); }}>Call it</Button>{' '}
-          <Button size="small" variant="secondary" onClick={() => setOffer(null)}>Not now</Button>
+          <Button size="small" disabled={sp.reg !== 'registered' || inCall} onClick={() => { const o = offer; setOffer(null); markTried(o.id); void dialTo(sp, !!me?.maskNumbers, { leadId: current.lead.id, numberId: o.id }, o.phone); }}>{t('Call it')}</Button>{' '}
+          <Button size="small" variant="secondary" onClick={() => setOffer(null)}>{t('Not now')}</Button>
         </Alert>
       )}
       <Inbound sp={sp} />
@@ -144,25 +145,25 @@ export function AgentConsolePage() {
           {current.campaign?.script && <Card title={`Script: ${current.campaign.name}`}><div style={{ whiteSpace: 'pre-wrap' }}>{current.campaign.script}</div></Card>}
           <History lead={current.lead} />
         </div>
-      ) : <p className="hint">No lead is open. Choose Get the next lead.</p>}
+      ) : <p className="hint">{t('No lead is open. Choose Get the next lead.')}</p>}
     </>
   );
 }
 
 function Customer({ lead }: { lead: NextLead['lead'] }) {
   return (
-    <Card title="Customer">
+    <Card title={t('Customer')}>
       <dl className="call-details">
-        <div><dt>Name</dt><dd>{lead.name}</dd></div>
-        <div><dt>Phone</dt><dd>{lead.phone}</dd></div>
-        <div><dt>Email</dt><dd>{lead.email ?? '—'}</dd></div>
-        <div><dt>Company</dt><dd>{lead.company ?? '—'}</dd></div>
-        <div><dt>Status</dt><dd><Badge>{statusLabel(lead.status)}</Badge></dd></div>
-        <div><dt>Campaign</dt><dd>{lead.campaignName ?? '—'}</dd></div>
-        <div><dt>Lead</dt><dd className="hint">{lead.id.slice(0, 8)}</dd></div>
-        <div><dt>Remarks</dt><dd>{lead.remarks ?? '—'}</dd></div>
+        <div><dt>{t('Name')}</dt><dd>{lead.name}</dd></div>
+        <div><dt>{t('Phone')}</dt><dd>{lead.phone}</dd></div>
+        <div><dt>{t('Email')}</dt><dd>{lead.email ?? '—'}</dd></div>
+        <div><dt>{t('Company')}</dt><dd>{lead.company ?? '—'}</dd></div>
+        <div><dt>{t('Status')}</dt><dd><Badge>{statusLabel(lead.status)}</Badge></dd></div>
+        <div><dt>{t('Campaign')}</dt><dd>{lead.campaignName ?? '—'}</dd></div>
+        <div><dt>{t('Lead')}</dt><dd className="hint">{lead.id.slice(0, 8)}</dd></div>
+        <div><dt>{t('Remarks')}</dt><dd>{lead.remarks ?? '—'}</dd></div>
       </dl>
-      <p className="hint" style={{ marginBottom: 0 }}><Link to="/leads">Open the lead list</Link></p>
+      <p className="hint" style={{ marginBottom: 0 }}><Link to="/leads">{t('Open the lead list')}</Link></p>
     </Card>
   );
 }
@@ -183,25 +184,25 @@ function CallPanel({ sp, lead, onDialed }: { sp: ReturnType<typeof useSharedSoft
   const secs = useElapsed(c.state === 'in_call' ? c.startedAt : null);
   const canDial = sp.reg === 'registered' && c.state === 'idle';
   return (
-    <Card title="Call">
+    <Card title={t('Call')}>
       <dl className="call-details">
-        <div><dt>Status</dt><dd><Badge tone={c.state === 'in_call' ? 'ok' : undefined}>{c.held ? 'On hold' : CALL_LABEL[c.state]}</Badge></dd></div>
-        <div><dt>Direction</dt><dd>{c.state === 'idle' ? '—' : c.direction === 'in' ? 'Incoming' : 'Outgoing'}</dd></div>
-        <div><dt>Number</dt><dd>{c.state === 'idle' ? lead.phone : shown(c.number)}</dd></div>
-        <div><dt>Started</dt><dd>{c.startedAt ? new Date(c.startedAt).toLocaleTimeString() : '—'}</dd></div>
-        <div><dt>Duration</dt><dd>{c.state === 'in_call' ? clock(secs) : '—'}</dd></div>
+        <div><dt>{t('Status')}</dt><dd><Badge tone={c.state === 'in_call' ? 'ok' : undefined}>{c.held ? 'On hold' : CALL_LABEL[c.state]}</Badge></dd></div>
+        <div><dt>{t('Direction')}</dt><dd>{c.state === 'idle' ? '—' : c.direction === 'in' ? 'Incoming' : 'Outgoing'}</dd></div>
+        <div><dt>{t('Number')}</dt><dd>{c.state === 'idle' ? lead.phone : shown(c.number)}</dd></div>
+        <div><dt>{t('Started')}</dt><dd>{c.startedAt ? new Date(c.startedAt).toLocaleTimeString() : '—'}</dd></div>
+        <div><dt>{t('Duration')}</dt><dd>{c.state === 'in_call' ? clock(secs) : '—'}</dd></div>
       </dl>
       {sp.error && <Alert>{sp.error}</Alert>}
       {c.note && c.state === 'idle' && <p className="hint">{c.note}</p>}
       <div className="row" style={{ marginTop: 10 }}>
         {c.state === 'idle' && <Button disabled={!canDial} onClick={() => { onDialed(MAIN_NUMBER); void dialTo(sp, !!me?.maskNumbers, { leadId: lead.id }, lead.phone); }}>Call {lead.phone}</Button>}
-        {c.state === 'incoming' && <Button onClick={sp.answer}>Answer</Button>}
+        {c.state === 'incoming' && <Button onClick={sp.answer}>{t('Answer')}</Button>}
         {c.state === 'in_call' && <Button variant="secondary" onClick={sp.mute}>{c.muted ? 'Unmute' : 'Mute'}</Button>}
         {c.state === 'in_call' && <Button variant="secondary" onClick={sp.hold}>{c.held ? 'Resume' : 'Hold'}</Button>}
-        {c.state !== 'idle' && <Button variant="danger" onClick={sp.hangup}>Hang up</Button>}
+        {c.state !== 'idle' && <Button variant="danger" onClick={sp.hangup}>{t('Hang up')}</Button>}
       </div>
       {c.state === 'idle' && <LeadNumbers leadId={lead.id} callDisabled={!canDial} onCall={(n) => { onDialed(n.id); void dialTo(sp, !!me?.maskNumbers, { leadId: lead.id, numberId: n.id }, n.phone); }} />}
-      {c.state === 'idle' && sp.reg !== 'registered' && <p className="hint">Your phone is not connected. Open the Softphone screen to see why.</p>}
+      {c.state === 'idle' && sp.reg !== 'registered' && <p className="hint">{t('Your phone is not connected. Open the Softphone screen to see why.')}</p>}
     </Card>
   );
 }
@@ -229,19 +230,19 @@ function WrapUp({ current, inCall, onSaved, onChanged, onError }: { current: Nex
   }
 
   return (
-    <Card title="After the call">
-      <SelectField label="How did it go?" value={code} onChange={(e) => setCode(e.target.value)} options={[{ value: '', label: 'Choose…' }, ...current.dispositions.map((d) => ({ value: d.id, label: d.name }))]} />
-      {chosen?.requiresCallback && <TextField label="Call back at *" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />}
-      {!chosen?.requiresCallback && <TextField label="Call back at (optional)" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} hint="Setting a time schedules a callback" />}
-      <TextField label="Remarks" value={remarks} maxLength={1000} onChange={(e) => setRemarks(e.target.value)} />
+    <Card title={t('After the call')}>
+      <SelectField label={t('How did it go?')} value={code} onChange={(e) => setCode(e.target.value)} options={[{ value: '', label: 'Choose…' }, ...current.dispositions.map((d) => ({ value: d.id, label: d.name }))]} />
+      {chosen?.requiresCallback && <TextField label={t('Call back at *')} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />}
+      {!chosen?.requiresCallback && <TextField label={t('Call back at (optional)')} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} hint="Setting a time schedules a callback" />}
+      <TextField label={t('Remarks')} value={remarks} maxLength={1000} onChange={(e) => setRemarks(e.target.value)} />
       <div className="row">
-        <Button busy={busy} disabled={inCall} onClick={() => save(false)}>Save</Button>
-        <Button busy={busy} disabled={inCall} variant="secondary" onClick={() => save(true)}>Save and next lead</Button>
+        <Button busy={busy} disabled={inCall} onClick={() => save(false)}>{t('Save')}</Button>
+        <Button busy={busy} disabled={inCall} variant="secondary" onClick={() => save(true)}>{t('Save and next lead')}</Button>
       </div>
-      {inCall && <p className="hint">Finish the call first.</p>}
+      {inCall && <p className="hint">{t('Finish the call first.')}</p>}
       <div className="row" style={{ alignItems: 'flex-end', marginTop: 14 }}>
-        <TextField label="Add a note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-        <Button size="small" variant="secondary" onClick={addNote}>Save note</Button>
+        <TextField label={t('Add a note')} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+        <Button size="small" variant="secondary" onClick={addNote}>{t('Save note')}</Button>
       </div>
     </Card>
   );
@@ -249,8 +250,8 @@ function WrapUp({ current, inCall, onSaved, onChanged, onError }: { current: Nex
 
 function History({ lead }: { lead: NextLead['lead'] }) {
   return (
-    <Card title="History with this customer">
-      {lead.history.length === 0 ? <p className="hint">Nothing yet.</p> : (
+    <Card title={t('History with this customer')}>
+      {lead.history.length === 0 ? <p className="hint">{t('Nothing yet.')}</p> : (
         <ul className="hint" style={{ margin: 0, paddingLeft: 18 }}>
           {[...lead.history].reverse().slice(0, 30).map((h) => <li key={h.id}><strong>{new Date(h.createdAt).toLocaleString()}</strong> · {h.userName ?? 'System'} · {h.summary}</li>)}
         </ul>
@@ -285,7 +286,7 @@ function Inbound({ sp }: { sp: ReturnType<typeof useSharedSoftphone> }) {
             {missed.slice(0, 5).map((m) => (
               <li key={m.id}>
                 <strong>{m.leadName ?? m.from}</strong> {m.leadName ? `(${m.from})` : ''} <span className="hint">{new Date(m.at).toLocaleString()}</span>{' '}
-                <Button size="small" variant="secondary" disabled={sp.call.state !== 'idle' || sp.reg !== 'registered'} onClick={() => void dialTo(sp, !!me?.maskNumbers, { callId: m.id }, m.from)}>Call back</Button>
+                <Button size="small" variant="secondary" disabled={sp.call.state !== 'idle' || sp.reg !== 'registered'} onClick={() => void dialTo(sp, !!me?.maskNumbers, { callId: m.id }, m.from)}>{t('Call back')}</Button>
               </li>
             ))}
           </ul>

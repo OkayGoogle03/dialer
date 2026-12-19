@@ -94,7 +94,7 @@ Not built: deterministic and Gen-AI voice bots; deterministic and LLM email resp
 | Customer information pop-up | Built | Caller lookup when a call comes in |
 | Options for call back | Built | Callbacks with a time, due callbacks offered first, missed-call list with call back |
 | Dynamic or drag-and-drop IVR, menu options, dynamic call flows | Not built | Need the call server |
-| Multi-language support | Partly | Transcripts and replies in English and Hindi. Screens: each person can choose Hindi (My profile → Language). Translated so far: the menu, top bar, sign-in, dashboard and profile; every other screen stays English. The Hindi is a first translation, not yet checked by a native speaker |
+| Multi-language support | Partly | Transcripts and replies in English and Hindi. Screens: each person can choose Hindi (My profile → Language). Translated: the menu, top bar, sign-in, dashboard, profile, Agent Console, Leads, Callbacks, Chats, Call History, Softphone, Supervisor, Wallboard, Quality, Live Calls, Do Not Call, Consent, Users, Teams and Caller ID. Not yet: Campaigns, Reports, Roles, Integrations, Call Servers, Call Lists, chat and security settings, and longer help paragraphs, which stay English. The Hindi is a first translation, not yet checked by a native speaker |
 | Voice recording, screen recording | Not built | See above |
 
 ## Voice features, outbound

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { Alert, Badge, Button, Card, confirmDialog } from '@dialer/ui';
 import { api } from '../api/client';
 import { errText } from '../components/kit';
@@ -26,8 +27,8 @@ export function SessionsCard() {
   const others = (items ?? []).filter((s) => !s.current).length;
 
   return (
-    <Card title="Where you are signed in" className="stack">
-      <p className="hint" style={{ margin: 0 }}>A device you sign out loses access within 15 minutes, and can sign in again only with your password. If you do not recognise a device, sign it out and change your password.</p>
+    <Card title={t('Where you are signed in')} className="stack">
+      <p className="hint" style={{ margin: 0 }}>{t('A device you sign out loses access within 15 minutes, and can sign in again only with your password. If you do not recognise a device, sign it out and change your password.')}</p>
       {error && <Alert>{error}</Alert>}
       {notice && <Alert tone="success">{notice}</Alert>}
       {items && (
@@ -35,15 +36,15 @@ export function SessionsCard() {
           {items.map((s) => (
             <li key={s.id}>
               <div>
-                <b title={s.userAgent ?? undefined}>{s.device}</b> {s.current && <Badge tone="ok">This device</Badge>}
+                <b title={s.userAgent ?? undefined}>{s.device}</b> {s.current && <Badge tone="ok">{t('This device')}</Badge>}
                 <div className="hint">{s.ip ? `Address ${s.ip} · ` : ''}signed in {new Date(s.signedInAt).toLocaleString()} · last active about {new Date(s.lastActiveAt).toLocaleString()}</div>
               </div>
-              {!s.current && <Button size="small" variant="secondary" disabled={busy} onClick={() => void endOne(s)}>Sign out</Button>}
+              {!s.current && <Button size="small" variant="secondary" disabled={busy} onClick={() => void endOne(s)}>{t('Sign out')}</Button>}
             </li>
           ))}
         </ul>
       )}
-      {others > 0 && <div><Button variant="danger" disabled={busy} onClick={() => void endOthers()}>Sign out all other devices</Button></div>}
+      {others > 0 && <div><Button variant="danger" disabled={busy} onClick={() => void endOthers()}>{t('Sign out all other devices')}</Button></div>}
     </Card>
   );
 }

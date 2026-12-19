@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t } from '../i18n';
 import type { CustomerView } from '@dialer/shared-types';
 import { api } from '../api/client';
 
@@ -14,16 +15,16 @@ export function CustomerOverview({ leadId, refresh }: { leadId: string; refresh?
   const none = v.calls.total + v.chats.total + v.callbacks.pending === 0 && v.recent.length === 0;
   return (
     <div className="stack" style={{ margin: '8px 0' }}>
-      <h3 style={{ margin: '8px 0 4px', fontSize: 14 }}>With this customer</h3>
-      {none ? <p className="hint">No calls, chats or callbacks yet.</p> : (
+      <h3 style={{ margin: '8px 0 4px', fontSize: 14 }}>{t('With this customer')}</h3>
+      {none ? <p className="hint">{t('No calls, chats or callbacks yet.')}</p> : (
         <>
           <dl className="call-details">
-            <div><dt>Calls</dt><dd>{v.calls.total} ({v.calls.answered} answered, {clock(v.calls.talkSeconds)} talk)</dd></div>
-            <div><dt>Missed incoming</dt><dd>{v.calls.missedIncoming}</dd></div>
-            <div><dt>Chats</dt><dd>{v.chats.total}{v.chats.averageRating != null ? `, rated ${v.chats.averageRating} of 5` : ''}</dd></div>
-            <div><dt>Callbacks planned</dt><dd>{v.callbacks.pending}</dd></div>
-            <div><dt>First contact</dt><dd>{v.firstContact ? when(v.firstContact) : '—'}</dd></div>
-            <div><dt>Last contact</dt><dd>{v.lastContact ? when(v.lastContact) : '—'}</dd></div>
+            <div><dt>{t('Calls')}</dt><dd>{v.calls.total} ({v.calls.answered} answered, {clock(v.calls.talkSeconds)} talk)</dd></div>
+            <div><dt>{t('Missed incoming')}</dt><dd>{v.calls.missedIncoming}</dd></div>
+            <div><dt>{t('Chats')}</dt><dd>{v.chats.total}{v.chats.averageRating != null ? `, rated ${v.chats.averageRating} of 5` : ''}</dd></div>
+            <div><dt>{t('Callbacks planned')}</dt><dd>{v.callbacks.pending}</dd></div>
+            <div><dt>{t('First contact')}</dt><dd>{v.firstContact ? when(v.firstContact) : '—'}</dd></div>
+            <div><dt>{t('Last contact')}</dt><dd>{v.lastContact ? when(v.lastContact) : '—'}</dd></div>
           </dl>
           <ul className="mon-list">
             {v.recent.map((i) => <li key={`${i.kind}-${i.id}`}><strong>{KIND[i.kind]}</strong> · {when(i.at)} · {i.summary}</li>)}
