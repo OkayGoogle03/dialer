@@ -55,5 +55,29 @@ cmp -s "$W/etc/modules.conf" "$W/orig-modules.conf"; check "rollback restored mo
 cmp -s "$W/etc/extensions.conf" "$W/orig-ext.conf"; check "rollback restored extensions.conf byte-identical" $?
 cmp -s "$W/etc/acl.conf" "$W/orig-acl.conf"; check "rollback restored acl.conf byte-identical" $?
 [ ! -e "$W/f2b/jail.d/pbx-asterisk.local" ]; check "rollback removed the fail2ban jail" $?
+
+# ---- contact-centre.sh (queues, IVR, rating, recording, read-only events user) in its own scratch folder
+C="$W/cc"; rm -rf "$C"; mkdir -p "$C/etc" "$C/state" "$C/rec"
+printf '; q
+' > "$C/etc/queues.conf"; printf '[general]
+' > "$C/etc/extensions.conf"; printf '[general]
+enabled=no
+' > "$C/etc/manager.conf"
+cp "$C/etc/queues.conf" "$C/o-q"; cp "$C/etc/extensions.conf" "$C/o-e"; cp "$C/etc/manager.conf" "$C/o-m"
+ccrun() { ASTERISK_ETC="$C/etc" PBX_STATE="$C/state" RECORDING_DIR="$C/rec" DRY_RUN=1 sh $KIT/contact-centre.sh "$@"; }
+ccrun configure >/dev/null 2>&1; check "contact-centre configure" $?
+ccrun configure >/dev/null 2>&1; check "contact-centre configure is idempotent" $?
+[ "$(grep -c '#include queues_dialer.conf' "$C/etc/queues.conf")" = 1 ]; check "queues include appears once" $?
+grep -q 'MixMonitor' "$C/etc/extensions_contact_centre.conf" && grep -q 'Read(CSAT' "$C/etc/extensions_contact_centre.conf" && grep -q 'Goto(rate-caller,s,1)' "$C/etc/extensions_contact_centre.conf"; check "dial plan records and asks for the rating after the queue" $?
+grep -q 'bindaddr = 127.0.0.1' "$C/etc/manager_dialer.conf"; check "manager interface is bound to localhost" $?
+ccrun queue-add sales 6001 4001 4002 >/dev/null 2>&1; check "queue-add sales" $?
+grep -q 'member => PJSIP/4002' "$C/etc/queues_dialer.conf"; check "members written" $?
+ccrun queue-add other 6001 4001 >/dev/null 2>&1; [ $? -ne 0 ]; check "same extension refused" $?
+ccrun queue-add 'bad name' 6003 >/dev/null 2>&1; [ $? -ne 0 ]; check "bad queue name refused" $?
+ccrun queue-add x 7001 >/dev/null 2>&1; [ $? -ne 0 ]; check "extension outside 6001-6999 refused" $?
+ccrun events-user 2>/dev/null | grep -q 'shown once'; check "events user created" $?
+grep -q '^write =$' "$C/etc/manager_dialer.conf" && grep -q 'permit = 127.0.0.1' "$C/etc/manager_dialer.conf"; check "events user is read-only and localhost only" $?
+ccrun queue-remove sales >/dev/null 2>&1; ! grep -q '^\[sales\]' "$C/etc/queues_dialer.conf"; check "queue-remove" $?
+ccrun rollback >/dev/null 2>&1; cmp -s "$C/etc/queues.conf" "$C/o-q" && cmp -s "$C/etc/extensions.conf" "$C/o-e" && cmp -s "$C/etc/manager.conf" "$C/o-m"; check "contact-centre rollback restores all three files" $?
 echo "---- $pass passed, $fail failed"
 [ "$fail" = 0 ]

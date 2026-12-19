@@ -107,3 +107,24 @@ Almost always NAT or a firewall: check the provider firewall has `10000-20000/ud
 ## 8. Testing without a server (optional)
 
 The generators can be run in a scratch folder without Asterisk: `ASTERISK_ETC=/tmp/aeta PBX_STATE=/tmp/aeta-state ENV_FILE=/tmp/aeta.env DRY_RUN=1 sh pbx-setup.sh configure` (create the folder, a fake `keys/pbx.crt` and the env file first). That is how these scripts were checked here.
+
+## 6. Queues, IVR, rating and recording (contact-centre.sh)
+
+Run **after** `pbx-setup.sh configure` has worked and a test call between two agents is fine.
+
+```bash
+cd ~/ops/pbx-new
+sudo sh contact-centre.sh configure                      # queues, IVR on 6000, recording, localhost-only manager interface
+sudo sh contact-centre.sh queue-add sales 6001 4001 4002 # queue name, its extension (6001-6999), agent extensions
+sudo sh contact-centre.sh queue-add support 6002 4003
+sudo sh contact-centre.sh events-user                    # read-only event user (password shown once)
+sudo sh contact-centre.sh status
+```
+
+* Dial **6000**: press 1 sales (queue on 6001), 2 support (6002), 0 operator. Replace the stock prompts with your own recordings later.
+* When an agent ends a queue call the caller is asked to press 1-5; the digit is stored in the call log (CDR `userfield`, `...|CSAT=<n>`).
+* Every queue call is recorded to `/var/spool/asterisk/recordings/YYYY/MM/DD/<uniqueid>.wav` (mode 640). Tell callers (recording notice / consent rules apply: see the Consent screen in the Dialer). Plan disk space: about 1 MB per minute; add a cleanup job for your retention period.
+* The manager (AMI) interface listens on 127.0.0.1 only and the `dialer-events` user cannot place or control calls. Nothing is opened in the firewall.
+* Undo with `sudo sh contact-centre.sh rollback` (restores the three files from the copies saved at `configure`; recordings stay).
+* Checked only by generating the files in a scratch folder (`sh test/kit-sandbox.sh`, 49 checks). The prompt names (`please-rate-our-service` etc.) depend on the sound packs installed: if a prompt is missing the call log shows a Playback warning; install `asterisk-core-sounds-en` or record your own.
+* **Not built in the Dialer yet:** reading these queue events, listing recordings or letting a supervisor listen. That needs a running PBX to design and test against.

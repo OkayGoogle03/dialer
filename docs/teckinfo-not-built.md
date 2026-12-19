@@ -40,6 +40,8 @@ These need only time, and for some a decision. None needs an account, a server o
 
 The app is a softphone and a set of screens. Queues, IVR, recording and live control of a call happen inside the call server (for example Asterisk or FreeSWITCH). Until a call server is set up for it, the app has nothing to show or control.
 
+**Update:** the PBX setup kit now also covers queues, an IVR (dial 6000), a key-press rating, recording and a read-only event user: `ops/pbx-new/contact-centre.sh` (see section 6 of `ops/pbx-new/README.md`). It is checked only by generating files in a scratch folder; it needs a real server, which the user provisions. The Dialer screens that read these queue events, list recordings or let a supervisor listen are not built, because they need a running PBX to design and test against.
+
 | Feature | Why not | How | Required |
 |---|---|---|---|
 | ACD, skill-based routing, sticky agent, queue display, virtual patching, CTI and ACD engine | Queues live in the call server. | Configure queues in the PBX; send queue and agent events to the app (Asterisk AMI or ARI); use the skills already stored in the app to build the routing. | A dedicated PBX the project owns (not an existing one), with queues configured, and an events link to the app. |
