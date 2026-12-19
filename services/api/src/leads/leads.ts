@@ -44,6 +44,12 @@ export class UpdateLeadDto {
   @ApiPropertyOptional({ nullable: true }) @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() assignedUserId?: string | null;
 }
 
+export const MAX_EXTRA_NUMBERS = 4;
+export class LeadNumberDto {
+  @ApiProperty() @IsString() @Length(1, 40) phone: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(40) label?: string;
+}
+
 export class NoteDto { @ApiProperty() @IsString() @Length(1, 500) text: string }
 
 export class LeadDispositionDto {
@@ -144,6 +150,7 @@ export class LeadsService {
       const phone = normalizeMobile(dto.phone);
       if (!phone) throw new BadRequestException('Enter a valid mobile number');
       await this.assertLinks(tx, dto.campaignId, dto.assignedUserId);
+      if (await this.isExtra(tx, phone)) throw new ConflictException(`A lead with the number ${phone} already exists`);
       const id = newId();
       try {
         await tx.execute(
@@ -170,7 +177,10 @@ export class LeadsService {
       if (dto.phone !== undefined) {
         const phone = normalizeMobile(dto.phone);
         if (!phone) throw new BadRequestException('Enter a valid mobile number');
-        if (phone !== now.phone) { put('phone', 'p', phone); changes.push('phone'); }
+        if (phone !== now.phone) {
+          if (await this.isExtra(tx, phone)) throw new ConflictException('Another lead already has this number');
+          put('phone', 'p', phone); changes.push('phone');
+        }
       }
       if (dto.email !== undefined) { put('email', 'e', clean(dto.email)); changes.push('email'); }
       if (dto.company !== undefined) { put('company', 'c', clean(dto.company)); changes.push('company'); }
@@ -237,6 +247,7 @@ export class LeadsService {
       const lead = await this.load(tx, actor, id);
       if (!lead.archived_at) throw new BadRequestException('Archive the lead first. Only archived leads can be deleted.');
       await tx.execute(`UPDATE leads SET deleted_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND id = :id`, { id });
+      await tx.execute(`DELETE FROM lead_numbers WHERE tenant_id = :tenantId AND lead_id = :id`, { id });
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'lead.deleted', entityType: 'lead', entityId: id }, ctx);
     });
   }
@@ -287,6 +298,7 @@ export class LeadsService {
       for (let i = 0; i < good.length; i += 500) {
         const found = await tx.query(`SELECT phone FROM leads WHERE tenant_id = :tenantId AND record_status = 1 AND phone IN (:p)`, { p: good.slice(i, i + 500).map((g) => g.phone) });
         found.forEach((f) => existing.add(f.phone as string));
+        for (const f of await tx.query(`SELECT phone FROM lead_numbers WHERE tenant_id = :tenantId AND phone IN (:p)`, { p: good.slice(i, i + 500).map((g) => g.phone) })) existing.add(f.phone as string);
       }
       const fresh = good.filter((g) => { if (existing.has(g.phone)) { fail(g.row.row, `${g.phone} already exists`, 'duplicates'); return false; } return true; });
       for (const g of fresh) {
@@ -311,6 +323,50 @@ export class LeadsService {
   }
 
   /** Loads a lead the person is allowed to see. forWrite also refuses archived leads. */
+  private async isExtra(tx: SqlRunner, phone: string): Promise<boolean> {
+    return (await tx.query(`SELECT 1 FROM lead_numbers WHERE tenant_id = :tenantId AND phone = :p`, { p: phone })).length > 0;
+  }
+
+  /** The other numbers of a lead, in the order they are tried after the main one. */
+  numbers(actor: AuthUser, id: string) {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      await this.load(tx, actor, id);
+      const mask = await numberMasker(tx, actor);
+      const rows = await tx.query(`SELECT id, phone, label FROM lead_numbers WHERE tenant_id = :tenantId AND lead_id = :id ORDER BY sort_order, created_at`, { id });
+      return rows.map((r) => ({ id: r.id as string, phone: mask(r.phone as string) ?? '', label: (r.label as string | null) ?? null }));
+    });
+  }
+
+  addNumber(actor: AuthUser, id: string, dto: LeadNumberDto, ctx: RequestContext) {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      const lead = await this.load(tx, actor, id, true);
+      const phone = normalizeMobile(dto.phone);
+      if (!phone) throw new BadRequestException('Enter a valid mobile number');
+      if (phone === lead.phone) throw new ConflictException('That is already the main number of this lead');
+      const [c] = await tx.query(`SELECT COUNT(*) AS n, COALESCE(MAX(sort_order), 0) AS m FROM lead_numbers WHERE tenant_id = :tenantId AND lead_id = :id`, { id });
+      if (Number(c.n) >= MAX_EXTRA_NUMBERS) throw new BadRequestException(`A lead can have ${MAX_EXTRA_NUMBERS} other numbers at most`);
+      if ((await tx.query(`SELECT 1 FROM leads WHERE tenant_id = :tenantId AND record_status = 1 AND phone = :p`, { p: phone })).length) throw new ConflictException(`A lead with the number ${phone} already exists`);
+      const nid = newId();
+      try {
+        await tx.execute(`INSERT INTO lead_numbers (id, tenant_id, lead_id, phone, label, sort_order) VALUES (:nid, :tenantId, :id, :p, :l, :o)`, { nid, id, p: phone, l: clean(dto.label), o: Number(c.m) + 1 });
+      } catch (e) { throw dupe(e) ? new ConflictException(`${phone} is already kept for a lead`) : e; }
+      await this.note(tx, id, 'updated', actor.userId, 'Another number added');
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'lead.number_added', entityType: 'lead', entityId: id }, ctx);
+      const mask = await numberMasker(tx, actor);
+      return { id: nid, phone: mask(phone) ?? '', label: clean(dto.label) };
+    });
+  }
+
+  removeNumber(actor: AuthUser, id: string, numberId: string, ctx: RequestContext) {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      await this.load(tx, actor, id, true);
+      const r = await tx.execute(`DELETE FROM lead_numbers WHERE tenant_id = :tenantId AND lead_id = :id AND id = :n`, { id, n: numberId });
+      if (!(r as { affectedRows?: number }).affectedRows) throw new NotFoundException('Number not found');
+      await this.note(tx, id, 'updated', actor.userId, 'A number was removed');
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'lead.number_removed', entityType: 'lead', entityId: id }, ctx);
+    });
+  }
+
   private async load(tx: SqlRunner, actor: AuthUser, id: string, forWrite = false): Promise<Row> {
     const [row] = await tx.query(`${LEAD_SQL} AND l.id = :id`, { id });
     if (!row || (!this.seesAll(actor) && row.assigned_user_id !== actor.userId)) throw new NotFoundException('Lead not found');
@@ -364,6 +420,15 @@ export class LeadsController {
 
   @Patch(':id') @RequirePermissions('contacts:read')
   update(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateLeadDto, @ReqContext() ctx: RequestContext) { return this.svc.update(u, id, dto, ctx); }
+
+  @Get(':id/numbers') @RequirePermissions('contacts:read')
+  numbers(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.numbers(u, id); }
+
+  @Post(':id/numbers') @RequirePermissions('contacts:read')
+  addNumber(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: LeadNumberDto, @ReqContext() ctx: RequestContext) { return this.svc.addNumber(u, id, dto, ctx); }
+
+  @Delete(':id/numbers/:numberId') @HttpCode(204) @RequirePermissions('contacts:read')
+  removeNumber(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('numberId', ParseUUIDPipe) numberId: string, @ReqContext() ctx: RequestContext) { return this.svc.removeNumber(u, id, numberId, ctx); }
 
   @Post(':id/notes') @HttpCode(204) @RequirePermissions('contacts:read')
   note(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto) { return this.svc.addNote(u, id, dto.text); }

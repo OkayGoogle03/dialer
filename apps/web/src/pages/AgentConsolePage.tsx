@@ -7,6 +7,7 @@ import { errText, Notice } from '../components/kit';
 import { useSharedSoftphone } from '../softphone/SoftphoneContext';
 import { useShownNumber } from '../lib/mask';
 import { statusLabel } from './LeadDetail';
+import { LeadNumbers } from './LeadNumbers';
 import { TranscriptPanel } from '../transcription/TranscriptPanel';
 
 const STATE_LABEL: Record<string, string> = { logged_out: 'Logged out', available: 'Available', ringing: 'Ringing', in_call: 'In call', after_call_work: 'After-call work', break: 'On break', offline: 'Offline' };
@@ -150,7 +151,7 @@ function Customer({ lead }: { lead: NextLead['lead'] }) {
  * Places a call to a lead. When the company hides numbers from agents the screen only has the hidden number, so the real one is asked
  * for now, from the server, and each time is written to the audit log.
  */
-async function dialTo(sp: ReturnType<typeof useSharedSoftphone>, hidden: boolean, target: { leadId: string } | { callId: string }, shown: string) {
+async function dialTo(sp: ReturnType<typeof useSharedSoftphone>, hidden: boolean, target: { leadId: string; numberId?: string } | { callId: string }, shown: string) {
   const number = hidden ? (await api.post<{ number: string }>('/agent/dial-target', target)).number : shown;
   await sp.dial(number);
 }
@@ -179,6 +180,7 @@ function CallPanel({ sp, lead }: { sp: ReturnType<typeof useSharedSoftphone>; le
         {c.state === 'in_call' && <Button variant="secondary" onClick={sp.hold}>{c.held ? 'Resume' : 'Hold'}</Button>}
         {c.state !== 'idle' && <Button variant="danger" onClick={sp.hangup}>Hang up</Button>}
       </div>
+      {c.state === 'idle' && <LeadNumbers leadId={lead.id} callDisabled={!canDial} onCall={(n) => void dialTo(sp, !!me?.maskNumbers, { leadId: lead.id, numberId: n.id }, n.phone)} />}
       {c.state === 'idle' && sp.reg !== 'registered' && <p className="hint">Your phone is not connected. Open the Softphone screen to see why.</p>}
     </Card>
   );

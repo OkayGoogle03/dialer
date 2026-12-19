@@ -21,13 +21,14 @@ Modules with their screens (`apps/web/src/components/navModel.tsx`): Dashboard Â
 | 12 | Two-step login, company security choices | 0030 |
 | 13 | Signed-in devices, inactivity, sign-in addresses, password rule | 0031 |
 | 14 | Chat bot, chat files, late-chat pass-back, customer rating of calls, saved selections and report designs | 0032 |
+| 15 | Several numbers for one lead | 0033 |
 
 ## Dialing rules and skills (migration 0026)
 - On a campaign (Campaigns, Edit, Dialing rules): most attempts in all, most attempts in a day, days allowed after the first attempt, minutes to wait between attempts, and what a lead becomes when the limits are used up (Expired or Failed). Every rule is optional; a campaign with none behaves as before.
 - An attempt is a call outcome an agent records for a lead (the lead keeps its count, first and last attempt time). The day is India time.
 - The next-lead choice applies the rules: a lead still inside its gap, or at its limit for today, is held back and counted as Waiting in the queue figures. A lead past its total attempts or days leaves the queue, becomes Expired or Failed, and gets a line in its history. A callback a customer asked for is always offered.
 - Skills (Campaigns, Skills): a campaign may need one, and then its unassigned leads are given only to agents who have it. Leads already given to an agent, and callbacks, are not affected.
-- Not built from the dialing list in the Teckinfo brochure: phone order rule (needs more than one number per lead), pacing ratio and predictive, power and blaster modes (need several lines per agent and a compliance review), and dynamic or sticky caller ID. Preview, click-to-call and progressive modes already exist.
+- Not built from the dialing list in the Teckinfo brochure: an automatic phone order rule (up to four other numbers per lead exist since migration 0033, called by choice), pacing ratio and predictive, power and blaster modes (need several lines per agent and a compliance review), and dynamic or sticky caller ID. Preview, click-to-call and progressive modes already exist.
 
 ## Supervisor Console and Wallboard (migration 0027)
 - Monitoring, Supervisor Console (`calls:monitor`): every agent working with state, time in it, current call and the day's calls and talk time; calls today, answered, missed inbound and average talk time; the call outcomes recorded today; and the running campaigns with how many leads can be called now. It refreshes every 5 seconds while the page is open.
@@ -100,6 +101,7 @@ Run in order, only with the owner's approval: `0016`, `0017`, `0018`, `0019` (`p
 - **Designed reports**: on Reports, hide columns, then keep the design (report, columns, filters, length of the period) under a name for everyone who may see reports (100 per company). Excel is not offered while columns are hidden.
 - **Needs attention** (no table): supervisors see a strip on the dashboard and the Supervisor Console: an agent in after-call work for over 10 minutes, half or more of at least five calls in the past hour failing, chats waiting past the first-reply target or with no agent online, callbacks over 15 minutes late.
 - **Found in the call** (no table): phone numbers, amounts, dates, e-mail addresses and reference numbers picked out of a transcript by patterns, shown on Call details.
+- **Several numbers for one lead** (migration 0033): a lead keeps its main number and up to four others, each with an optional name ("Office", "Husband"). They are added and removed on the lead, and shown in the Agent Console with a Call button. A number can belong to one lead in a company, whether it is a main or other number, in manual entry, edit and import. A call from any of them is matched to the lead. When numbers are hidden, agents see them masked and the real one is given only to call, and written to the audit log. Deleting a lead frees its numbers.
 - **Install as an app**: a web manifest and icons let Chrome and Edge install the web app.
 
 ## Not built

@@ -12,6 +12,7 @@ Each item says **why** it is not done, **how** it can be done, and **what is req
 | C-SAT on call | The customer's rating (1 to 5) written down by the agent or a supervisor; a report by agent. | The customer rating it themselves by pressing a key (needs the call server's IVR). |
 | SLA management | First-reply target, late chats flagged, a chat nobody answered goes back to the queue once. | Escalation by e-mail, SMS or phone (needs those services). |
 | Context passed from the website | Page address, page title, where the visitor came from, language, and values the website chooses (`data-context-*`). | Logged-in customer details (the website would have to send them securely). |
+| Phone order rule (partly) | Up to four other numbers per lead, shown in the Agent Console and on the lead, each with a Call button; real numbers still revealed only to call and audited; DNC applies when called; a number can belong to one lead in a company. | Calling the next number by itself after a result such as no answer (the dialing rules need a decision first). |
 | Pass filter, advanced lead selection | Named, saved selections of the Leads filters, private or shared. | Rules that pick leads automatically for a campaign. |
 | Entity detection | Phone numbers, amounts, dates, e-mail addresses and reference numbers found in transcripts, by patterns. | Names and places (needs a language model). |
 | Design your own reports (partly) | Choose a report, its columns, the filters and the period, and keep it under a name; CSV of the columns shown. | A free-form designer across tables, charts, scheduling. |
@@ -25,7 +26,6 @@ These need only time, and for some a decision. None needs an account, a server o
 
 | Feature | Why it is not done yet | How | Required |
 |---|---|---|---|
-| Phone order rule | A lead has one number today. Several numbers per lead touches the dialing path, the duplicate check, DNC and masking at once. | A `lead_numbers` table; the dialer tries the numbers in the order the company sets; DNC, masking and duplicates checked per number. | A decision on the rule (try the next number after which results?), then careful testing against the existing dialing rules. |
 | Multi-language CRM designer | Lead fields are fixed. | Custom fields per company with labels in several languages, shown on Leads and in imports. | A decision on field types and where they appear. |
 | Screens in Hindi | Every screen is English text in the code. | Move text into language files, translate, add a language choice per person. | A translator, or a reviewed translation of every phrase on every screen. |
 | Customised dashboards | The dashboard is fixed. | Per-person choice of cards, kept in the database. | Nothing; a design for which cards can be chosen. |

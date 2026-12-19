@@ -21,6 +21,8 @@ export class SetStateDto { @ApiProperty({ enum: AGENT_STATES }) @IsIn([...AGENT_
 export class DialTargetDto {
   @ApiPropertyOptional() @IsOptional() @IsUUID() leadId?: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID() callId?: string;
+  /** One of the lead's other numbers; the main number is used when it is left out. */
+  @ApiPropertyOptional() @IsOptional() @IsUUID() numberId?: string;
 }
 export class NextLeadDto { @ApiPropertyOptional() @IsOptional() @IsUUID() campaignId?: string }
 
@@ -130,11 +132,18 @@ export class AgentService {
    */
   dialTarget(actor: AuthUser, dto: DialTargetDto, ctx: RequestContext): Promise<{ number: string }> {
     if (!!dto.leadId === !!dto.callId) throw new BadRequestException('Give a lead or a missed call');
+    if (dto.numberId && !dto.leadId) throw new BadRequestException('A number belongs to a lead');
     return this.db.withTenant(actor.tenantId, async (tx) => {
       let number: string | null = null;
       if (dto.leadId) {
         const [l] = await tx.query(`SELECT phone, assigned_user_id FROM leads WHERE tenant_id = :tenantId AND id = :id AND record_status = 1`, { id: dto.leadId });
-        if (l && (l.assigned_user_id === actor.userId || actor.permissions.has('contacts:manage'))) number = l.phone as string;
+        if (l && (l.assigned_user_id === actor.userId || actor.permissions.has('contacts:manage'))) {
+          number = l.phone as string;
+          if (dto.numberId) {
+            const [x] = await tx.query(`SELECT phone FROM lead_numbers WHERE tenant_id = :tenantId AND lead_id = :id AND id = :n`, { id: dto.leadId, n: dto.numberId });
+            number = x ? (x.phone as string) : null;
+          }
+        }
       } else {
         const [c] = await tx.query(`SELECT from_number FROM call_sessions WHERE tenant_id = :tenantId AND id = :id AND direction = 'inbound' AND user_id = :me`, { id: dto.callId, me: actor.userId });
         if (c) number = c.from_number as string;
@@ -153,7 +162,7 @@ export class AgentService {
       if (!key) return none;
       const [l] = await tx.query(
         `SELECT l.id, l.name, l.status, l.assigned_user_id, c.name AS campaign_name FROM leads l LEFT JOIN campaigns c ON c.tenant_id = :tenantId AND c.id = l.campaign_id
-          WHERE l.tenant_id = :tenantId AND l.record_status = 1 AND l.phone = :p LIMIT 1`, { p: key });
+          WHERE l.tenant_id = :tenantId AND l.record_status = 1 AND (l.phone = :p OR EXISTS (SELECT 1 FROM lead_numbers n WHERE n.tenant_id = :tenantId AND n.lead_id = l.id AND n.phone = :p)) LIMIT 1`, { p: key });
       return l ? { found: true, leadId: l.id, name: l.name, status: l.status, campaignName: l.campaign_name ?? null, assignedToMe: l.assigned_user_id === actor.userId } : none;
     });
   }

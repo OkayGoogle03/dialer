@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Button, Card, SelectField, TextField, confirmDialog } from '@dialer/ui';
 import { api, CampaignView, DispositionView, LEAD_STATUSES, LeadDetail, LeadView, UserView } from '../api/client';
 import { errText } from '../components/kit';
+import { LeadNumbers } from './LeadNumbers';
 
 export const statusLabel = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
@@ -106,6 +107,7 @@ export function LeadDetailPanel({ id, manage, campaigns, agents, onChanged, onCl
             {manage && archived && <Button size="small" variant="danger" onClick={remove}>Delete</Button>}
             <Button size="small" variant="secondary" onClick={onClose}>Close</Button>
           </div>
+          <LeadNumbers leadId={lead.id} canEdit={!archived} />
           {!archived && <CallOutcome lead={lead} onSaved={changed} onError={setError} />}
           {!archived && <AddNote leadId={lead.id} onSaved={changed} onError={setError} />}
           <h3 style={{ margin: '16px 0 6px', fontSize: 14 }}>History</h3>
