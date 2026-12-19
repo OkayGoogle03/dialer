@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { t } from '../i18n';
+import { QrImage } from '../components/QrImage';
 import { Alert, Button, Card, TextField } from '@dialer/ui';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -57,7 +58,8 @@ export function TwoStepCard() {
       )}
       {!codes && setup && (
         <form className="stack" onSubmit={confirm} noValidate style={{ maxWidth: 520 }}>
-          <p style={{ margin: 0 }}>1. In your authenticator app (Google Authenticator, Microsoft Authenticator, Authy…) add an account by entering a key, with time-based codes.</p>
+          <p style={{ margin: 0 }}>1. In your authenticator app (Google Authenticator, Microsoft Authenticator, Authy…) scan this code, or add an account by entering the key below, with time-based codes.</p>
+          <QrImage text={setup.uri} label={t('QR code for the two-step setup')} />
           <pre className="ts-codes" aria-label={t('Setup key')}>{grouped(setup.secret)}</pre>
           <p className="hint" style={{ margin: 0 }}>{t('On a phone,')} <a href={setup.uri}>{t('this link')}</a> {t('opens the app with the key filled in.')}</p>
           <p style={{ margin: 0 }}>2. Type the six-digit code the app now shows.</p>

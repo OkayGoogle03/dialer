@@ -370,4 +370,5 @@ export const hi: Record<string, string> = {
   'Nobody is logged in.': 'कोई लॉग इन नहीं है।',
   'Outcomes today': 'आज के परिणाम',
   'None running.': 'कोई नहीं चल रहा।',
+  'QR code for the two-step setup': 'दो-चरणीय सेटअप का क्यूआर कोड',
 };
