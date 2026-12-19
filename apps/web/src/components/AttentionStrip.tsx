@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert } from '@dialer/ui';
+import { Alert, Button } from '@dialer/ui';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 
-interface AlertItem { level: 'warning' | 'info'; text: string; link: string }
+interface AlertItem { level: 'warning' | 'info'; text: string; link: string; noticeId?: string }
 
 /** What needs a supervisor's attention now: an agent stuck in after-call work, failing calls, late chats, overdue callbacks. Nothing shows when all is well. */
 export function AttentionStrip() {
   const { can } = useAuth();
   const allowed = can('calls:monitor');
   const [items, setItems] = useState<AlertItem[]>([]);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!allowed) return;
     const load = () => { if (!document.hidden) api.get<AlertItem[]>('/alerts').then(setItems).catch(() => undefined); };
@@ -18,11 +19,11 @@ export function AttentionStrip() {
     const t = setInterval(load, 30_000);
     document.addEventListener('visibilitychange', load);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', load); };
-  }, [allowed]);
+  }, [allowed, tick]);
   if (!allowed || items.length === 0) return null;
   return (
     <section aria-label="Needs attention" className="stack" style={{ marginBottom: 12 }}>
-      {items.map((a, i) => <Alert key={i} tone={a.level === 'info' ? 'success' : undefined}>{a.text} <Link to={a.link}>Open</Link></Alert>)}
+      {items.map((a, i) => <Alert key={i} tone={a.level === 'info' ? 'success' : undefined}>{a.text} <Link to={a.link}>Open</Link>{a.noticeId && <> <Button size="small" variant="secondary" onClick={() => void api.post(`/alerts/notices/${a.noticeId}/resolve`).then(() => setTick((n) => n + 1))}>Done</Button></>}</Alert>)}
     </section>
   );
 }

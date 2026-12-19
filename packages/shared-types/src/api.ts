@@ -150,6 +150,10 @@ export interface LeadView {
 
 export interface LeadHistoryEntry { id: string; kind: string; userName: string | null; summary: string; createdAt: string }
 export interface LeadDetail extends LeadView { history: LeadHistoryEntry[] }
+export interface WorkflowRuleView {
+  id: string; name: string; dispositionId: string; dispositionName: string | null;
+  action: "callback" | "status" | "notice"; callbackHours: number | null; status: string | null; message: string | null; active: boolean;
+}
 export interface CustomerViewItem { kind: "call" | "chat" | "callback"; id: string; at: string; summary: string }
 /** Calls, chats and callbacks with one customer, gathered for the lead screen. */
 export interface CustomerView {

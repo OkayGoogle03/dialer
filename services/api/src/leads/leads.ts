@@ -18,6 +18,7 @@ import { IntegrationsService } from '../integrations/integrations';
 import { csvCell, LeadFileError, LeadRow, MAX_LEAD_FILE_BYTES, readLeadFile } from './lead-file';
 import { normalizeMobile } from './phone';
 import { customerView } from './customer-view';
+import { runWorkflowRules } from './workflow-rules';
 
 const XLSX_CSV_NOTE = 'Columns: Name, Phone (required); Email, Company, Source, Remarks (optional). .xlsx or .csv, up to 5000 rows.';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -225,6 +226,7 @@ export class LeadsService {
       await countAttempt(tx, id);
       if (dto.nextFollowUpAt) await scheduleCallbackInTx(tx, actor.userId, { id, assigned_user_id: lead.assigned_user_id }, new Date(dto.nextFollowUpAt), clean(dto.remarks)?.slice(0, 300) ?? null);
       await this.note(tx, id, 'disposition', actor.userId, `${d.name}${dto.remarks?.trim() ? `: ${dto.remarks.trim()}` : ''}`, { dispositionId: d.id, campaignId: lead.campaign_id });
+      await runWorkflowRules(tx, actor, { id, assigned_user_id: lead.assigned_user_id }, d.id, !!dto.nextFollowUpAt);
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'lead.disposition', entityType: 'lead', entityId: id, metadata: { code: d.code } }, ctx);
       return toView(await this.load(tx, actor, id), await numberMasker(tx, actor));
     });

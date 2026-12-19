@@ -16,7 +16,7 @@ export class CsatDto {
   @ApiProperty() @IsInt() @Min(1) @Max(5) score: number;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) comment?: string;
 }
-export interface AlertItem { level: 'warning' | 'info'; text: string; link: string }
+export interface AlertItem { level: 'warning' | 'info'; text: string; link: string; noticeId?: string }
 export interface CsatView { score: number; comment: string | null; recordedAt: string; recordedBy: string | null }
 
 // ---------------------------------------------------------------- saved views and report designs
@@ -119,7 +119,18 @@ export class ExtrasService {
 
       const [cb] = await tx.query(`SELECT COUNT(*) AS n FROM callbacks WHERE tenant_id = :tenantId AND status = 'pending' AND scheduled_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 15 MINUTE)`);
       if (num(cb.n) > 0) out.push({ level: 'info', text: `${num(cb.n)} callback${num(cb.n) === 1 ? ' is' : 's are'} more than 15 minutes overdue`, link: '/callbacks' });
+      const notices = await tx.query(
+        `SELECT n.id, n.rule_name, n.message, l.name AS lead_name FROM workflow_notices n LEFT JOIN leads l ON l.tenant_id = :tenantId AND l.id = n.lead_id
+          WHERE n.tenant_id = :tenantId AND n.resolved_at IS NULL ORDER BY n.created_at DESC LIMIT 10`);
+      for (const n of notices) out.push({ level: 'warning', text: `${n.message} (lead ${n.lead_name ?? 'removed'}, rule "${n.rule_name}")`, link: '/leads', noticeId: n.id as string });
       return out;
+    });
+  }
+
+  resolveNotice(actor: AuthUser, id: string) {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      const r = await tx.execute(`UPDATE workflow_notices SET resolved_at = UTC_TIMESTAMP(3), resolved_by = :u WHERE tenant_id = :tenantId AND id = :id AND resolved_at IS NULL`, { id, u: actor.userId });
+      if (!r.affectedRows) throw new NotFoundException('Notice not found');
     });
   }
 
@@ -209,6 +220,9 @@ export class ExtrasController {
 
   @Get('alerts') @RequirePermissions('calls:monitor')
   alerts(@CurrentUser() u: AuthUser) { return this.svc.alerts(u); }
+
+  @Post('alerts/notices/:id/resolve') @HttpCode(204) @RequirePermissions('calls:monitor')
+  resolveNotice(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.resolveNotice(u, id); }
 
   @Get('saved-views') @RequirePermissions('contacts:read')
   views(@CurrentUser() u: AuthUser, @Query('page') page = 'leads') { return this.svc.listViews(u, page); }

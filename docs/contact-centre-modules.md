@@ -22,6 +22,7 @@ Modules with their screens (`apps/web/src/components/navModel.tsx`): Dashboard Â
 | 13 | Signed-in devices, inactivity, sign-in addresses, password rule | 0031 |
 | 14 | Chat bot, chat files, late-chat pass-back, customer rating of calls, saved selections and report designs | 0032 |
 | 15 | Several numbers for one lead | 0033 |
+| 16 | Automatic rules after an outcome | 0034 |
 
 ## Dialing rules and skills (migration 0026)
 - On a campaign (Campaigns, Edit, Dialing rules): most attempts in all, most attempts in a day, days allowed after the first attempt, minutes to wait between attempts, and what a lead becomes when the limits are used up (Expired or Failed). Every rule is optional; a campaign with none behaves as before.
@@ -103,6 +104,7 @@ Run in order, only with the owner's approval: `0016`, `0017`, `0018`, `0019` (`p
 - **Found in the call** (no table): phone numbers, amounts, dates, e-mail addresses and reference numbers picked out of a transcript by patterns, shown on Call details.
 - **Several numbers for one lead** (migration 0033): a lead keeps its main number and up to four others, each with an optional name ("Office", "Husband"). They are added and removed on the lead, and shown in the Agent Console with a Call button. A number can belong to one lead in a company, whether it is a main or other number, in manual entry, edit and import. A call from any of them is matched to the lead. When numbers are hidden, agents see them masked and the real one is given only to call, and written to the audit log. Deleting a lead frees its numbers.
 - **With this customer** (no table): the lead screen shows the customer's calls (on the main or any other number), chats (started with one of their numbers or their e-mail address) and callbacks for the last 365 days: totals, talk time, missed incoming calls, chat ratings, first and last contact, and the 15 most recent items. The text holds no phone numbers, so hiding numbers still holds. Agents see it only for their own leads.
+- **Automatic rules** (migration 0034): on Call Outcomes, an administrator adds rules of the form "when the outcome is X, then do Y": plan a callback after 1 to 168 hours, change the lead's status, or tell the supervisors (the message shows in the Needs attention strip with a Done button). Rules run in the same step as the saved outcome, in the order they were made, and each is written to the lead's history. A callback rule does nothing when the agent already chose a callback time. Rules never start other rules. Up to 30 per company; they can be switched off or deleted.
 - **Install as an app**: a web manifest and icons let Chrome and Edge install the web app.
 
 ## Not built

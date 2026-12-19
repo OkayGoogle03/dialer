@@ -5,6 +5,7 @@ import { api, CAMPAIGN_TYPES, CampaignDetail, CampaignQueue, CampaignView, Dispo
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 import { statusLabel } from './LeadDetail';
+import { WorkflowRules } from './WorkflowRules';
 
 const TABS = [{ key: 'campaigns', label: 'Campaigns' }, { key: 'dispositions', label: 'Call outcomes' }, { key: 'skills', label: 'Skills' }] as const;
 const TYPE_HELP: Record<string, string> = {
@@ -233,6 +234,7 @@ function Assignments({ campaign, onDone }: { campaign: CampaignDetail; onDone: (
 }
 
 function Dispositions({ manage }: { manage: boolean }) {
+  const { can } = useAuth();
   const [rows, setRows] = useState<DispositionView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -274,6 +276,7 @@ function Dispositions({ manage }: { manage: boolean }) {
           },
         ]}
       />
+      {can('tenant:manage') && <WorkflowRules />}
     </>
   );
 }

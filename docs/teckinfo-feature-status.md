@@ -70,7 +70,7 @@ Not built: deterministic and Gen-AI voice bots; deterministic and LLM email resp
 | Knowledge base integration | Partly | The company's own replies; no document library |
 | Sentiment analysis, alerts | Partly | Alert phrases during the call; customer mood after, from word lists |
 | Natural language understanding | Not built | Matches words, not meaning |
-| Automated workflow | Partly | Callbacks, call outcomes, next lead; no automatic messages |
+| Automated workflow | Partly | Rules an administrator makes: when an outcome is saved on a lead, plan a callback, change the status, or tell the supervisors in the app. No messages to customers, no rules on other events, no chains of rules |
 | Auto call summarization | Built | Customer summary and Agent summary, no AI |
 | Customer data insights | Built | On every lead: calls (any of its numbers), chats (by number or e-mail) and callbacks with figures and a recent list, last 365 days; plus caller lookup and lead history. Customers not yet leads are not covered |
 
