@@ -31,7 +31,7 @@ These need only time, and for some a decision. None needs an account, a server o
 | Feature | Why it is not done yet | How | Required |
 |---|---|---|---|
 | Multi-language CRM designer | Lead fields are fixed. | Custom fields per company with labels in several languages, shown on Leads and in imports. | A decision on field types and where they appear. |
-| Screens in Hindi | Every screen is English text in the code. | Move text into language files, translate, add a language choice per person. | A translator, or a reviewed translation of every phrase on every screen. |
+| Screens in Hindi (the rest of them) | Done: a language choice per person (kept on the server), a Hindi dictionary, and the menu, top bar, sign-in, dashboard (with Customise) and profile in Hindi. Every other screen is still English, and falls back to English by itself. | Wrap the text of each remaining screen in `t('...')` and add its Hindi to `apps/web/src/i18n/hi.ts`; a test fails if a `t('...')` has no Hindi. | A native Hindi speaker to review what is there, and a decision on which screens come next (the Agent Console and Leads are the longest). |
 | Agent disposition view, dialer view | The numbers exist in reports but not as a live screen. | A live screen on the existing monitor data. | Nothing. |
 | Knowledge base library | Only the company's own replies. | Documents (text or PDF) per company, searched by the agent and offered as suggestions. | Storage choice; PDF text extraction needs a library (a new dependency, so approval first). |
 | QR code for two-step setup | People type the key today. | Draw a QR code of the setup link. | A small QR library (a new dependency, so approval first). |

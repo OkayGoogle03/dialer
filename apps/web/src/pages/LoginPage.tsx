@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, Branding } from '../api/client';
 import { SLUG_RE } from '@dialer/validation';
@@ -52,7 +53,7 @@ export function LoginPage() {
       try { localStorage.setItem(TENANT_KEY, tenant); } catch { /* storage unavailable */ }
       if (next) { setChallenge(next.challenge); setPassword(''); setCode(''); } else navigate('/', { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 429 ? 'Too many attempts. Please wait a minute.' : err instanceof ApiError ? err.message : 'Unable to reach the server');
+      setError(err instanceof ApiError && err.status === 429 ? t('Too many attempts. Please wait a minute.') : err instanceof ApiError ? err.message : 'Unable to reach the server');
     } finally {
       setBusy(false);
     }
@@ -64,7 +65,7 @@ export function LoginPage() {
     setError(null); setBusy(true);
     try { await loginTwoStep(challenge, code.trim()); navigate('/', { replace: true }); } catch (err) {
       if (err instanceof ApiError && /expired/i.test(err.message)) { setChallenge(null); setError(err.message); } // the five minutes ran out: back to the password
-      else setError(err instanceof ApiError && err.status === 429 ? 'Too many attempts. Please wait a minute.' : err instanceof ApiError ? err.message : 'Unable to reach the server.');
+      else setError(err instanceof ApiError && err.status === 429 ? t('Too many attempts. Please wait a minute.') : err instanceof ApiError ? err.message : 'Unable to reach the server.');
     } finally { setBusy(false); }
   }
 
@@ -72,15 +73,15 @@ export function LoginPage() {
     return (
       <div className="auth-page">
         <form className="card auth-card" onSubmit={onCode} noValidate>
-          <h1>Enter your code</h1>
+          <h1>{t('Enter your code')}</h1>
           {error && <div className="error" role="alert">{error}</div>}
-          <p className="hint" style={{ marginTop: 0 }}>Open your authenticator app and type the six-digit code for this account. If you lost your phone, type one of your recovery codes.</p>
+          <p className="hint" style={{ marginTop: 0 }}>{t('Open your authenticator app and type the six-digit code for this account. If you lost your phone, type one of your recovery codes.')}</p>
           <div className="field">
-            <label htmlFor="code">Code</label>
+            <label htmlFor="code">{t('Code')}</label>
             <input id="code" value={code} onChange={(e) => setCode(e.target.value)} inputMode="text" autoComplete="one-time-code" autoFocus maxLength={12} required />
           </div>
-          <button className="btn" style={{ width: '100%' }} disabled={busy || code.trim().length < 6}>{busy ? 'Checking…' : 'Sign in'}</button>
-          <p className="hint" style={{ marginTop: 16 }}><a href="/login" onClick={(e) => { e.preventDefault(); setChallenge(null); setError(null); }}>Back to password</a></p>
+          <button className="btn" style={{ width: '100%' }} disabled={busy || code.trim().length < 6}>{busy ? t('Checking…') : t('Sign in')}</button>
+          <p className="hint" style={{ marginTop: 16 }}><a href="/login" onClick={(e) => { e.preventDefault(); setChallenge(null); setError(null); }}>{t('Back to password')}</a></p>
         </form>
       </div>
     );
@@ -90,26 +91,26 @@ export function LoginPage() {
     <div className="auth-page">
       <form className="card auth-card" onSubmit={onSubmit} noValidate>
         {branding?.logoUrl && <img className="logo" src={branding.logoUrl} alt={`${branding.tenantName} logo`} />}
-        <h1>{branding ? `Sign in to ${branding.productName}` : 'Sign in'}</h1>
-        {idleOut && !error && <div className="success" role="status">You were signed out because nothing happened for a while. Sign in again to go on.</div>}
+        <h1>{branding ? t('Sign in to {name}', { name: branding.productName }) : t('Sign in')}</h1>
+        {idleOut && !error && <div className="success" role="status">{t('You were signed out because nothing happened for a while. Sign in again to go on.')}</div>}
         {error && <div className="error" role="alert">{error}</div>}
         <div className="field">
-          <label htmlFor="tenant">Company ID</label>
+          <label htmlFor="tenant">{t('Company ID')}</label>
           <input id="tenant" value={tenant} onChange={(e) => setTenant(e.target.value.trim().toLowerCase())} autoComplete="organization" required />
-          {branding ? <span className="hint">{branding.tenantName}</span> : <span className="hint">Short ID, no spaces. Platform administrators: platform</span>}
+          {branding ? <span className="hint">{branding.tenantName}</span> : <span className="hint">{t('Short ID, no spaces. Platform administrators: platform')}</span>}
         </div>
         <div className="field">
-          <label htmlFor="email">Email</label>
+          <label htmlFor="email">{t('Email')}</label>
           <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
         </div>
         <div className="field">
-          <label htmlFor="password">Password</label>
+          <label htmlFor="password">{t('Password')}</label>
           <PasswordInput id="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
         </div>
         <button className="btn" style={{ width: '100%' }} disabled={busy || !tenant || !email || !password}>
-          {busy ? 'Signing in…' : 'Sign in'}
+          {busy ? t('Signing in…') : t('Sign in')}
         </button>
-        <p className="hint" style={{ marginTop: 16 }}><Link to={tenant ? `/forgot-password?tenant=${encodeURIComponent(tenant)}` : '/forgot-password'}>Forgot password?</Link></p>
+        <p className="hint" style={{ marginTop: 16 }}><Link to={tenant ? `/forgot-password?tenant=${encodeURIComponent(tenant)}` : '/forgot-password'}>{t('Forgot password?')}</Link></p>
       </form>
     </div>
   );

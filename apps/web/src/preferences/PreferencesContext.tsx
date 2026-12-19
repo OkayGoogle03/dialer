@@ -2,6 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import type { Preferences } from '@dialer/shared-types';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { rememberLanguage } from '../i18n';
 
 const STANDARD: Preferences = { dashboard: null, language: 'en' };
 const LANG_KEY = 'dialer.language';
@@ -21,7 +22,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!me || me.isPlatformAdmin) return;
-    api.get<Preferences>('/preferences').then((p) => { setPrefs(p); localStorage.setItem(LANG_KEY, p.language); }).catch(() => undefined);
+    api.get<Preferences>('/preferences').then((p) => { setPrefs(p); rememberLanguage(p.language); /* another device chose a different language: draw the screens again in it */ }).catch(() => undefined);
   }, [me?.user.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useCallback(async (change: Parameters<PreferencesState['save']>[0]) => {

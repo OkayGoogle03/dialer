@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext';
 import { BroadcastBanner } from '../monitor/BroadcastBanner';
 import { SoftphoneProvider } from '../softphone/SoftphoneContext';
 import { IdleGuard } from './IdleGuard';
+import { t } from '../i18n';
 import { MODULES, NavModule, PLATFORM_MODULES, flatScreens, visibleModules, whereAmI } from './navModel';
 
 /** Jump-to-screen command bar (Ctrl/Cmd+K). */
@@ -26,7 +27,7 @@ function CommandBar({ items }: { items: { to: string; label: string; icon: React
   return (
     <div className="cmd" role="search">
       <Search className="ico" size={16} aria-hidden />
-      <input ref={ref} type="search" placeholder="Jump to a screen…" aria-label="Jump to a screen" value={q} autoComplete="off"
+      <input ref={ref} type="search" placeholder={t('Jump to a screen…')} aria-label={t('Jump to a screen')} value={q} autoComplete="off"
         onChange={(e) => { setQ(e.target.value); setIdx(0); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 120)}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setIdx((i) => Math.min(i + 1, found.length - 1)); }
@@ -85,7 +86,7 @@ export function Shell() {
   const platform = !!me?.isPlatformAdmin;
   const loc = useLocation();
   const [menu, setMenu] = useState<'bell' | 'profile' | null>(null);
-  const modules = useMemo(() => (platform ? PLATFORM_MODULES : visibleModules(MODULES, can)), [platform, can]);
+  const modules = useMemo(() => (platform ? PLATFORM_MODULES : visibleModules(MODULES, can)).map((m) => ({ ...m, label: t(m.label), items: m.items.map((i) => ({ ...i, label: t(i.label) })) })), [platform, can]);
   const screens = useMemo(() => flatScreens(modules), [modules]);
   const at = whereAmI(modules, loc.pathname, loc.search);
   const name = me?.user.displayName ?? '';
@@ -100,18 +101,18 @@ export function Shell() {
       <IdleGuard />
       <header className="topnav">
         <div className="avatar" aria-hidden>{(name || product).trim().charAt(0).toUpperCase()}</div>
-        <div className="welcome"><b>Welcome{name ? `, ${name}` : ''}</b><span>{product}{me && !platform ? ` · ${me.tenant.name}` : ''}</span></div>
+        <div className="welcome"><b>{t('Welcome')}{name ? `, ${name}` : ''}</b><span>{product}{me && !platform ? ` · ${me.tenant.name}` : ''}</span></div>
         <CommandBar items={screens} />
         <div className="top-actions">
-          <button className="icon-btn" aria-label="Notifications" aria-expanded={menu === 'bell'} onClick={() => setMenu(menu === 'bell' ? null : 'bell')}><Bell size={18} /></button>
-          <button className="icon-btn" aria-label="Account menu" aria-expanded={menu === 'profile'} onClick={() => setMenu(menu === 'profile' ? null : 'profile')}>{(name || 'U').charAt(0).toUpperCase()}</button>
-          {menu === 'bell' && <div className="pop" role="status"><span className="hint">No new notifications.</span></div>}
+          <button className="icon-btn" aria-label={t('Notifications')} aria-expanded={menu === 'bell'} onClick={() => setMenu(menu === 'bell' ? null : 'bell')}><Bell size={18} /></button>
+          <button className="icon-btn" aria-label={t('Account menu')} aria-expanded={menu === 'profile'} onClick={() => setMenu(menu === 'profile' ? null : 'profile')}>{(name || 'U').charAt(0).toUpperCase()}</button>
+          {menu === 'bell' && <div className="pop" role="status"><span className="hint">{t('No new notifications.')}</span></div>}
           {menu === 'profile' && (
             <div className="pop">
               <b style={{ padding: '4px 8px', display: 'block' }}>{name}</b>
               <span className="hint">{me?.user.email}</span>
-              <Link className="btn secondary" to="/profile"><UserRound size={16} /> View profile</Link>
-              <Button variant="secondary" onClick={logout}><LogOut size={16} /> Sign out</Button>
+              <Link className="btn secondary" to="/profile"><UserRound size={16} /> {t('View profile')}</Link>
+              <Button variant="secondary" onClick={logout}><LogOut size={16} /> {t('Sign out')}</Button>
             </div>
           )}
         </div>

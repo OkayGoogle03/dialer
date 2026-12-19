@@ -1,5 +1,6 @@
 import { Alert, Button, Card } from '@dialer/ui';
 import { useState } from 'react';
+import { t } from '../i18n';
 
 export interface DashCard { id: string; title: string; show: boolean; /** Stays where it is: it can be hidden but not moved. */ fixed?: boolean }
 export interface Layout { order: string[]; visible: string[] }
@@ -39,25 +40,25 @@ export function DashboardChooser({ cards, layout, onSave }: { cards: DashCard[];
   const title = (id: string) => cards.find((c) => c.id === id)?.title ?? id;
   async function apply(next: Layout | null) {
     setError(null);
-    try { await onSave(next ? toSaved(next) : null); } catch { setError('Could not keep your choice. Try again.'); }
+    try { await onSave(next ? toSaved(next) : null); } catch { setError(t('Could not keep your choice. Try again.')); }
   }
   const toggle = (id: string) => apply({ ...layout, visible: layout.visible.includes(id) ? layout.visible.filter((x) => x !== id) : layout.order.filter((x) => x === id || layout.visible.includes(x)) });
   return (
-    <Card title="Customise your dashboard">
-      <p className="hint">Choose the cards you want and the order. This is only for you, on every device.</p>
+    <Card title={t('Customise your dashboard')}>
+      <p className="hint">{t('Choose the cards you want and the order. This is only for you, on every device.')}</p>
       {error && <Alert>{error}</Alert>}
       <ul className="mon-list">
         {layout.order.map((id) => (
           <li key={id}>
             <label className="choice"><input type="checkbox" checked={layout.visible.includes(id)} onChange={() => void toggle(id)} /> {title(id)}</label>{' '}
             {!fixed.includes(id) && <>
-              <Button size="small" variant="secondary" onClick={() => void apply(move(layout, id, -1, fixed))}>Up</Button>{' '}
-              <Button size="small" variant="secondary" onClick={() => void apply(move(layout, id, 1, fixed))}>Down</Button>
+              <Button size="small" variant="secondary" onClick={() => void apply(move(layout, id, -1, fixed))}>{t('Up')}</Button>{' '}
+              <Button size="small" variant="secondary" onClick={() => void apply(move(layout, id, 1, fixed))}>{t('Down')}</Button>
             </>}
           </li>
         ))}
       </ul>
-      <Button size="small" variant="secondary" onClick={() => void apply(null)}>Back to the standard layout</Button>
+      <Button size="small" variant="secondary" onClick={() => void apply(null)}>{t('Back to the standard layout')}</Button>
     </Card>
   );
 }

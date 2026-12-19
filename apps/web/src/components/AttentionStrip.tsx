@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { Link } from 'react-router-dom';
 import { Alert, Button } from '@dialer/ui';
 import { api } from '../api/client';
@@ -23,7 +24,7 @@ export function AttentionStrip() {
   if (!allowed || items.length === 0) return null;
   return (
     <section aria-label="Needs attention" className="stack" style={{ marginBottom: 12 }}>
-      {items.map((a, i) => <Alert key={i} tone={a.level === 'info' ? 'success' : undefined}>{a.text} <Link to={a.link}>Open</Link>{a.noticeId && <> <Button size="small" variant="secondary" onClick={() => void api.post(`/alerts/notices/${a.noticeId}/resolve`).then(() => setTick((n) => n + 1))}>Done</Button></>}</Alert>)}
+      {items.map((a, i) => <Alert key={i} tone={a.level === 'info' ? 'success' : undefined}>{a.text} <Link to={a.link}>{t('Open')}</Link>{a.noticeId && <> <Button size="small" variant="secondary" onClick={() => void api.post(`/alerts/notices/${a.noticeId}/resolve`).then(() => setTick((n) => n + 1))}>Done</Button></>}</Alert>)}
     </section>
   );
 }
