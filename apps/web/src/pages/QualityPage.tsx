@@ -6,12 +6,12 @@ import { api, QA_KINDS, QaCriterion, QaOverview, Sentiment } from '../api/client
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 
-const SENTIMENT: Record<Sentiment, string> = { positive: 'Positive', neutral: 'Neutral', negative: 'Negative' };
+const SENTIMENT: Record<Sentiment, string> = { positive: t('Positive'), neutral: t('Neutral'), negative: t('Negative') };
 const KIND: Record<QaCriterion['kind'], string> = {
-  says: 'Agent should say', avoids: 'Agent must not say', talk_share: 'Share of the talk', silences: 'Long silences', overlaps: 'Talking over the customer',
+  says: t('Agent should say'), avoids: t('Agent must not say'), talk_share: t('Share of the talk'), silences: t('Long silences'), overlaps: t('Talking over the customer'),
 };
-const PLACE = [{ value: 'any', label: 'Anywhere in the call' }, { value: 'start', label: 'At the start of the call' }, { value: 'end', label: 'At the end of the call' }];
-const DAYS = [{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }];
+const PLACE = [{ value: 'any', label: t('Anywhere in the call') }, { value: 'start', label: t('At the start of the call') }, { value: 'end', label: t('At the end of the call') }];
+const DAYS = [{ value: '7', label: t('Last 7 days') }, { value: '30', label: t('Last 30 days') }, { value: '90', label: t('Last 90 days') }];
 const when = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 /** green, amber, red by score */
 const level = (score: number) => (score >= 80 ? 'good' : score >= 60 ? 'fair' : 'poor');
@@ -23,7 +23,7 @@ export function QualityPage() {
     <>
       <PageHeader title={t('Quality')} />
       <div className="seg page-tabs" role="group" aria-label={t('Quality sections')}>
-        {([['overview', 'Scores'], ['scorecard', 'Scorecard']] as const).map(([key, label]) => (
+        {([['overview', t('Scores')], ['scorecard', t('Scorecard')]] as const).map(([key, label]) => (
           <button key={key} type="button" aria-pressed={tab === key} onClick={() => setParams(key === 'overview' ? {} : { tab: key }, { replace: true })}>{label}</button>
         ))}
       </div>
@@ -57,7 +57,7 @@ function Scores() {
       {error && <Alert>{error}</Alert>}
       <div className="row" style={{ marginBottom: 12, alignItems: 'flex-end' }}>
         <SelectField label={t('Show')} value={days} onChange={(e) => setDays(e.target.value)} options={DAYS} />
-        <Button busy={busy} variant={o && o.pending > 0 ? 'primary' : 'secondary'} onClick={() => void scoreNew()}>{o && o.pending > 0 ? `Score ${o.pending} new call${o.pending === 1 ? '' : 's'}` : 'Score new calls'}</Button>
+        <Button busy={busy} variant={o && o.pending > 0 ? 'primary' : 'secondary'} onClick={() => void scoreNew()}>{o && o.pending > 0 ? t('Score {pending} new call(s)', { pending: o.pending }) : t('Score new calls')}</Button>
         {note && <span className="hint">{note}</span>}
       </div>
       <div className="stats">
@@ -124,11 +124,11 @@ function Scorecard() {
 
   return (
     <>
-      <Notice>The scorecard is what a call is scored against. A call's score is the share of the total weight it earned. Each criterion's result is kept with the score, so changing the scorecard does not change old scores; score a call again to use the new one.</Notice>
+      <Notice>{t('The scorecard is what a call is scored against. A call\'s score is the share of the total weight it earned. Each criterion\'s result is kept with the score, so changing the scorecard does not change old scores; score a call again to use the new one.')}</Notice>
       {error && <Alert>{error}</Alert>}
       {list && list.length === 0 && manage && <div className="row" style={{ marginBottom: 12 }}><Button busy={busy} onClick={() => void starter()}>{t('Add a starter scorecard')}</Button></div>}
       {list?.map((c, i) => (
-        <Card key={i} title={c.name || `Criterion ${i + 1}`}>
+        <Card key={i} title={c.name || t('Criterion {n}', { n: i + 1 })}>
           <div className="stack" style={{ maxWidth: 640 }}>
             <TextField label={t('Name')} value={c.name} disabled={!manage} maxLength={100} onChange={(e) => change(i, { name: e.target.value })} autoComplete="off" />
             <SelectField label={t('What it checks')} value={c.kind} onChange={(e) => change(i, { kind: e.target.value as QaCriterion['kind'] })} options={QA_KINDS.map((k) => ({ value: k, label: KIND[k] }))} />
@@ -147,10 +147,10 @@ function Scorecard() {
             {c.kind === 'talk_share' && (
               <div className="row">
                 <TextField label={t('Agent speaks at least (%)')} type="number" min={0} max={100} value={c.min ?? ''} disabled={!manage} onChange={(e) => change(i, { min: asNumber(e.target.value) })} />
-                <TextField label="at most (%)" type="number" min={0} max={100} value={c.max ?? ''} disabled={!manage} onChange={(e) => change(i, { max: asNumber(e.target.value) })} />
+                <TextField label={t('at most (%)')} type="number" min={0} max={100} value={c.max ?? ''} disabled={!manage} onChange={(e) => change(i, { max: asNumber(e.target.value) })} />
               </div>
             )}
-            {(c.kind === 'silences' || c.kind === 'overlaps') && <TextField label={c.kind === 'silences' ? 'Most long silences allowed' : 'Most times talking over allowed'} type="number" min={0} max={50} value={c.max ?? ''} disabled={!manage} onChange={(e) => change(i, { max: asNumber(e.target.value) })} />}
+            {(c.kind === 'silences' || c.kind === 'overlaps') && <TextField label={c.kind === 'silences' ? t('Most long silences allowed') : t('Most times talking over allowed')} type="number" min={0} max={50} value={c.max ?? ''} disabled={!manage} onChange={(e) => change(i, { max: asNumber(e.target.value) })} />}
             <TextField label={t('Weight (1 to 100)')} type="number" min={1} max={100} value={c.weight} disabled={!manage} onChange={(e) => change(i, { weight: Number(e.target.value) })} />
             {manage && <div className="row"><Button size="small" variant="danger" onClick={() => { setList(list.filter((_, n) => n !== i)); setSaved(false); }}>{t('Remove')}</Button></div>}
           </div>
@@ -160,7 +160,7 @@ function Scorecard() {
         <div className="row" style={{ marginTop: 12, alignItems: 'center' }}>
           <Button variant="secondary" disabled={list.length >= 30} onClick={() => { setList([...list, blank()]); setSaved(false); }}>{t('Add a criterion')}</Button>
           <Button busy={busy} disabled={list.length === 0 && saved} onClick={() => void save()}>{t('Save scorecard')}</Button>
-          <span className="hint">{list.length} criteria, total weight {total}{saved ? ' · saved' : ''}</span>
+          <span className="hint">{list.length}{' '}{t('criteria, total weight')}{' '}{total}{saved ? t(' · saved') : ''}</span>
         </div>
       )}
     </>

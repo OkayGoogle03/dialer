@@ -4,11 +4,12 @@ import { Alert, Button, Card, DataTable, PageHeader, SelectField, TextField, con
 import { api, ApiError } from '../api/client';
 import { errText, Notice } from '../components/kit';
 import { PhraseBadge } from '../transcription/TalkLines';
+import { t } from '../i18n';
 
 const GROUPS: { value: PhraseCategory; label: string }[] = [
-  { value: 'risk', label: 'Red: refund, fraud' },
-  { value: 'sensitive', label: 'Blue: card, PIN, blocking' },
-  { value: 'request', label: 'Green: balance, KYC, Aadhaar' },
+  { value: 'risk', label: t('Red: refund, fraud') },
+  { value: 'sensitive', label: t('Blue: card, PIN, blocking') },
+  { value: 'request', label: t('Green: balance, KYC, Aadhaar') },
 ];
 
 /** A starting list, in both spellings a word can be heard in. Added only when the administrator asks; each can be removed. */
@@ -48,28 +49,28 @@ export function AlertPhrasesPage() {
     } catch (err) { setError(errText(err, 'Could not add all the words')); } finally { await load(); setBusy(false); }
   }
   async function remove(p: AlertPhraseView) {
-    if (!await confirmDialog({ title: `Remove "${p.phrase}"?`, message: 'New calls are no longer flagged for it. Calls already flagged stay as they are.', confirmLabel: 'Remove', danger: true })) return;
+    if (!await confirmDialog({ title: t('Remove "{phrase}"?', { phrase: p.phrase }), message: t('New calls are no longer flagged for it. Calls already flagged stay as they are.'), confirmLabel: t('Remove'), danger: true })) return;
     try { await api.delete(`/transcription/phrases/${p.id}`); await load(); } catch (err) { setError(errText(err, 'Could not remove the phrase')); }
   }
 
   return (
     <>
-      <PageHeader title="Alert Phrases" />
-      <Notice>A transcribed sentence is shown in the colour of its group when the agent or the customer says one of these; other sentences stay plain. Capital letters do not matter and only whole words count. A word can be written in English or in Hindi script depending on how it was heard, so add both spellings, for example "refund" and "रिफंड". To move a phrase to another group, remove it and add it again.</Notice>
+      <PageHeader title={t('Alert Phrases')} />
+      <Notice>{t('A transcribed sentence is shown in the colour of its group when the agent or the customer says one of these; other sentences stay plain. Capital letters do not matter and only whole words count. A word can be written in English or in Hindi script depending on how it was heard, so add both spellings, for example "refund" and "रिफंड". To move a phrase to another group, remove it and add it again.')}</Notice>
       {error && <Alert>{error}</Alert>}
-      <Card title="Phrases" className="stack">
+      <Card title={t('Phrases')} className="stack">
         <form className="inline-form" onSubmit={add}>
-          <TextField label="New word or phrase" value={phrase} onChange={(e) => setPhrase(e.target.value)} maxLength={100} autoComplete="off" />
-          <SelectField label="Colour group" value={category} onChange={(e) => setCategory(e.target.value as PhraseCategory)} options={GROUPS} />
-          <Button disabled={busy || phrase.trim().length < 2}>Add</Button>
-          <Button type="button" variant="secondary" disabled={busy} onClick={() => void addCommon()}>{busy ? 'Please wait…' : 'Add common words'}</Button>
+          <TextField label={t('New word or phrase')} value={phrase} onChange={(e) => setPhrase(e.target.value)} maxLength={100} autoComplete="off" />
+          <SelectField label={t('Colour group')} value={category} onChange={(e) => setCategory(e.target.value as PhraseCategory)} options={GROUPS} />
+          <Button disabled={busy || phrase.trim().length < 2}>{t('Add')}</Button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => void addCommon()}>{busy ? t('Please wait…') : t('Add common words')}</Button>
         </form>
-        <DataTable rows={rows} rowKey={(p) => p.id} empty="No phrases yet, so no call is flagged."
+        <DataTable rows={rows} rowKey={(p) => p.id} empty={t('No phrases yet, so no call is flagged.')}
           columns={[
-            { key: 'p', header: 'Word or phrase', render: (p) => <span lang="mul"><PhraseBadge flag={p} /></span> },
-            { key: 'g', header: 'Colour group', render: (p) => GROUPS.find((g) => g.value === p.category)?.label ?? p.category },
-            { key: 'd', header: 'Added', render: (p) => new Date(p.createdAt).toLocaleDateString() },
-            { key: 'x', header: '', render: (p) => <Button size="small" variant="secondary" onClick={() => void remove(p)}>Remove</Button> },
+            { key: 'p', header: t('Word or phrase'), render: (p) => <span lang="mul"><PhraseBadge flag={p} /></span> },
+            { key: 'g', header: t('Colour group'), render: (p) => GROUPS.find((g) => g.value === p.category)?.label ?? p.category },
+            { key: 'd', header: t('Added'), render: (p) => new Date(p.createdAt).toLocaleDateString() },
+            { key: 'x', header: '', render: (p) => <Button size="small" variant="secondary" onClick={() => void remove(p)}>{t('Remove')}</Button> },
           ]} />
       </Card>
     </>

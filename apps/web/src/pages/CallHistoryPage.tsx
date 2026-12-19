@@ -11,7 +11,7 @@ type Tab = 'all' | 'received' | 'dialled';
 interface History { everyone: boolean; counts: Record<Tab, number>; total: number; items: HistoryCall[] }
 
 const PAGE = 25;
-const TABS: { key: Tab; label: string }[] = [{ key: 'all', label: 'All calls' }, { key: 'received', label: 'Received calls' }, { key: 'dialled', label: 'Dialled calls' }];
+const TABS: { key: Tab; label: string }[] = [{ key: 'all', label: t('All calls') }, { key: 'received', label: t('Received calls') }, { key: 'dialled', label: t('Dialled calls') }];
 /** The chosen day in the viewer's own time zone. */
 const dayBound = (d: string, end: boolean) => new Date(`${d}T${end ? '23:59:59.999' : '00:00:00'}`).toISOString();
 
@@ -58,7 +58,7 @@ export function CallHistoryPage() {
     <>
       <PageHeader title={t('Call History')} actions={<Button variant="secondary" onClick={() => void load()}>{t('Refresh')}</Button>} />
       {error && <Alert>{error}</Alert>}
-      <Card title={data?.everyone ? 'Calls of all agents' : 'My calls'} className="stack">
+      <Card title={data?.everyone ? t('Calls of all agents') : t('My calls')} className="stack">
         <div className="seg" role="group" aria-label={t('Which calls')}>
           {TABS.map((t) => <button key={t.key} type="button" aria-pressed={tab === t.key} onClick={() => { setTab(t.key); setPage(0); }}>{t.label}{data ? ` (${data.counts[t.key]})` : ''}</button>)}
         </div>
@@ -68,12 +68,12 @@ export function CallHistoryPage() {
           <TextField label={t('To date')} type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(0); }} />
           {(search || from || to) && <div className="row inline-actions"><Button size="small" variant="secondary" onClick={() => { setSearch(''); setFrom(''); setTo(''); setPage(0); }}>{t('Clear filters')}</Button></div>}
         </div>
-        <DataTable rows={data?.items ?? null} rowKey={(c) => c.id} empty={term || from || to ? 'No calls match these filters.' : tab === 'received' ? 'No received calls yet.' : tab === 'dialled' ? 'No dialled calls yet.' : 'No calls yet.'}
+        <DataTable rows={data?.items ?? null} rowKey={(c) => c.id} empty={term || from || to ? t('No calls match these filters.') : tab === 'received' ? t('No received calls yet.') : tab === 'dialled' ? t('No dialled calls yet.') : t('No calls yet.')}
           columns={[
             { key: 't', header: t('Date and time'), render: (c) => when(c.startedAt) },
-            { key: 'd', header: t('Type'), render: (c) => <Badge>{c.direction === 'received' ? 'Received' : 'Dialled'}</Badge> },
-            { key: 'n', header: t('From / To'), render: (c) => <><strong>{c.otherName ?? c.otherNumber ?? 'Unknown'}</strong><div className="hint">{c.direction === 'received' ? 'From' : 'To'} {c.otherNumber ?? '—'}{c.processName ? ` · ${c.processName}` : ''}</div></> },
-            { key: 'm', header: data?.everyone ? 'Agent / line' : 'My line', render: (c) => <>{data?.everyone ? c.agentName ?? '—' : c.myExtension ?? '—'}<div className="hint">{data?.everyone ? `${c.myExtension ?? '—'} · ` : ''}{c.callServerName ?? '—'}</div></> },
+            { key: 'd', header: t('Type'), render: (c) => <Badge>{c.direction === 'received' ? t('Received') : t('Dialled')}</Badge> },
+            { key: 'n', header: t('From / To'), render: (c) => <><strong>{c.otherName ?? c.otherNumber ?? t('Unknown')}</strong><div className="hint">{c.direction === 'received' ? t('From') : t('To')} {c.otherNumber ?? '—'}{c.processName ? ` · ${c.processName}` : ''}</div></> },
+            { key: 'm', header: data?.everyone ? t('Agent / line') : t('My line'), render: (c) => <>{data?.everyone ? c.agentName ?? '—' : c.myExtension ?? '—'}<div className="hint">{data?.everyone ? `${c.myExtension ?? '—'} · ` : ''}{c.callServerName ?? '—'}</div></> },
             { key: 'r', header: t('Result'), render: (c) => <><Badge tone={RESULT[c.result].tone}>{RESULT[c.result].label}</Badge>{c.note && <div className="hint">{c.note}</div>}</> },
             { key: 'k', header: t('Talk time'), render: (c) => span(c.talkSeconds) },
             { key: 'p', header: t('Alerts'), render: (c) => (c.alerts.length ? <div className="row">{c.alerts.map((p) => <PhraseBadge key={p.phrase} flag={p} />)}</div> : '—') },
@@ -81,7 +81,7 @@ export function CallHistoryPage() {
           ]} />
         <div className="row">
           <Button size="small" variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>{t('Previous')}</Button>
-          <span className="hint">Page {page + 1} of {pages} · {data?.total ?? 0} calls</span>
+          <span className="hint">{t('Page')}{' '}{page + 1}{' '}{t('of')}{' '}{pages} · {data?.total ?? 0}{' '}{t('calls')}</span>
           <Button size="small" variant="secondary" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>{t('Next')}</Button>
         </div>
       </Card>

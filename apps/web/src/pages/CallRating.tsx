@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button } from '@dialer/ui';
 import { api } from '../api/client';
 import { errText } from '../components/kit';
+import { t } from '../i18n';
 
 interface Rating { score: number | null; comment?: string | null }
 
@@ -27,13 +28,13 @@ export function CallRating({ callId }: { callId: string }) {
   if (saved === undefined || saved === null) return null; // not this person's call, or still loading
   return (
     <div className="stack">
-      <p className="hint" style={{ margin: 0 }}>{saved.score ? 'The customer\'s rating of this call.' : 'Ask the customer how the call was, and write down what they say.'}</p>
+      <p className="hint" style={{ margin: 0 }}>{saved.score ? t('The customer\'s rating of this call.') : t('Ask the customer how the call was, and write down what they say.')}</p>
       {error && <Alert>{error}</Alert>}
-      <div className="chatw-stars" role="radiogroup" aria-label="Customer rating">
-        {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={score === n} aria-label={`${n} of 5`} className={n <= score ? 'on' : ''} onClick={() => setScore(n)} style={{ color: n <= score ? '#e0a100' : undefined }}>★</button>)}
+      <div className="chatw-stars" role="radiogroup" aria-label={t('Customer rating')}>
+        {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={score === n} aria-label={t('{n} of 5', { n })} className={n <= score ? 'on' : ''} onClick={() => setScore(n)} style={{ color: n <= score ? '#e0a100' : undefined }}>★</button>)}
       </div>
-      <input aria-label="Comment" placeholder="What the customer said (optional)" maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} />
-      <div className="row"><Button busy={busy} disabled={!score} onClick={() => void save()}>Save rating</Button>{done && <span className="hint">Saved.</span>}</div>
+      <input aria-label={t('Comment')} placeholder={t('What the customer said (optional)')} maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} />
+      <div className="row"><Button busy={busy} disabled={!score} onClick={() => void save()}>{t('Save rating')}</Button>{done && <span className="hint">{t('Saved.')}</span>}</div>
     </div>
   );
 }

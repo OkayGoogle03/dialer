@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
 import { clock } from './TalkLines';
 import { ENTITY_LABEL, EntityKind, findEntities, Said } from './entities';
+import { t } from '../i18n';
 
 const ORDER: EntityKind[] = ['reference', 'phone', 'amount', 'date', 'email'];
 
 /** Numbers, amounts, dates and addresses picked out of the words of the call, with who said them and when. Found by patterns, so it can miss some. */
 export function CallEntities({ lines, names }: { lines: Said[]; names: { agent: string; customer: string } }) {
   const found = useMemo(() => findEntities(lines), [lines]);
-  if (found.length === 0) return <p className="hint" style={{ margin: 0 }}>Nothing like a number, amount or date was found in the words.</p>;
+  if (found.length === 0) return <p className="hint" style={{ margin: 0 }}>{t('Nothing like a number, amount or date was found in the words.')}</p>;
   return (
     <>
       {ORDER.map((kind) => {
@@ -19,7 +20,7 @@ export function CallEntities({ lines, names }: { lines: Said[]; names: { agent: 
           </section>
         );
       })}
-      <p className="hint" style={{ margin: 0 }}>Found by patterns in the text. Check the transcript before relying on one.</p>
+      <p className="hint" style={{ margin: 0 }}>{t('Found by patterns in the text. Check the transcript before relying on one.')}</p>
     </>
   );
 }

@@ -9,7 +9,7 @@ import { errText } from '../components/kit';
 import { clock, DEFAULT_LIMITS, LIMITED_STATES, Limits, levelOf, loadLimits, saveLimits, secondsSince, STATE_LABEL } from '../monitor/levels';
 import { useOverview } from '../monitor/useOverview';
 
-const MINUTES = [{ value: '15', label: '15 minutes' }, { value: '60', label: '1 hour' }, { value: '240', label: '4 hours' }, { value: '480', label: '8 hours' }];
+const MINUTES = [{ value: '15', label: tr('15 minutes') }, { value: '60', label: tr('1 hour') }, { value: '240', label: tr('4 hours') }, { value: '480', label: tr('8 hours') }];
 
 /** The floor at a glance: who is doing what and for how long, how the day is going, and a message to every agent. */
 export function SupervisorPage() {
@@ -107,7 +107,7 @@ export function SupervisorPage() {
         <Card title={tr('Running campaigns')} className="stack">
           {!data ? <p className="hint">{tr('Loading…')}</p> : data.campaigns.length === 0 ? <p className="hint" style={{ margin: 0 }}>{tr('No campaign is running.')}</p> : (
             <ul className="mon-list">{data.campaigns.map((c) => (
-              <li key={c.id}><span>{c.name}<span className="hint"> · {c.unassigned} not yet given out · {c.callbacksWaiting} callbacks · {c.waiting} waiting</span></span><b>{c.callable}</b></li>
+              <li key={c.id}><span>{c.name}<span className="hint">{tr('· {unassigned} not yet given out · {callbacksWaiting} callbacks · {waiting} waiting', { unassigned: c.unassigned, callbacksWaiting: c.callbacksWaiting, waiting: c.waiting })}</span></span><b>{c.callable}</b></li>
             ))}</ul>
           )}
           <p className="hint" style={{ marginBottom: 0 }}>{tr('The number is how many leads can be called now.')}</p>

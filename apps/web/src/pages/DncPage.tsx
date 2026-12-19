@@ -6,9 +6,9 @@ import { api, DncHistoryEntry, DncImportResult, DncPage as DncList, Eligibility,
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 
-const TABS = [{ key: 'numbers', label: 'Numbers' }, { key: 'history', label: 'History' }] as const;
-const ACTION: Record<string, string> = { added: 'Added', removed: 'Removed', blocked_call: 'Call refused' };
-const SOURCE: Record<string, string> = { manual: 'Added by hand', import: 'Imported', opt_out: 'Customer opt-out' };
+const TABS = [{ key: 'numbers', label: t('Numbers') }, { key: 'history', label: t('History') }] as const;
+const ACTION: Record<string, string> = { added: t('Added'), removed: t('Removed'), blocked_call: t('Call refused') };
+const SOURCE: Record<string, string> = { manual: t('Added by hand'), import: t('Imported'), opt_out: t('Customer opt-out') };
 
 export function DncPage() {
   const { can } = useAuth();
@@ -45,8 +45,8 @@ function CheckNumber() {
       </form>
       {error && <Alert>{error}</Alert>}
       {res && (res.callable
-        ? <Alert tone="success">{res.phone ?? phone} may be called.{res.reasons[0] ? ` ${res.reasons[0]}.` : ''}</Alert>
-        : <Alert>{res.phone} must not be called: {res.reasons.join(', ')}.</Alert>)}
+        ? <Alert tone="success">{res.phone ?? phone}{' '}{t('may be called.')}{res.reasons[0] ? ` ${res.reasons[0]}.` : ''}</Alert>
+        : <Alert>{res.phone}{' '}{t('must not be called:')}{' '}{res.reasons.join(', ')}.</Alert>)}
     </Card>
   );
 }
@@ -64,7 +64,7 @@ function Numbers({ manage }: { manage: boolean }) {
   useEffect(() => { load(); }, [load]);
 
   async function remove(id: string, phone: string) {
-    if (!(await confirmDialog({ title: 'Remove from the list?', message: `${phone} can be called again. The removal is kept in the history.`, confirmLabel: 'Remove', danger: true }))) return;
+    if (!(await confirmDialog({ title: t('Remove from the list?'), message: t('{phone} can be called again. The removal is kept in the history.', { phone }), confirmLabel: t('Remove'), danger: true }))) return;
     try { await api.delete(`/dnc/${id}`); await load(); } catch (e) { setError(errText(e, 'Remove failed')); }
   }
   async function exportCsv() {
@@ -75,8 +75,8 @@ function Numbers({ manage }: { manage: boolean }) {
   return (
     <>
       <div className="row" style={{ margin: '12px 0' }}>
-        {manage && <Button onClick={() => setPanel(panel === 'add' ? null : 'add')}>{panel === 'add' ? 'Close' : 'Add a number'}</Button>}
-        {manage && <Button variant="secondary" onClick={() => setPanel(panel === 'import' ? null : 'import')}>{panel === 'import' ? 'Close import' : 'Import a list'}</Button>}
+        {manage && <Button onClick={() => setPanel(panel === 'add' ? null : 'add')}>{panel === 'add' ? t('Close') : t('Add a number')}</Button>}
+        {manage && <Button variant="secondary" onClick={() => setPanel(panel === 'import' ? null : 'import')}>{panel === 'import' ? t('Close import') : t('Import a list')}</Button>}
         {manage && <Button variant="secondary" onClick={exportCsv}>{t('Export CSV')}</Button>}
       </div>
       {panel === 'add' && <AddNumber onDone={() => { setPanel(null); load(); }} />}
@@ -88,19 +88,19 @@ function Numbers({ manage }: { manage: boolean }) {
       <DataTable
         rows={data?.items ?? null}
         rowKey={(d) => d.id}
-        empty={q ? 'No number matches.' : 'The list is empty.'}
+        empty={q ? t('No number matches.') : t('The list is empty.')}
         columns={[
           { key: 'p', header: t('Number'), render: (d) => <strong>{d.phone}</strong> },
           { key: 'r', header: t('Reason'), render: (d) => d.reason ?? '—' },
           { key: 's', header: t('Source'), render: (d) => <Badge>{SOURCE[d.source] ?? d.source}</Badge> },
           { key: 'b', header: t('Added by'), render: (d) => d.addedByName ?? '—' },
           { key: 'd', header: t('Added on'), render: (d) => new Date(d.createdAt).toLocaleString() },
-          { key: 'a', header: '', render: (d) => manage && <Button size="small" variant="danger" onClick={() => remove(d.id, d.phone)}>Remove</Button> },
+          { key: 'a', header: '', render: (d) => manage && <Button size="small" variant="danger" onClick={() => remove(d.id, d.phone)}>{t('Remove')}</Button> },
         ]}
       />
       {data && data.total > 0 && (
         <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
-          <span className="hint">{data.total} number{data.total === 1 ? '' : 's'} · page {page} of {pages}</span>
+          <span className="hint">{data.total}{' '}{t('number')}{data.total === 1 ? '' : 's'}{' '}{t('· page')}{' '}{page}{' '}{t('of')}{' '}{pages}</span>
           <div className="row">
             <Button size="small" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('Previous')}</Button>
             <Button size="small" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>{t('Next')}</Button>
@@ -153,8 +153,8 @@ function ImportList({ onDone }: { onDone: () => void }) {
       {error && <Alert>{error}</Alert>}
       {result && (
         <div style={{ marginTop: 12 }}>
-          <Alert tone="success">{result.added} added · {result.duplicates} already listed or repeated · {result.invalid} invalid · {result.total} in the file</Alert>
-          {result.errors.length > 0 && <ul className="hint">{result.errors.map((x) => <li key={`${x.row}${x.reason}`}>Row {x.row}: {x.reason}</li>)}</ul>}
+          <Alert tone="success">{t('{added} added · {duplicates} already listed or repeated · {invalid} invalid · {total} in the file', { added: result.added, duplicates: result.duplicates, invalid: result.invalid, total: result.total })}</Alert>
+          {result.errors.length > 0 && <ul className="hint">{result.errors.map((x) => <li key={`${x.row}${x.reason}`}>{t('Row {row}: {reason}', { row: x.row, reason: x.reason })}</li>)}</ul>}
         </div>
       )}
     </Card>
@@ -186,7 +186,7 @@ function History() {
           { key: 'd', header: t('Detail'), render: (h) => h.detail ?? '—' },
         ]}
       />
-      {data && data.total > 50 && <p className="hint">Showing the latest 50 of {data.total}. Search a number to see its own history.</p>}
+      {data && data.total > 50 && <p className="hint">{t('Showing the latest 50 of {total}. Search a number to see its own history.', { total: data.total })}</p>}
     </>
   );
 }

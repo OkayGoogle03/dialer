@@ -17,8 +17,8 @@ import { useShownNumber } from '../lib/mask';
 interface LogCall { processName?: string | null; id: string; status: string; from: string; dialed: string; entered: string | null; prefix: string | null; startedAt: string; durationSeconds: number | null; hangupCause: string | null; outcome?: { status: 'success' | 'not_success'; note: string } | null }
 
 const PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
-const CALL_LABEL: Record<string, string> = { idle: 'Idle', dialing: 'Dialling…', ringing: 'Ringing…', in_call: 'In call', incoming: 'Incoming call' };
-const REG_LABEL: Record<string, string> = { idle: 'Not registered', connecting: 'Registering…', registered: 'Registered', failed: 'Registration failed', unavailable: 'Unavailable' };
+const CALL_LABEL: Record<string, string> = { idle: t('Idle'), dialing: t('Dialling…'), ringing: t('Ringing…'), in_call: t('In call'), incoming: t('Incoming call') };
+const REG_LABEL: Record<string, string> = { idle: t('Not registered'), connecting: t('Registering…'), registered: t('Registered'), failed: t('Registration failed'), unavailable: t('Unavailable') };
 
 function Timer({ since }: { since: number | null }) {
   const [now, setNow] = useState(Date.now());
@@ -42,10 +42,10 @@ export function SoftphonePage() {
   const options = useMemo(() => (sp.config?.dialOptions ?? []).filter((o) => o.callServerId === sp.account?.callServer.id), [sp.config, sp.account]);
   const saved = useMemo(() => (sp.config?.dialPrefixes ?? []).filter((p) => p.callServerId === sp.account?.callServer.id), [sp.config, sp.account]);
   const prefixOptions = useMemo(() => [
-    { value: 'auto', label: 'Automatic (from your Call Lists)' },
-    { value: 'none', label: 'No prefix (dial as typed)' },
-    ...saved.map((p) => ({ value: `p:${p.prefix}`, label: `Prefix ${p.prefix}${p.label ? ` — ${p.label}` : ''}` })),
-    ...options.map((o) => ({ value: `a:${o.assignmentId}`, label: `${o.processName} — prefix ${o.prefix}` })),
+    { value: 'auto', label: t('Automatic (from your Call Lists)') },
+    { value: 'none', label: t('No prefix (dial as typed)') },
+    ...saved.map((p) => ({ value: `p:${p.prefix}`, label: t('Prefix {prefix}{n}', { prefix: p.prefix, n: p.label ? ` — ${p.label}` : '' }) })),
+    ...options.map((o) => ({ value: `a:${o.assignmentId}`, label: t('{processName} — prefix {prefix}', { processName: o.processName, prefix: o.prefix }) })),
   ], [saved, options]);
   useEffect(() => { setOption((cur) => (prefixOptions.some((o) => o.value === cur) ? cur : 'auto')); }, [prefixOptions]);
   const dialOption = options.find((o) => `a:${o.assignmentId}` === option);
@@ -85,9 +85,7 @@ export function SoftphonePage() {
   return (
     <>
       <PageHeader title={t('Softphone')} actions={<Badge tone={sp.reg === 'registered' ? 'ok' : sp.reg === 'failed' || sp.reg === 'unavailable' ? 'off' : undefined}>{REG_LABEL[sp.reg]}</Badge>} />
-      <Notice>
-        Your phone registers with the call server your administrator configured, using your own SIP ID. Dial a number (or use your call list); the prefix is added automatically. If the server's IP changes, this page picks up the new address on its own.
-      </Notice>
+      <Notice>{t('Your phone registers with the call server your administrator configured, using your own SIP ID. Dial a number (or use your call list); the prefix is added automatically. If the server\'s IP changes, this page picks up the new address on its own.')}</Notice>
       <CallAlertSettings sp={sp} />
       {sp.regError && <Alert>{sp.regError}</Alert>}
       {sp.error && <Alert>{sp.error}</Alert>}
@@ -95,12 +93,12 @@ export function SoftphonePage() {
       <div className="sp-grid">
         <Card title={t('Phone')}>
           <div className="conn-info" aria-label={t('Connection')}>
-            <div><span className="hint">{t('Mode')}</span><b>{direct ? 'Direct browser-to-PBX (WSS + WebRTC)' : 'Windows desktop app (UDP/TCP SIP)'}</b></div>
+            <div><span className="hint">{t('Mode')}</span><b>{direct ? t('Direct browser-to-PBX (WSS + WebRTC)') : t('Windows desktop app (UDP/TCP SIP)')}</b></div>
             <div><span className="hint">{t('Extension')}</span><b>{sp.account?.sipId ?? '—'}</b></div>
             <div><span className="hint">{t('Call server')}</span><b>{sp.account?.callServer.name ?? '—'}</b></div>
             <div><span className="hint">{t('Connection')}</span><b>{REG_LABEL[sp.reg]}</b></div>
             <div><span className="hint">{t('Call')}</span><b>{CALL_LABEL[sp.call.state]}</b></div>
-            {direct && <div><span className="hint">{t('Voice relay')}</span><b>{sp.relayConfigured ? 'Set up' : 'Not set up'}</b></div>}
+            {direct && <div><span className="hint">{t('Voice relay')}</span><b>{sp.relayConfigured ? t('Set up') : t('Not set up')}</b></div>}
           </div>
           {direct && sp.account?.callServer.webrtcUrl && <p className="hint" style={{ margin: '0 0 8px' }}>{sp.account.callServer.webrtcUrl}</p>}
           {direct && (
@@ -109,10 +107,10 @@ export function SoftphonePage() {
               <div className="stack" style={{ marginTop: 8 }}>
                 {!sp.devices.labelled && <div><Button size="small" variant="secondary" type="button" onClick={() => void sp.grantMic()}>{t('Allow microphone to list devices')}</Button></div>}
                 <SelectField label={t('Microphone')} value={sp.micId} onChange={(e) => sp.setMicId(e.target.value)}
-                  options={[{ value: '', label: 'System default' }, ...sp.devices.mics.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => ({ value: d.deviceId, label: d.label || `Microphone ${i + 1}` }))]} />
+                  options={[{ value: '', label: t('System default') }, ...sp.devices.mics.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => ({ value: d.deviceId, label: d.label || t('Microphone {n}', { n: i + 1 }) }))]} />
                 {sp.sinkSupported
                   ? <SelectField label={t('Speaker')} value={sp.speakerId} onChange={(e) => sp.setSpeakerId(e.target.value)}
-                      options={[{ value: '', label: 'System default' }, ...sp.devices.speakers.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => ({ value: d.deviceId, label: d.label || `Speaker ${i + 1}` }))]} />
+                      options={[{ value: '', label: t('System default') }, ...sp.devices.speakers.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => ({ value: d.deviceId, label: d.label || t('Speaker {n}', { n: i + 1 }) }))]} />
                   : <p className="hint" style={{ margin: 0 }}>{t('This browser plays calls on the system default speaker (choosing a speaker needs Chrome or Edge).')}</p>}
                 <span className="hint">{t('Remembered on this computer. During a call, switch under "Call sound".')}</span>
               </div>
@@ -124,29 +122,29 @@ export function SoftphonePage() {
           )}
           {sp.call.state === 'incoming' ? (
             <div className="stack">
-              <Alert tone="success">Incoming call from {sp.call.callerName ? `${sp.call.callerName} (${shown(sp.call.number)})` : shown(sp.call.number)}</Alert>
-              <div className="row"><Button busy={!!sp.call.answering} disabled={!!sp.call.answering} onClick={sp.answer}>{sp.call.answering ? 'Answering…' : 'Answer'}</Button><Button variant="danger" onClick={sp.hangup}>{t('Reject')}</Button></div>
+              <Alert tone="success">{t('Incoming call from')}{' '}{sp.call.callerName ? `${sp.call.callerName} (${shown(sp.call.number)})` : shown(sp.call.number)}</Alert>
+              <div className="row"><Button busy={!!sp.call.answering} disabled={!!sp.call.answering} onClick={sp.answer}>{sp.call.answering ? t('Answering…') : t('Answer')}</Button><Button variant="danger" onClick={sp.hangup}>{t('Reject')}</Button></div>
             </div>
           ) : (
             <form onSubmit={submit} noValidate style={{ maxWidth: 360 }}>
               <SelectField label={t('Prefix')} value={option} onChange={(e) => setOption(e.target.value)} disabled={busy}
                 options={prefixOptions} />
               <TextField label={t('Number')} value={busy ? shown(sp.call.number) : number} onChange={(e) => setNumber(e.target.value)} disabled={busy} autoComplete="off" inputMode="tel"
-                hint={!busy && preview ? `Will dial: ${preview}` : busy ? 'Dialled number' : typed && option === 'auto' ? 'The prefix is taken from your Call Lists if this number is in one; otherwise it is dialled as typed' : 'National number, or +E.164 for international (no prefix added)'} />
+                hint={!busy && preview ? t('Will dial: {preview}', { preview }) : busy ? t('Dialled number') : typed && option === 'auto' ? t('The prefix is taken from your Call Lists if this number is in one; otherwise it is dialled as typed') : t('National number, or +E.164 for international (no prefix added)')} />
               <div className="dialpad" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, margin: '12px 0' }}>
                 {PAD.map((k) => <Button key={k} type="button" variant="secondary" onClick={() => press(k)}>{k}</Button>)}
               </div>
               {busy ? (
                 <div className="stack">
                   <p style={{ margin: 0 }}>
-                    <strong>{sp.call.state === 'in_call' ? 'In call' : sp.call.state === 'ringing' ? 'Ringing…' : 'Dialling…'}</strong> <Timer since={sp.call.startedAt} />
+                    <strong>{sp.call.state === 'in_call' ? t('In call') : sp.call.state === 'ringing' ? t('Ringing…') : t('Dialling…')}</strong> <Timer since={sp.call.startedAt} />
                     {sp.call.note && <span className="hint"> · {sp.call.note}</span>}
                   </p>
                   <CallAudioStatus sp={sp} />
                   <SoundPicker sp={sp} />
                   <div className="row">
                     <Button type="button" variant="danger" onClick={sp.hangup}>{t('Hang up')}</Button>
-                    {sp.call.state === 'in_call' && <Button type="button" variant="secondary" onClick={sp.mute}>{sp.call.muted ? 'Unmute' : 'Mute'}</Button>}
+                    {sp.call.state === 'in_call' && <Button type="button" variant="secondary" onClick={sp.mute}>{sp.call.muted ? t('Unmute') : t('Mute')}</Button>}
                   </div>
                 </div>
               ) : (
@@ -163,9 +161,9 @@ export function SoftphonePage() {
           <div className="sp-scroll"><DataTable rows={log} rowKey={(c) => c.id} empty={t('No calls yet.')}
             columns={[
               { key: 't', header: t('Started'), render: (c) => new Date(c.startedAt).toLocaleTimeString() },
-              { key: 'd', header: t('Dialled'), render: (c) => <>{c.dialed}{c.prefix && <div className="hint">typed {c.entered} + prefix {c.prefix}</div>}{c.processName && <div className="hint">Process: {c.processName}</div>}</> },
+              { key: 'd', header: t('Dialled'), render: (c) => <>{c.dialed}{c.prefix && <div className="hint">{t('typed {entered} + prefix {prefix}', { entered: c.entered!, prefix: c.prefix! })}</div>}{c.processName && <div className="hint">{t('Process: {processName}', { processName: c.processName! })}</div>}</> },
               { key: 's', header: t('Status'), render: (c) => c.outcome
-                ? <><Badge tone={c.outcome.status === 'success' ? 'ok' : 'off'}>{c.outcome.status === 'success' ? 'Success' : 'Not success'}</Badge><div className="hint">{c.outcome.note}</div>{c.durationSeconds != null && c.durationSeconds > 0 && <div className="hint">{c.durationSeconds}s</div>}</>
+                ? <><Badge tone={c.outcome.status === 'success' ? 'ok' : 'off'}>{c.outcome.status === 'success' ? t('Success') : t('Not success')}</Badge><div className="hint">{c.outcome.note}</div>{c.durationSeconds != null && c.durationSeconds > 0 && <div className="hint">{c.durationSeconds}s</div>}</>
                 : <><Badge tone={c.status === 'completed' ? 'ok' : c.status === 'failed' ? 'off' : undefined}>{c.status}</Badge>{c.durationSeconds != null && <div className="hint">{c.durationSeconds}s</div>}</> },
             ]} /></div>
           <div style={{ marginTop: 8 }}><Button size="small" variant="secondary" onClick={loadLog}>{t('Refresh')}</Button></div>
@@ -238,12 +236,12 @@ function MyCallList({ sp }: { sp: Softphone }) {
   };
   async function deleteSelected() {
     const ids = [...sel.selected];
-    if (!listId || !(await confirmDialog({ title: `Delete ${ids.length} row${ids.length === 1 ? '' : 's'}?`, message: 'They are removed from this list. This cannot be undone.', confirmLabel: 'Delete', danger: true }))) return;
+    if (!listId || !(await confirmDialog({ title: t('Delete {length} row(s)?', { length: ids.length }), message: t('They are removed from this list. This cannot be undone.'), confirmLabel: t('Delete'), danger: true }))) return;
     setBulkBusy(true); setMsg(null);
     try {
       const r = await api.post<{ deleted: number; skipped: number }>(`/call-lists/${listId}/items/delete`, { ids });
       setQueue((q) => q.filter((x) => !ids.includes(x)));
-      setMsg(`Deleted ${r.deleted} row${r.deleted === 1 ? '' : 's'}${r.skipped ? `; ${r.skipped} skipped because they are being called now` : ''}.`);
+      setMsg(t('Deleted {deleted} row(s){n}.', { deleted: r.deleted, n: r.skipped ? `; ${r.skipped} skipped because they are being called now` : '' }));
       sel.clear(); setKick((k) => k + 1);
     } catch (e) { setMsg(errText(e, 'Delete failed')); } finally { setBulkBusy(false); }
   }

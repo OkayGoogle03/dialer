@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, Badge, Button, DataTable } from '@dialer/ui';
 import { api, saveBlob } from '../api/client';
 import { errText } from './kit';
+import { t } from '../i18n';
 
 interface ImportRow { row: number; agentEmail: string; callServer: string; sipId: string; status: 'create' | 'unchanged' | 'error'; message?: string }
 interface ImportReport { dryRun: boolean; total: number; toCreate: number; created: number; unchanged: number; invalid: number; results: ImportRow[] }
@@ -31,28 +32,28 @@ export function SipAccountImport({ onImported }: { onImported: () => Promise<voi
 
   return (
     <div className="stack">
-      <p className="hint" style={{ margin: 0 }}>One row per link: Agent Email, Call Server, SIP ID, SIP Password and optionally Display Name. The users, call server and SIP logins must already exist. Existing links are never changed. The file holds passwords: delete it after importing.</p>
+      <p className="hint" style={{ margin: 0 }}>{t('One row per link: Agent Email, Call Server, SIP ID, SIP Password and optionally Display Name. The users, call server and SIP logins must already exist. Existing links are never changed. The file holds passwords: delete it after importing.')}</p>
       <div className="inline-form">
-        <div className="field"><label>Excel file (.xlsx)<input key={inputKey} type="file" accept=".xlsx" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setReport(null); setError(null); }} /></label></div>
+        <div className="field"><label>{t('Excel file (.xlsx)')}<input key={inputKey} type="file" accept=".xlsx" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setReport(null); setError(null); }} /></label></div>
         <div className="row inline-actions">
-          <Button busy={busy} disabled={!file} onClick={() => void send(true)}>Check file</Button>
-          {report?.dryRun && report.toCreate > 0 && <Button busy={busy} disabled={!file} onClick={() => void send(false)}>Import {plural(report.toCreate, 'account')}</Button>}
-          <Button variant="secondary" onClick={() => api.download('GET', '/softphone-accounts/import-template').then(({ blob, filename }) => saveBlob(blob, filename)).catch((e) => setError(errText(e, 'Download failed')))}>Download template</Button>
+          <Button busy={busy} disabled={!file} onClick={() => void send(true)}>{t('Check file')}</Button>
+          {report?.dryRun && report.toCreate > 0 && <Button busy={busy} disabled={!file} onClick={() => void send(false)}>{t('Import')}{' '}{plural(report.toCreate, 'account')}</Button>}
+          <Button variant="secondary" onClick={() => api.download('GET', '/softphone-accounts/import-template').then(({ blob, filename }) => saveBlob(blob, filename)).catch((e) => setError(errText(e, 'Download failed')))}>{t('Download template')}</Button>
         </div>
       </div>
       {error && <Alert>{error}</Alert>}
       {report && (
         <>
           <Alert tone={report.invalid ? 'error' : 'success'}>
-            {report.dryRun ? `Checked ${plural(report.total, 'row')}: ${report.toCreate} ready to import` : `Imported ${plural(report.created, 'SIP account')} from ${plural(report.total, 'row')}`}
-            {`, ${report.unchanged} already linked, ${report.invalid} with problems.`}{report.dryRun ? ' Nothing is saved yet.' : ''}
+            {report.dryRun ? t('Checked {n}: {toCreate} ready to import', { n: plural(report.total, 'row'), toCreate: report.toCreate }) : t('Imported {n} from {n2}', { n: plural(report.created, 'SIP account'), n2: plural(report.total, 'row') })}
+            {', ' + t('{unchanged} already linked, {invalid} with problems.', { unchanged: report.unchanged, invalid: report.invalid })}{report.dryRun ? t(' Nothing is saved yet.') : ''}
           </Alert>
-          <DataTable rows={rows} rowKey={(r) => String(r.row)} empty="No rows."
+          <DataTable rows={rows} rowKey={(r) => String(r.row)} empty={t('No rows.')}
             columns={[
-              { key: 'r', header: 'Row', render: (r) => r.row },
-              { key: 'a', header: 'Agent', render: (r) => r.agentEmail },
-              { key: 'i', header: 'SIP ID @ server', render: (r) => <>{r.sipId}<div className="hint">{r.callServer}</div></> },
-              { key: 's', header: 'Result', render: (r) => <><Badge tone={r.status === 'create' ? 'ok' : r.status === 'error' ? 'off' : undefined}>{r.status === 'create' ? (report.dryRun ? 'ready' : 'imported') : r.status === 'unchanged' ? 'already linked' : 'problem'}</Badge>{r.message && <div className="hint">{r.message}</div>}</> },
+              { key: 'r', header: t('Row'), render: (r) => r.row },
+              { key: 'a', header: t('Agent'), render: (r) => r.agentEmail },
+              { key: 'i', header: t('SIP ID @ server'), render: (r) => <>{r.sipId}<div className="hint">{r.callServer}</div></> },
+              { key: 's', header: t('Result'), render: (r) => <><Badge tone={r.status === 'create' ? 'ok' : r.status === 'error' ? 'off' : undefined}>{r.status === 'create' ? (report.dryRun ? 'ready' : 'imported') : r.status === 'unchanged' ? t('already linked') : 'problem'}</Badge>{r.message && <div className="hint">{r.message}</div>}</> },
             ]} />
         </>
       )}

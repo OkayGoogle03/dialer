@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /*
  * Things worth writing down from a call, found by patterns in the saved text: phone numbers, amounts of money, dates, e-mail addresses and
  * reference numbers (order, ticket, policy and the like). It reads the words, it does not understand them, so it can miss a way of saying
@@ -8,7 +9,7 @@ export type EntityKind = 'phone' | 'amount' | 'date' | 'email' | 'reference';
 export interface Entity { kind: EntityKind; value: string; speaker: 'agent' | 'customer'; startMs: number }
 export interface Said { speaker: 'agent' | 'customer'; startMs: number; text: string }
 
-export const ENTITY_LABEL: Record<EntityKind, string> = { phone: 'Phone numbers', amount: 'Amounts of money', date: 'Dates', email: 'E-mail addresses', reference: 'Reference numbers' };
+export const ENTITY_LABEL: Record<EntityKind, string> = { phone: t('Phone numbers'), amount: t('Amounts of money'), date: t('Dates'), email: 'E-mail addresses', reference: t('Reference numbers') };
 
 /** Hindi (Devanagari) digits written as the digits 0 to 9, so one set of patterns reads both. */
 const asciiDigits = (s: string) => s.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));

@@ -12,11 +12,11 @@ export function DownloadPage() {
   return (
     <>
       <PageHeader title={t('Desktop App')} />
-      <Notice>For UDP or TCP call servers, call from inside the Windows app's own window; a normal browser cannot use them. On first start enter this site's address; then sign in as usual. Closing the app's window keeps it running next to the clock so calls still arrive; choose Quit there to stop it.</Notice>
+      <Notice>{t('For UDP or TCP call servers, call from inside the Windows app\'s own window; a normal browser cannot use them. On first start enter this site\'s address; then sign in as usual. Closing the app\'s window keeps it running next to the clock so calls still arrive; choose Quit there to stop it.')}</Notice>
       {error && <Alert>{error}</Alert>}
       <Card title={t('Windows (64-bit)')} className="stack">
         {info?.available && info.url ? (
-          <div><a href={info.url} rel="noopener noreferrer"><Button>Download for Windows{info.version ? ` (v${info.version})` : ''}</Button></a></div>
+          <div><a href={info.url} rel="noopener noreferrer"><Button>{t('Download for Windows')}{info.version ? ` (v${info.version})` : ''}</Button></a></div>
         ) : info ? (
           <p className="hint" style={{ margin: 0 }}>{t('The installer has not been published yet. Ask your administrator to set')} <code>DESKTOP_DOWNLOAD_URL</code> {t('to the hosted installer.')}</p>
         ) : null}

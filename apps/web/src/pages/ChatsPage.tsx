@@ -41,7 +41,7 @@ export function ChatsPage() {
       {box && !box.enabled && <Alert tone="success">{t('Web chat is switched off for your company. An administrator can turn it on under Administration, Web Chat.')}</Alert>}
       <div className="chats">
         <aside className="chats-list" aria-label={t('Chats')}>
-          <h3>Waiting ({box?.waiting.length ?? 0})</h3>
+          <h3>{t('Waiting (')}{box?.waiting.length ?? 0})</h3>
           {box?.waiting.length === 0 && <p className="hint">{t('Nobody is waiting.')}</p>}
           {box?.waiting.map((c) => (
             <div key={c.id} className="chats-item">
@@ -50,7 +50,7 @@ export function ChatsPage() {
               <Button size="small" onClick={() => void take(c)}>{t('Take')}</Button>
             </div>
           ))}
-          <h3>My chats ({box?.mine.length ?? 0} of {box?.maxChats ?? 0})</h3>
+          <h3>{t('My chats (')}{box?.mine.length ?? 0}{' '}{t('of')}{' '}{box?.maxChats ?? 0})</h3>
           {box?.mine.length === 0 && <p className="hint">{t('You have no chat open.')}</p>}
           {box?.mine.map((c) => (
             <button key={c.id} type="button" className={`chats-item pick${open === c.id ? ' on' : ''}`} onClick={() => setOpen(c.id)}>
@@ -106,13 +106,13 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
 
   const closed = thread?.status === 'closed';
   return (
-    <Card title={thread?.visitorName ?? 'Conversation'} className="chats-thread">
-      {thread && <p className="hint" style={{ margin: '0 0 8px' }}>{[thread.visitorContact, thread.pageUrl].filter(Boolean).join(' · ') || 'No contact given'}{thread.rating ? ` · rated ${thread.rating} of 5` : ''}</p>}
+    <Card title={thread?.visitorName ?? t('Conversation')} className="chats-thread">
+      {thread && <p className="hint" style={{ margin: '0 0 8px' }}>{[thread.visitorContact, thread.pageUrl].filter(Boolean).join(' · ') || t('No contact given')}{thread.rating ? ' · ' + t('rated {rating} of 5', { rating: thread.rating }) : ''}</p>}
       {thread && (thread.pageTitle || thread.referrer || thread.language || Object.keys(thread.context ?? {}).length > 0) && (
         <p className="hint chats-ctx">
-          {thread.pageTitle && <span>Page: {thread.pageTitle}</span>}
-          {thread.referrer && <span>Came from: {thread.referrer}</span>}
-          {thread.language && <span>Language: {thread.language}</span>}
+          {thread.pageTitle && <span>{t('Page: {pageTitle}', { pageTitle: thread.pageTitle })}</span>}
+          {thread.referrer && <span>{t('Came from: {referrer}', { referrer: thread.referrer })}</span>}
+          {thread.language && <span>{t('Language: {language}', { language: thread.language })}</span>}
           {Object.entries(thread.context ?? {}).map(([k, v]) => <span key={k}>{k}: {v}</span>)}
         </p>
       )}
@@ -120,7 +120,7 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
       {error && <Alert>{error}</Alert>}
       <div className="chats-log" ref={log} role="log" aria-live="polite">
         {messages.map((m) => (m.sender === 'system' ? <p key={m.seq} className="chatw-sys" lang="mul">{m.body}</p>
-          : m.file ? <p key={m.seq} className={`chatw-msg ${m.sender === 'agent' ? 'agent' : 'visitor'}`}><button type="button" className="chatw-file" onClick={() => void download(m.file!.id, m.file!.name)}>Attachment: {m.file.name} ({Math.max(1, Math.round(m.file.size / 1024))} KB)</button></p>
+          : m.file ? <p key={m.seq} className={`chatw-msg ${m.sender === 'agent' ? 'agent' : 'visitor'}`}><button type="button" className="chatw-file" onClick={() => void download(m.file!.id, m.file!.name)}>{t('Attachment:')}{' '}{m.file.name} ({Math.max(1, Math.round(m.file.size / 1024))}{' '}{t('KB)')}</button></p>
           : <p key={m.seq} className={`chatw-msg ${m.sender === 'agent' || m.sender === 'bot' ? 'agent' : 'visitor'}`} lang="mul">{m.body}</p>))}
       </div>
       {closed ? <p className="hint" style={{ margin: 0 }}>{t('This chat has ended.')}</p> : (

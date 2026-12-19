@@ -6,7 +6,7 @@ import type { CallDashboard } from '../api/types';
 import { errText } from './kit';
 import { statusBadge } from './CallListRows';
 
-const RANGES = [{ days: 7, label: 'This week' }, { days: 14, label: '2 weeks' }, { days: 30, label: 'This month' }];
+const RANGES = [{ days: 7, label: t('This week') }, { days: 14, label: t('2 weeks') }, { days: 30, label: t('This month') }];
 const GREEN = 'var(--success)';
 const RED = 'var(--danger)';
 const ORANGE = 'var(--brand-primary)';
@@ -53,25 +53,25 @@ export function ResultsOverview({ admin }: { admin: boolean }) {
   return (
     <>
       <div className="page-header" style={{ marginBottom: 'var(--space-4)' }}>
-        <div className="hint">{admin ? 'All call lists' : 'Your call lists'} · results update every few seconds</div>
+        <div className="hint">{admin ? t('All call lists') : t('Your call lists')}{' '}{t('· results update every few seconds')}</div>
         <div className="seg" role="group" aria-label={t('Period')}>
           {RANGES.map((r) => <button key={r.days} type="button" aria-pressed={days === r.days} onClick={() => setDays(r.days)}>{r.label}</button>)}
         </div>
       </div>
       <div className="dash-top">
-        <StatsCard title={t('Success')} value={success} description="phone reached" highlight />
-        <StatsCard title={t('Not success')} value={notSuccess} description="never rang" tone={notSuccess ? 'off' : undefined} />
-        <StatsCard title={t('Success rate')} value={rate === null ? '—' : `${rate}%`} description={`${done} calls finished`} />
-        <StatsCard title={t('Still to call')} value={todo} description="pending rows" />
-        <StatsCard title={t('Avg talk time')} value={fmtSecs(data.avgTalkSeconds)} description={`${data.answered} answered`} />
+        <StatsCard title={t('Success')} value={success} description={t('phone reached')} highlight />
+        <StatsCard title={t('Not success')} value={notSuccess} description={t('never rang')} tone={notSuccess ? 'off' : undefined} />
+        <StatsCard title={t('Success rate')} value={rate === null ? '—' : `${rate}%`} description={t('{done} calls finished', { done })} />
+        <StatsCard title={t('Still to call')} value={todo} description={t('pending rows')} />
+        <StatsCard title={t('Avg talk time')} value={fmtSecs(data.avgTalkSeconds)} description={t('{answered} answered', { answered: data.answered })} />
       </div>
       <div className="dash-main">
-        <Card title={`Calls per day · last ${data.days} days`}>
-          <LineChart labels={chart.labels} series={[{ name: 'Success', color: GREEN, points: chart.success }, { name: 'Not success', color: RED, points: chart.notSuccess }]} />
+        <Card title={t('Calls per day · last {days} days', { days: data.days })}>
+          <LineChart labels={chart.labels} series={[{ name: t('Success'), color: GREEN, points: chart.success }, { name: t('Not success'), color: RED, points: chart.notSuccess }]} />
         </Card>
         <Card title={t('Call results')}>
           <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
-            <DonutChart size={168} centerLabel="rows" segments={[{ label: 'Success', value: success, color: GREEN }, { label: 'Not success', value: notSuccess, color: RED }, { label: 'To do', value: todo, color: ORANGE }]} />
+            <DonutChart size={168} centerLabel="rows" segments={[{ label: t('Success'), value: success, color: GREEN }, { label: t('Not success'), value: notSuccess, color: RED }, { label: t('To do'), value: todo, color: ORANGE }]} />
           </div>
         </Card>
       </div>

@@ -6,7 +6,7 @@ import { api, CallbackView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 
-const STATUS = [{ value: 'pending', label: 'Waiting' }, { value: 'done', label: 'Done' }, { value: 'cancelled', label: 'Cancelled' }, { value: 'all', label: 'All' }];
+const STATUS = [{ value: 'pending', label: t('Waiting') }, { value: 'done', label: t('Done') }, { value: 'cancelled', label: t('Cancelled') }, { value: 'all', label: t('All') }];
 const toLocal = (iso: string) => new Date(new Date(iso).getTime() - new Date(iso).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
 export function CallbacksPage() {
@@ -35,11 +35,11 @@ export function CallbacksPage() {
     <>
       <PageHeader title={t('Callbacks')} />
       <Notice>{t('Calls a customer asked for later. They are made when an agent picks a call outcome that needs a callback time. Overdue ones are marked.')}</Notice>
-      {data && data.due > 0 && status === 'pending' && <Alert>{data.due} callback{data.due === 1 ? ' is' : 's are'} due now or overdue.</Alert>}
+      {data && data.due > 0 && status === 'pending' && <Alert>{data.due}{' '}{t('callback')}{data.due === 1 ? t(' is') : t('s are')}{' '}{t('due now or overdue.')}</Alert>}
       {error && <Alert>{error}</Alert>}
       <form className="inline-form" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 12 }}>
         <SelectField label={t('Show')} value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS} />
-        {manage && <SelectField label={t('Whose')} value={scope} onChange={(e) => setScope(e.target.value)} options={[{ value: 'mine', label: 'Mine' }, { value: 'all', label: 'Everyone\'s' }]} />}
+        {manage && <SelectField label={t('Whose')} value={scope} onChange={(e) => setScope(e.target.value)} options={[{ value: 'mine', label: t('Mine') }, { value: 'all', label: t('Everyone\'s') }]} />}
       </form>
       {moving && (
         <div className="row" style={{ alignItems: 'flex-end', marginBottom: 12 }}>
@@ -51,7 +51,7 @@ export function CallbacksPage() {
       <DataTable
         rows={data?.items ?? null}
         rowKey={(c) => c.id}
-        empty={status === 'pending' ? 'No callbacks waiting.' : 'Nothing here.'}
+        empty={status === 'pending' ? t('No callbacks waiting.') : t('Nothing here.')}
         columns={[
           { key: 'w', header: t('Call at'), render: (c) => <>{new Date(c.scheduledAt).toLocaleString()}{c.overdue && <> <Badge tone="off">{t('Overdue')}</Badge></>}</> },
           { key: 'l', header: t('Customer'), render: (c) => <><Link to="/leads"><strong>{c.leadName}</strong></Link><div className="hint">{c.leadPhone}</div></> },

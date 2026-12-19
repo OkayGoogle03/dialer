@@ -4,6 +4,7 @@ import { Alert, Button, Card, PageHeader, SelectField, TextField } from '@dialer
 import { api, CampaignView, DispositionView, saveBlob, TeamView, UserView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
+import { t as tr } from '../i18n';
 
 interface Col { key: string; label: string; type?: 'text' | 'number' | 'duration' | 'datetime' | 'percent' }
 interface ReportResult { key: string; title: string; from: string; to: string; columns: Col[]; rows: Record<string, unknown>[]; total: number; truncated: boolean }
@@ -15,7 +16,7 @@ const csvText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 const csvCell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 const PAGE = 25;
-const ALL = { value: '', label: 'All' };
+const ALL = { value: '', label: tr('All') };
 const istToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 const daysAgo = (n: number) => new Date(Date.now() + 330 * 60_000 - n * 86_400_000).toISOString().slice(0, 10);
 const hms = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -115,23 +116,23 @@ export function ReportsPage() {
 
   return (
     <>
-      <PageHeader title={entry?.title ?? 'Reports'} actions={data && (
+      <PageHeader title={entry?.title ?? tr('Reports')} actions={data && (
         <div className="row no-print">
-          {can('reports:export') && <Button variant="secondary" onClick={() => (shown ? downloadShown() : void download('csv'))}>CSV</Button>}
-          {can('reports:export') && !shown && <Button variant="secondary" onClick={() => download('xlsx')}>Excel</Button>}
-          <Button variant="secondary" onClick={printAll}>PDF / Print</Button>
+          {can('reports:export') && <Button variant="secondary" onClick={() => (shown ? downloadShown() : void download('csv'))}>{tr('CSV')}</Button>}
+          {can('reports:export') && !shown && <Button variant="secondary" onClick={() => download('xlsx')}>{tr('Excel')}</Button>}
+          <Button variant="secondary" onClick={printAll}>{tr('PDF / Print')}</Button>
         </div>
       )} />
-      {entry && <Notice>{entry.description} Days are India time.</Notice>}
+      {entry && <Notice>{tr('{description} Days are India time.', { description: entry.description })}</Notice>}
       <Card className="no-print">
         <div className="inline-form">
-          <TextField label="From" type="date" value={f.from} max={f.to} onChange={set('from')} />
-          <TextField label="To" type="date" value={f.to} min={f.from} onChange={set('to')} />
-          {has('campaignId') && <SelectField label="Campaign" value={f.campaignId} onChange={set('campaignId')} options={[ALL, ...campaigns.map((c) => ({ value: c.id, label: c.name }))]} />}
-          {has('teamId') && teams.length > 0 && <SelectField label="Team" value={f.teamId} onChange={set('teamId')} options={[ALL, ...teams.map((t) => ({ value: t.id, label: t.name }))]} />}
-          {has('userId') && users.length > 0 && <SelectField label="Agent" value={f.userId} onChange={set('userId')} options={[ALL, ...users.map((u) => ({ value: u.id, label: u.displayName }))]} />}
-          {has('dispositionId') && <SelectField label="Call outcome" value={f.dispositionId} onChange={set('dispositionId')} options={[ALL, ...outcomes.map((d) => ({ value: d.id, label: d.name }))]} />}
-          <TextField label="Search" type="search" value={f.q} placeholder="Any word in the rows" onChange={set('q')} />
+          <TextField label={tr('From')} type="date" value={f.from} max={f.to} onChange={set('from')} />
+          <TextField label={tr('To')} type="date" value={f.to} min={f.from} onChange={set('to')} />
+          {has('campaignId') && <SelectField label={tr('Campaign')} value={f.campaignId} onChange={set('campaignId')} options={[ALL, ...campaigns.map((c) => ({ value: c.id, label: c.name }))]} />}
+          {has('teamId') && teams.length > 0 && <SelectField label={tr('Team')} value={f.teamId} onChange={set('teamId')} options={[ALL, ...teams.map((t) => ({ value: t.id, label: t.name }))]} />}
+          {has('userId') && users.length > 0 && <SelectField label={tr('Agent')} value={f.userId} onChange={set('userId')} options={[ALL, ...users.map((u) => ({ value: u.id, label: u.displayName }))]} />}
+          {has('dispositionId') && <SelectField label={tr('Call outcome')} value={f.dispositionId} onChange={set('dispositionId')} options={[ALL, ...outcomes.map((d) => ({ value: d.id, label: d.name }))]} />}
+          <TextField label={tr('Search')} type="search" value={f.q} placeholder={tr('Any word in the rows')} onChange={set('q')} />
         </div>
         <div className="row" style={{ marginTop: 6 }}>
           {[['Today', 0], ['Last 7 days', 6], ['Last 30 days', 29]].map(([label, n]) => <Button key={label as string} size="small" variant="secondary" onClick={() => setF({ ...f, from: daysAgo(n as number), to: istToday() })}>{label}</Button>)}
@@ -140,7 +141,7 @@ export function ReportsPage() {
       {data && (
         <Card className="no-print stack">
           <details>
-            <summary>Design this report: choose the columns, then keep it under a name</summary>
+            <summary>{tr('Design this report: choose the columns, then keep it under a name')}</summary>
             <div className="stack" style={{ marginTop: 8 }}>
               <div className="row" style={{ flexWrap: 'wrap' }}>
                 {data.columns.map((c) => (
@@ -153,34 +154,34 @@ export function ReportsPage() {
               </div>
               {designing ? (
                 <div className="inline-form">
-                  <TextField label="Name" value={designName} maxLength={80} onChange={(e) => setDesignName(e.target.value)} />
-                  <Button disabled={!designName.trim()} onClick={() => void saveDesign()}>Save design</Button>
-                  <Button variant="secondary" onClick={() => setDesigning(false)}>Cancel</Button>
+                  <TextField label={tr('Name')} value={designName} maxLength={80} onChange={(e) => setDesignName(e.target.value)} />
+                  <Button disabled={!designName.trim()} onClick={() => void saveDesign()}>{tr('Save design')}</Button>
+                  <Button variant="secondary" onClick={() => setDesigning(false)}>{tr('Cancel')}</Button>
                 </div>
-              ) : <div className="row"><Button variant="secondary" onClick={() => setDesigning(true)}>Keep this design</Button></div>}
-              <p className="hint" style={{ margin: 0 }}>A design keeps the report, its columns, the filters and the length of the period (not the dates, so it is always up to date).{shown ? ' Excel is not offered while columns are hidden; CSV gives the columns shown.' : ''}</p>
+              ) : <div className="row"><Button variant="secondary" onClick={() => setDesigning(true)}>{tr('Keep this design')}</Button></div>}
+              <p className="hint" style={{ margin: 0 }}>{tr('A design keeps the report, its columns, the filters and the length of the period (not the dates, so it is always up to date).')}{shown ? tr(' Excel is not offered while columns are hidden; CSV gives the columns shown.') : ''}</p>
             </div>
           </details>
         </Card>
       )}
       {designs.length > 0 && (
-        <Card title="Designed reports" className="no-print">
+        <Card title={tr('Designed reports')} className="no-print">
           <ul className="mon-list">
-            {designs.map((d) => <li key={d.id}><span><button type="button" className="link-btn" onClick={() => applyDesign(d)}><strong>{d.name}</strong></button><span className="hint"> · {catalog?.find((c) => c.key === d.design.report)?.title ?? d.design.report} · last {d.design.days} day{d.design.days === 1 ? '' : 's'}</span></span>
-              {(d.mine || can('tenant:manage')) && <Button size="small" variant="danger" onClick={() => void removeDesign(d)}>Remove</Button>}</li>)}
+            {designs.map((d) => <li key={d.id}><span><button type="button" className="link-btn" onClick={() => applyDesign(d)}><strong>{d.name}</strong></button><span className="hint"> · {catalog?.find((c) => c.key === d.design.report)?.title ?? d.design.report}{' '}{tr('· last')}{' '}{d.design.days}{' '}{tr('day')}{d.design.days === 1 ? '' : 's'}</span></span>
+              {(d.mine || can('tenant:manage')) && <Button size="small" variant="danger" onClick={() => void removeDesign(d)}>{tr('Remove')}</Button>}</li>)}
           </ul>
         </Card>
       )}
       {error && <Alert>{error}</Alert>}
-      {loading && !data && <p className="hint">Loading…</p>}
+      {loading && !data && <p className="hint">{tr('Loading…')}</p>}
       {data && (
         <>
-          <p className="hint">{data.title}: {data.from} to {data.to} · {data.total} row{data.total === 1 ? '' : 's'}{data.truncated ? ' (the first 5000 are shown; narrow the dates)' : ''}</p>
+          <p className="hint">{data.title}: {data.from}{' '}{tr('to')}{' '}{data.to} · {data.total}{' '}{tr('row')}{data.total === 1 ? '' : 's'}{data.truncated ? tr(' (the first 5000 are shown; narrow the dates)') : ''}</p>
           <div className="table-wrap">
             <table>
               <thead><tr>{data.columns.filter((c) => !shown || shown.includes(c.key)).map((c) => <th key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{c.label}</th>)}</tr></thead>
               <tbody>
-                {rows.length === 0 ? <tr><td colSpan={data.columns.length} className="empty">Nothing in this period.</td></tr> : rows.map((r, i) => (
+                {rows.length === 0 ? <tr><td colSpan={data.columns.length} className="empty">{tr('Nothing in this period.')}</td></tr> : rows.map((r, i) => (
                   <tr key={i}>{data.columns.filter((c) => !shown || shown.includes(c.key)).map((c) => <td key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{show(c, r[c.key])}</td>)}</tr>
                 ))}
               </tbody>
@@ -188,10 +189,10 @@ export function ReportsPage() {
           </div>
           {data.rows.length > PAGE && (
             <div className="row no-print" style={{ marginTop: 12, justifyContent: 'space-between' }}>
-              <span className="hint">Page {page} of {pages}</span>
+              <span className="hint">{tr('Page {page} of {pages}', { page, pages })}</span>
               <div className="row">
-                <Button size="small" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
-                <Button size="small" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+                <Button size="small" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{tr('Previous')}</Button>
+                <Button size="small" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>{tr('Next')}</Button>
               </div>
             </div>
           )}

@@ -1,5 +1,6 @@
 import type { TalkMeasures, TranscriptView } from '@dialer/shared-types';
 import { PhraseBadge } from './TalkLines';
+import { t } from '../i18n';
 
 const secs = (ms: number) => `${Math.round(ms / 1000)} s`;
 
@@ -30,18 +31,18 @@ export function TalkSides({ view, names }: { view: TranscriptView; names: { agen
           return (
             <section key={s} className="talk-side" aria-label={names[s]}>
               <h4>{names[s]}</h4>
-              <div className="talk-share" role="img" aria-label={`${share}% of the talking`}><i style={{ width: `${share}%` }} /></div>
+              <div className="talk-share" role="img" aria-label={t('{share}% of the talking', { share })}><i style={{ width: `${share}%` }} /></div>
               <dl>
-                <div><dt>Talk time</dt><dd>{secs(s === 'agent' ? m.agentTalkMs : m.customerTalkMs)} · {share}%</dd></div>
-                <div><dt>Sentences</dt><dd>{lines.length}</dd></div>
-                <div><dt>Words</dt><dd>{lines.reduce((n, l) => n + words(l.text), 0)}</dd></div>
-                <div><dt>Alert phrases</dt><dd>{said.length ? said.map((p) => <PhraseBadge key={p.phrase} flag={p} />) : 'None'}</dd></div>
+                <div><dt>{t('Talk time')}</dt><dd>{secs(s === 'agent' ? m.agentTalkMs : m.customerTalkMs)} · {share}%</dd></div>
+                <div><dt>{t('Sentences')}</dt><dd>{lines.length}</dd></div>
+                <div><dt>{t('Words')}</dt><dd>{lines.reduce((n, l) => n + words(l.text), 0)}</dd></div>
+                <div><dt>{t('Alert phrases')}</dt><dd>{said.length ? said.map((p) => <PhraseBadge key={p.phrase} flag={p} />) : t('None')}</dd></div>
               </dl>
             </section>
           );
         })}
       </div>
-      <p className="hint">Silences over 3 s: {times(m.silenceCount, m.silenceMs)} · Talking over each other: {times(m.overlapCount, m.overlapMs)}</p>
+      <p className="hint">{t('Silences over 3 s:')}{' '}{times(m.silenceCount, m.silenceMs)}{' '}{t('· Talking over each other:')}{' '}{times(m.overlapCount, m.overlapMs)}</p>
     </>
   );
 }

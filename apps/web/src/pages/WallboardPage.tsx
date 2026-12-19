@@ -34,9 +34,9 @@ export function WallboardPage() {
   return (
     <div className="wall">
       <header className="wall-head">
-        <h1>{data ? 'Contact centre' : 'Loading…'}</h1>
+        <h1>{data ? tr('Contact centre') : tr('Loading…')}</h1>
         <span className="wall-clock">{clockOfDay(now)}</span>
-        <button type="button" className="wall-full" onClick={() => (full ? document.exitFullscreen() : document.documentElement.requestFullscreen())}>{full ? 'Exit full screen' : 'Full screen'}</button>
+        <button type="button" className="wall-full" onClick={() => (full ? document.exitFullscreen() : document.documentElement.requestFullscreen())}>{full ? tr('Exit full screen') : tr('Full screen')}</button>
       </header>
       {error && <div className="wall-msg alert" role="alert">{error}</div>}
       {data?.broadcast && <div className="wall-msg" role="status" lang="mul">{data.broadcast.message}</div>}
@@ -56,7 +56,7 @@ export function WallboardPage() {
                   <b>{a.displayName}</b>
                   <span>{STATE_LABEL[a.state] ?? a.state}</span>
                   <time>{clock(s)}</time>
-                  <small>{a.callsToday} calls</small>
+                  <small>{tr('{callsToday} calls', { callsToday: a.callsToday })}</small>
                 </div>
               );
             })}

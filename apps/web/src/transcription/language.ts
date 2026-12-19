@@ -1,10 +1,11 @@
+import { t } from '../i18n';
 /*
  * Which language a sentence is in, so the agent is offered replies in the one the customer is speaking and never a mix. Three are
  * told apart by script and words: English; Hindi, in Devanagari; and Hinglish, the two mixed (the transcript writes its Hindi in
  * Devanagari and its English in Latin letters) or Hindi typed in Latin letters.
  */
 export type Lang = 'en' | 'hi' | 'hinglish';
-export const LANG_NAME: Record<Lang, string> = { en: 'English', hi: 'Hindi', hinglish: 'Hinglish' };
+export const LANG_NAME: Record<Lang, string> = { en: t('English'), hi: t('Hindi'), hinglish: t('Hinglish') };
 
 /** Banking short forms are used as they are in Hindi too, so they do not make a sentence a mix. */
 const SHORT_FORMS = new Set(['kyc', 'upi', 'atm', 'otp', 'pin', 'cvv', 'pan', 'emi', 'fd', 'rd', 'ifsc', 'neft', 'imps', 'rtgs', 'sms', 'id']);

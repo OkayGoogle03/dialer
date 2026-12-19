@@ -25,7 +25,7 @@ export function TeamsPage() {
   useEffect(() => { load(); }, [load]);
 
   async function remove(t: TeamView) {
-    if (!(await confirmDialog({ title: 'Delete team?', message: `"${t.name}" is deleted. Its members are kept but unassigned.`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: tr('Delete team?'), message: tr('"{name}" is deleted. Its members are kept but unassigned.', { name: t.name }), confirmLabel: tr('Delete'), danger: true }))) return;
     try {
       await api.request('DELETE', `/teams/${t.id}`);
       await load();
@@ -36,7 +36,7 @@ export function TeamsPage() {
 
   return (
     <>
-      <PageHeader title={tr('Teams')} actions={can('teams:manage') && <Button onClick={() => setCreating((c) => !c)}>{creating ? 'Cancel' : 'New team'}</Button>} />
+      <PageHeader title={tr('Teams')} actions={can('teams:manage') && <Button onClick={() => setCreating((c) => !c)}>{creating ? tr('Cancel') : tr('New team')}</Button>} />
       {creating && <CreateTeam onCreated={() => { setCreating(false); load(); }} />}
       {members && <MembersEditor team={members} onDone={() => { setMembers(null); load(); }} />}
       {error && <Alert>{error}</Alert>}
@@ -121,7 +121,7 @@ function MembersEditor({ team, onDone }: { team: TeamView; onDone: () => void })
   }
 
   return (
-    <Card title={`Members of ${team.name}`}>
+    <Card title={tr('Members of {name}', { name: team.name })}>
       {error && <Alert>{error}</Alert>}
       {!users ? <p className="hint">{tr('Loading…')}</p> : (
         <div className="checks" style={{ marginBottom: 16 }}>

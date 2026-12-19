@@ -6,11 +6,12 @@ import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 import { statusLabel } from './LeadDetail';
 import { WorkflowRules } from './WorkflowRules';
+import { t as tr } from '../i18n';
 
-const TABS = [{ key: 'campaigns', label: 'Campaigns' }, { key: 'dispositions', label: 'Call outcomes' }, { key: 'skills', label: 'Skills' }] as const;
+const TABS = [{ key: 'campaigns', label: tr('Campaigns') }, { key: 'dispositions', label: tr('Call outcomes') }, { key: 'skills', label: tr('Skills') }] as const;
 const TYPE_HELP: Record<string, string> = {
-  manual: 'Agents dial by hand', preview: 'Agent sees the lead, then chooses to call', progressive: 'Next call starts when an agent is free',
-  inbound: 'Customers call in', blended: 'Inbound and outbound together', predictive: 'Several calls per free agent (needs separate approval)',
+  manual: tr('Agents dial by hand'), preview: tr('Agent sees the lead, then chooses to call'), progressive: tr('Next call starts when an agent is free'),
+  inbound: tr('Customers call in'), blended: tr('Inbound and outbound together'), predictive: tr('Several calls per free agent (needs separate approval)'),
 };
 const typeLabel = (t: string) => t.replace(/^./, (c) => c.toUpperCase());
 const tone = (s: string) => (s === 'active' ? 'ok' : s === 'stopped' ? 'off' : undefined);
@@ -23,8 +24,8 @@ export function CampaignsPage() {
   const tab = params.get('tab') === 'dispositions' ? 'dispositions' : params.get('tab') === 'skills' ? 'skills' : 'campaigns';
   return (
     <>
-      <PageHeader title="Campaigns" />
-      <div className="seg page-tabs" role="group" aria-label="Campaign sections">
+      <PageHeader title={tr('Campaigns')} />
+      <div className="seg page-tabs" role="group" aria-label={tr('Campaign sections')}>
         {TABS.map((t) => <button key={t.key} type="button" aria-pressed={tab === t.key} onClick={() => setParams(t.key === 'campaigns' ? {} : { tab: t.key }, { replace: true })}>{t.label}</button>)}
       </div>
       {tab === 'campaigns' ? <CampaignList manage={manage} /> : tab === 'skills' ? <Skills manage={manage} /> : <Dispositions manage={manage} />}
@@ -56,19 +57,19 @@ function CampaignList({ manage }: { manage: boolean }) {
   }
 
   async function act(c: CampaignView, verb: 'activate' | 'pause' | 'stop') {
-    if (verb === 'stop' && !(await confirmDialog({ title: 'Stop this campaign?', message: `"${c.name}" is finished and cannot be started again.`, confirmLabel: 'Stop campaign', danger: true }))) return;
+    if (verb === 'stop' && !(await confirmDialog({ title: tr('Stop this campaign?'), message: tr('"{name}" is finished and cannot be started again.', { name: c.name }), confirmLabel: tr('Stop campaign'), danger: true }))) return;
     try { await api.post(`/campaigns/${c.id}/${verb}`); await load(); } catch (e) { setError(errText(e, 'Could not change the campaign')); }
   }
 
   async function remove(c: CampaignView) {
-    if (!(await confirmDialog({ title: 'Delete campaign?', message: `"${c.name}" is deleted. Its leads are kept and leave the campaign.`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: tr('Delete campaign?'), message: tr('"{name}" is deleted. Its leads are kept and leave the campaign.', { name: c.name }), confirmLabel: tr('Delete'), danger: true }))) return;
     try { await api.delete(`/campaigns/${c.id}`); await load(); } catch (e) { setError(errText(e, 'Delete failed')); }
   }
 
   return (
     <>
-      <Notice>A campaign is a calling job: who is called, by whom, when, and what the agent says. Start it when agents are assigned. A stopped campaign is finished.</Notice>
-      {manage && <div className="row" style={{ marginBottom: 12 }}><Button onClick={() => { setForm(form ? null : 'new'); setAssign(null); }}>{form ? 'Close' : 'New campaign'}</Button></div>}
+      <Notice>{tr('A campaign is a calling job: who is called, by whom, when, and what the agent says. Start it when agents are assigned. A stopped campaign is finished.')}</Notice>
+      {manage && <div className="row" style={{ marginBottom: 12 }}><Button onClick={() => { setForm(form ? null : 'new'); setAssign(null); }}>{form ? tr('Close') : tr('New campaign')}</Button></div>}
       {form && <CampaignForm campaign={form === 'new' ? undefined : form} onSaved={() => { setForm(null); load(); }} onCancel={() => setForm(null)} />}
       {queue && <QueueCard name={queue.name} q={queue.q} onClose={() => setQueue(null)} />}
       {assign && <Assignments campaign={assign} onDone={() => { setAssign(null); load(); }} />}
@@ -76,26 +77,26 @@ function CampaignList({ manage }: { manage: boolean }) {
       <DataTable
         rows={rows}
         rowKey={(c) => c.id}
-        empty="No campaigns yet."
+        empty={tr('No campaigns yet.')}
         columns={[
-          { key: 'name', header: 'Campaign', render: (c) => <><strong>{c.name}</strong><div className="hint">{TYPE_HELP[c.type]}</div></> },
-          { key: 'type', header: 'Type', render: (c) => typeLabel(c.type) },
-          { key: 'status', header: 'Status', render: (c) => <Badge tone={tone(c.status)}>{statusLabel(c.status)}</Badge> },
-          { key: 'leads', header: 'Leads', render: (c) => c.leadCount },
-          { key: 'who', header: 'Agents / teams', render: (c) => `${c.agentCount} / ${c.teamCount}` },
-          { key: 'hours', header: 'Calling hours', render: (c) => (c.windowStart ? `${c.windowStart}–${c.windowEnd}` : 'Any time') },
+          { key: 'name', header: tr('Campaign'), render: (c) => <><strong>{c.name}</strong><div className="hint">{TYPE_HELP[c.type]}</div></> },
+          { key: 'type', header: tr('Type'), render: (c) => typeLabel(c.type) },
+          { key: 'status', header: tr('Status'), render: (c) => <Badge tone={tone(c.status)}>{statusLabel(c.status)}</Badge> },
+          { key: 'leads', header: tr('Leads'), render: (c) => c.leadCount },
+          { key: 'who', header: tr('Agents / teams'), render: (c) => `${c.agentCount} / ${c.teamCount}` },
+          { key: 'hours', header: tr('Calling hours'), render: (c) => (c.windowStart ? `${c.windowStart}–${c.windowEnd}` : 'Any time') },
           {
             key: 'actions', header: '', render: (c) => (
               <div className="row">
-                <Button size="small" variant="secondary" onClick={() => showQueue(c)}>Queue</Button>
+                <Button size="small" variant="secondary" onClick={() => showQueue(c)}>{tr('Queue')}</Button>
                 {manage && <>
-                {c.status === 'draft' && <Button size="small" onClick={() => act(c, 'activate')}>Start</Button>}
-                {c.status === 'paused' && <Button size="small" onClick={() => act(c, 'activate')}>Resume</Button>}
-                {c.status === 'active' && <Button size="small" variant="secondary" onClick={() => act(c, 'pause')}>Pause</Button>}
-                {c.status !== 'stopped' && c.status !== 'draft' && <Button size="small" variant="secondary" onClick={() => act(c, 'stop')}>Stop</Button>}
-                {c.status !== 'stopped' && <Button size="small" variant="secondary" onClick={() => open(c, 'edit')}>Edit</Button>}
-                {c.status !== 'stopped' && <Button size="small" variant="secondary" onClick={() => open(c, 'assign')}>Assign</Button>}
-                {c.status !== 'active' && <Button size="small" variant="danger" onClick={() => remove(c)}>Delete</Button>}
+                {c.status === 'draft' && <Button size="small" onClick={() => act(c, 'activate')}>{tr('Start')}</Button>}
+                {c.status === 'paused' && <Button size="small" onClick={() => act(c, 'activate')}>{tr('Resume')}</Button>}
+                {c.status === 'active' && <Button size="small" variant="secondary" onClick={() => act(c, 'pause')}>{tr('Pause')}</Button>}
+                {c.status !== 'stopped' && c.status !== 'draft' && <Button size="small" variant="secondary" onClick={() => act(c, 'stop')}>{tr('Stop')}</Button>}
+                {c.status !== 'stopped' && <Button size="small" variant="secondary" onClick={() => open(c, 'edit')}>{tr('Edit')}</Button>}
+                {c.status !== 'stopped' && <Button size="small" variant="secondary" onClick={() => open(c, 'assign')}>{tr('Assign')}</Button>}
+                {c.status !== 'active' && <Button size="small" variant="danger" onClick={() => remove(c)}>{tr('Delete')}</Button>}
                 </>}
               </div>
             ),
@@ -121,12 +122,12 @@ function CampaignForm({ campaign, onSaved, onCancel }: { campaign?: CampaignDeta
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!f.name.trim()) return setError('Enter the campaign name');
+    if (!f.name.trim()) return setError(tr('Enter the campaign name'));
     setBusy(true); setError(null);
     const iso = (v: string) => (v ? new Date(v).toISOString() : null);
     const count = (v: string) => (v.trim() ? Number(v) : null);
     const rules = { maxAttempts: count(f.maxAttempts), maxAttemptsPerDay: count(f.maxAttemptsPerDay), maxDaysAfterFirst: count(f.maxDaysAfterFirst), minGapMinutes: count(f.minGapMinutes) };
-    for (const v of Object.values(rules)) if (v !== null && (!Number.isInteger(v) || v < 1)) { setBusy(false); return setError('Each dialing rule must be a whole number of 1 or more, or left empty'); }
+    for (const v of Object.values(rules)) if (v !== null && (!Number.isInteger(v) || v < 1)) { setBusy(false); return setError(tr('Each dialing rule must be a whole number of 1 or more, or left empty')); }
     try {
       if (campaign) {
         await api.patch(`/campaigns/${campaign.id}`, { name: f.name, type: f.type, description: f.description.trim() || null, script: f.script.trim() || null,
@@ -148,34 +149,34 @@ function CampaignForm({ campaign, onSaved, onCancel }: { campaign?: CampaignDeta
   }
 
   return (
-    <Card title={campaign ? `Edit ${campaign.name}` : 'New campaign'}>
+    <Card title={campaign ? tr('Edit {name}', { name: campaign.name }) : tr('New campaign')}>
       <form onSubmit={submit} noValidate style={{ maxWidth: 560 }}>
         {error && <Alert>{error}</Alert>}
-        <TextField label="Name *" value={f.name} onChange={set('name')} autoComplete="off" />
-        <SelectField label="Type" value={f.type} onChange={set('type')} options={CAMPAIGN_TYPES.map((t) => ({ value: t, label: `${typeLabel(t)} — ${TYPE_HELP[t]}` }))} />
-        <TextField label="Description" value={f.description} onChange={set('description')} autoComplete="off" />
+        <TextField label={tr('Name *')} value={f.name} onChange={set('name')} autoComplete="off" />
+        <SelectField label={tr('Type')} value={f.type} onChange={set('type')} options={CAMPAIGN_TYPES.map((t) => ({ value: t, label: `${typeLabel(t)} — ${TYPE_HELP[t]}` }))} />
+        <TextField label={tr('Description')} value={f.description} onChange={set('description')} autoComplete="off" />
         <div className="row">
-          <TextField label="Calling hours from" type="time" value={f.windowStart} onChange={set('windowStart')} />
+          <TextField label={tr('Calling hours from')} type="time" value={f.windowStart} onChange={set('windowStart')} />
           <TextField label="until" type="time" value={f.windowEnd} onChange={set('windowEnd')} />
         </div>
         <div className="row">
-          <TextField label="Starts on" type="datetime-local" value={f.startsAt} onChange={set('startsAt')} />
-          <TextField label="Ends on" type="datetime-local" value={f.endsAt} onChange={set('endsAt')} />
+          <TextField label={tr('Starts on')} type="datetime-local" value={f.startsAt} onChange={set('startsAt')} />
+          <TextField label={tr('Ends on')} type="datetime-local" value={f.endsAt} onChange={set('endsAt')} />
         </div>
-        <h3 style={{ fontSize: 14, margin: '16px 0 4px' }}>Dialing rules</h3>
-        <p className="hint" style={{ margin: '0 0 8px' }}>An attempt is a call outcome an agent records for a lead. Leave a rule empty for no limit. Callbacks a customer asked for are always offered.</p>
+        <h3 style={{ fontSize: 14, margin: '16px 0 4px' }}>{tr('Dialing rules')}</h3>
+        <p className="hint" style={{ margin: '0 0 8px' }}>{tr('An attempt is a call outcome an agent records for a lead. Leave a rule empty for no limit. Callbacks a customer asked for are always offered.')}</p>
         <div className="row">
-          <TextField label="Most attempts in all" type="number" min={1} value={f.maxAttempts} onChange={set('maxAttempts')} />
-          <TextField label="Most attempts in a day" type="number" min={1} value={f.maxAttemptsPerDay} onChange={set('maxAttemptsPerDay')} />
+          <TextField label={tr('Most attempts in all')} type="number" min={1} value={f.maxAttempts} onChange={set('maxAttempts')} />
+          <TextField label={tr('Most attempts in a day')} type="number" min={1} value={f.maxAttemptsPerDay} onChange={set('maxAttemptsPerDay')} />
         </div>
         <div className="row">
-          <TextField label="Days allowed after the first attempt" type="number" min={1} value={f.maxDaysAfterFirst} onChange={set('maxDaysAfterFirst')} />
-          <TextField label="Minutes to wait between attempts" type="number" min={1} value={f.minGapMinutes} onChange={set('minGapMinutes')} />
+          <TextField label={tr('Days allowed after the first attempt')} type="number" min={1} value={f.maxDaysAfterFirst} onChange={set('maxDaysAfterFirst')} />
+          <TextField label={tr('Minutes to wait between attempts')} type="number" min={1} value={f.minGapMinutes} onChange={set('minGapMinutes')} />
         </div>
-        <SelectField label="When the limits are used up, the lead becomes" value={f.whenExhausted} onChange={set('whenExhausted')} options={[{ value: 'expired', label: 'Expired' }, { value: 'failed', label: 'Failed' }]} />
-        <SelectField label="Agents needed" value={f.skillId} onChange={set('skillId')} options={[{ value: '', label: 'Any agent on the campaign' }, ...skills.map((s) => ({ value: s.id, label: `Only agents with the skill "${s.name}"` }))]} />
-        <div className="field"><label htmlFor="camp-script">Script for agents</label><textarea id="camp-script" rows={6} maxLength={20000} value={f.script} onChange={(e) => setF({ ...f, script: e.target.value })} /></div>
-        <div className="row"><Button busy={busy}>{campaign ? 'Save campaign' : 'Create campaign'}</Button><Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button></div>
+        <SelectField label={tr('When the limits are used up, the lead becomes')} value={f.whenExhausted} onChange={set('whenExhausted')} options={[{ value: 'expired', label: tr('Expired') }, { value: 'failed', label: tr('Failed') }]} />
+        <SelectField label={tr('Agents needed')} value={f.skillId} onChange={set('skillId')} options={[{ value: '', label: tr('Any agent on the campaign') }, ...skills.map((s) => ({ value: s.id, label: tr('Only agents with the skill "{name}"', { name: s.name }) }))]} />
+        <div className="field"><label htmlFor="camp-script">{tr('Script for agents')}</label><textarea id="camp-script" rows={6} maxLength={20000} value={f.script} onChange={(e) => setF({ ...f, script: e.target.value })} /></div>
+        <div className="row"><Button busy={busy}>{campaign ? tr('Save campaign') : tr('Create campaign')}</Button><Button type="button" variant="secondary" onClick={onCancel}>{tr('Cancel')}</Button></div>
       </form>
     </Card>
   );
@@ -212,7 +213,7 @@ function Assignments({ campaign, onDone }: { campaign: CampaignDetail; onDone: (
     <div style={{ marginBottom: 16 }}>
       <h3 style={{ fontSize: 14, margin: '0 0 6px' }}>{title}</h3>
       {hint && <p className="hint" style={{ margin: '0 0 6px' }}>{hint}</p>}
-      {rows.length === 0 ? <p className="hint">None yet.</p> : (
+      {rows.length === 0 ? <p className="hint">{tr('None yet.')}</p> : (
         <div className="checks">
           {rows.map((r) => (
             <label key={r.id}><input type="checkbox" checked={chosen.has(r.id)} onChange={() => { const n = new Set(chosen); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); set(n); }} /> {name(r)}</label>
@@ -223,12 +224,12 @@ function Assignments({ campaign, onDone }: { campaign: CampaignDetail; onDone: (
   );
 
   return (
-    <Card title={`Who works on ${campaign.name}`}>
+    <Card title={tr('Who works on {name}', { name: campaign.name })}>
       {error && <Alert>{error}</Alert>}
       {group('Agents', users, (u) => u.displayName, agentIds, setAgentIds)}
       {group('Teams', teams, (t) => t.name, teamIds, setTeamIds)}
       {group('Call outcomes agents may choose', outcomes, (d) => d.name, outcomeIds, setOutcomeIds, 'Tick none to allow every outcome.')}
-      <div className="row"><Button busy={busy} onClick={save}>Save</Button><Button variant="secondary" onClick={onDone}>Cancel</Button></div>
+      <div className="row"><Button busy={busy} onClick={save}>{tr('Save')}</Button><Button variant="secondary" onClick={onDone}>{tr('Cancel')}</Button></div>
     </Card>
   );
 }
@@ -247,30 +248,30 @@ function Dispositions({ manage }: { manage: boolean }) {
     try { await api.patch(`/dispositions/${d.id}`, { active: !d.active }); await load(); } catch (e) { setError(errText(e, 'Could not change the call outcome')); }
   }
   async function remove(d: DispositionView) {
-    if (!(await confirmDialog({ title: 'Delete call outcome?', message: `"${d.name}" is no longer offered to agents. Leads that already have it keep their status.`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: tr('Delete call outcome?'), message: tr('"{name}" is no longer offered to agents. Leads that already have it keep their status.', { name: d.name }), confirmLabel: tr('Delete'), danger: true }))) return;
     try { await api.delete(`/dispositions/${d.id}`); await load(); } catch (e) { setError(errText(e, 'Delete failed')); }
   }
 
   return (
     <>
-      <Notice>The choices an agent has after a call. Each one moves the lead to a status. Built-in outcomes can be switched off but not deleted.</Notice>
-      {manage && <div className="row" style={{ marginBottom: 12 }}><Button onClick={() => setAdding(!adding)}>{adding ? 'Close' : 'New call outcome'}</Button></div>}
+      <Notice>{tr('The choices an agent has after a call. Each one moves the lead to a status. Built-in outcomes can be switched off but not deleted.')}</Notice>
+      {manage && <div className="row" style={{ marginBottom: 12 }}><Button onClick={() => setAdding(!adding)}>{adding ? tr('Close') : tr('New call outcome')}</Button></div>}
       {adding && <NewDisposition onSaved={() => { setAdding(false); load(); }} />}
       {error && <Alert>{error}</Alert>}
       <DataTable
         rows={rows}
         rowKey={(d) => d.id}
-        empty="No call outcomes."
+        empty={tr('No call outcomes.')}
         columns={[
-          { key: 'name', header: 'Call outcome', render: (d) => <><strong>{d.name}</strong>{d.isSystem && <div className="hint">Built in</div>}</> },
-          { key: 'status', header: 'Lead becomes', render: (d) => statusLabel(d.leadStatus) },
-          { key: 'cb', header: 'Needs callback time', render: (d) => (d.requiresCallback ? 'Yes' : 'No') },
-          { key: 'on', header: 'Offered', render: (d) => <Badge tone={d.active ? 'ok' : 'off'}>{d.active ? 'On' : 'Off'}</Badge> },
+          { key: 'name', header: tr('Call outcome'), render: (d) => <><strong>{d.name}</strong>{d.isSystem && <div className="hint">{tr('Built in')}</div>}</> },
+          { key: 'status', header: tr('Lead becomes'), render: (d) => statusLabel(d.leadStatus) },
+          { key: 'cb', header: tr('Needs callback time'), render: (d) => (d.requiresCallback ? 'Yes' : 'No') },
+          { key: 'on', header: tr('Offered'), render: (d) => <Badge tone={d.active ? 'ok' : 'off'}>{d.active ? tr('On') : tr('Off')}</Badge> },
           {
             key: 'actions', header: '', render: (d) => manage && (
               <div className="row">
-                <Button size="small" variant="secondary" onClick={() => toggle(d)}>{d.active ? 'Switch off' : 'Switch on'}</Button>
-                {!d.isSystem && <Button size="small" variant="danger" onClick={() => remove(d)}>Delete</Button>}
+                <Button size="small" variant="secondary" onClick={() => toggle(d)}>{d.active ? tr('Switch off') : tr('Switch on')}</Button>
+                {!d.isSystem && <Button size="small" variant="danger" onClick={() => remove(d)}>{tr('Delete')}</Button>}
               </div>
             ),
           },
@@ -288,18 +289,18 @@ function NewDisposition({ onSaved }: { onSaved: () => void }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     const code = f.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-    if (!/^[a-z][a-z0-9_]{1,39}$/.test(code)) return setError('Give the call outcome a name that starts with a letter');
+    if (!/^[a-z][a-z0-9_]{1,39}$/.test(code)) return setError(tr('Give the call outcome a name that starts with a letter'));
     setBusy(true); setError(null);
     try { await api.post('/dispositions', { code, name: f.name.trim(), leadStatus: f.leadStatus, requiresCallback: f.requiresCallback }); onSaved(); } catch (err) { setError(errText(err, 'Save failed')); } finally { setBusy(false); }
   }
   return (
-    <Card title="New call outcome">
+    <Card title={tr('New call outcome')}>
       <form onSubmit={submit} noValidate style={{ maxWidth: 420 }}>
         {error && <Alert>{error}</Alert>}
-        <TextField label="Name *" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="off" />
-        <SelectField label="Lead becomes" value={f.leadStatus} onChange={(e) => setF({ ...f, leadStatus: e.target.value })} options={LEAD_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />
-        <div className="field"><label><input type="checkbox" checked={f.requiresCallback} onChange={(e) => setF({ ...f, requiresCallback: e.target.checked })} /> Agent must give a callback time</label></div>
-        <Button busy={busy}>Add call outcome</Button>
+        <TextField label={tr('Name *')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="off" />
+        <SelectField label={tr('Lead becomes')} value={f.leadStatus} onChange={(e) => setF({ ...f, leadStatus: e.target.value })} options={LEAD_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />
+        <div className="field"><label><input type="checkbox" checked={f.requiresCallback} onChange={(e) => setF({ ...f, requiresCallback: e.target.checked })} />{' '}{tr('Agent must give a callback time')}</label></div>
+        <Button busy={busy}>{tr('Add call outcome')}</Button>
       </form>
     </Card>
   );
@@ -326,30 +327,30 @@ function Skills({ manage }: { manage: boolean }) {
     try { await api.put(`/skills/${s.id}/agents`, { ids }); await load(); } catch (err) { setError(errText(err, 'Could not save')); }
   }
   async function remove(s: SkillView) {
-    if (!(await confirmDialog({ title: `Remove "${s.name}"?`, message: 'Campaigns that asked for this skill are open to every agent on them again.', confirmLabel: 'Remove', danger: true }))) return;
+    if (!(await confirmDialog({ title: tr('Remove "{name}"?', { name: s.name }), message: tr('Campaigns that asked for this skill are open to every agent on them again.'), confirmLabel: tr('Remove'), danger: true }))) return;
     try { await api.delete(`/skills/${s.id}`); await load(); } catch (err) { setError(errText(err, 'Could not remove the skill')); }
   }
 
   return (
     <>
-      <Notice>A skill is something an agent can handle, such as a language or a product. On a campaign, choose a skill under Dialing rules: its leads are then given only to the agents who have it.</Notice>
+      <Notice>{tr('A skill is something an agent can handle, such as a language or a product. On a campaign, choose a skill under Dialing rules: its leads are then given only to the agents who have it.')}</Notice>
       {error && <Alert>{error}</Alert>}
       {manage && (
-        <Card title="New skill">
+        <Card title={tr('New skill')}>
           <form className="row" onSubmit={add} noValidate>
-            <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" />
-            <Button busy={busy} disabled={name.trim().length < 2}>Add skill</Button>
+            <TextField label={tr('Name')} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="off" />
+            <Button busy={busy} disabled={name.trim().length < 2}>{tr('Add skill')}</Button>
           </form>
         </Card>
       )}
-      {skills && skills.length === 0 && <p className="hint">No skills yet.</p>}
+      {skills && skills.length === 0 && <p className="hint">{tr('No skills yet.')}</p>}
       {skills?.map((s) => (
         <Card key={s.id} title={s.name}>
-          <p className="hint" style={{ margin: '0 0 6px' }}>{s.agentIds.length} agent{s.agentIds.length === 1 ? '' : 's'} with this skill</p>
+          <p className="hint" style={{ margin: '0 0 6px' }}>{s.agentIds.length}{' '}{tr('agent')}{s.agentIds.length === 1 ? '' : 's'}{' '}{tr('with this skill')}</p>
           <div className="checks">
             {users.map((u) => <label key={u.id}><input type="checkbox" disabled={!manage} checked={s.agentIds.includes(u.id)} onChange={() => void toggle(s, u.id)} /> {u.displayName}</label>)}
           </div>
-          {manage && <div className="row" style={{ marginTop: 8 }}><Button size="small" variant="danger" onClick={() => void remove(s)}>Remove skill</Button></div>}
+          {manage && <div className="row" style={{ marginTop: 8 }}><Button size="small" variant="danger" onClick={() => void remove(s)}>{tr('Remove skill')}</Button></div>}
         </Card>
       ))}
     </>
@@ -359,16 +360,16 @@ function Skills({ manage }: { manage: boolean }) {
 function QueueCard({ name, q, onClose }: { name: string; q: CampaignQueue; onClose: () => void }) {
   const total = Object.values(q.byStatus).reduce((a, b) => a + b, 0);
   return (
-    <Card title={`Queue: ${name}`}>
+    <Card title={tr('Queue: {name}', { name })}>
       <div className="stats">
-        <div className="stat"><div className="hint">Can be called now</div><div className="stat-value">{q.callable}</div></div>
-        <div className="stat"><div className="hint">Not yet given to an agent</div><div className="stat-value">{q.unassigned}</div></div>
-        <div className="stat"><div className="hint">Callbacks waiting</div><div className="stat-value">{q.callbacksWaiting}</div></div>
-        <div className="stat"><div className="hint">Waiting between attempts</div><div className="stat-value">{q.waiting}</div></div>
-        <div className="stat off"><div className="hint">Held back: Do Not Call</div><div className="stat-value">{q.blockedByDnc}</div></div>
+        <div className="stat"><div className="hint">{tr('Can be called now')}</div><div className="stat-value">{q.callable}</div></div>
+        <div className="stat"><div className="hint">{tr('Not yet given to an agent')}</div><div className="stat-value">{q.unassigned}</div></div>
+        <div className="stat"><div className="hint">{tr('Callbacks waiting')}</div><div className="stat-value">{q.callbacksWaiting}</div></div>
+        <div className="stat"><div className="hint">{tr('Waiting between attempts')}</div><div className="stat-value">{q.waiting}</div></div>
+        <div className="stat off"><div className="hint">{tr('Held back: Do Not Call')}</div><div className="stat-value">{q.blockedByDnc}</div></div>
       </div>
-      <p className="hint">{total} lead{total === 1 ? '' : 's'}: {Object.entries(q.byStatus).map(([k, v]) => `${statusLabel(k)} ${v}`).join(' · ') || 'none yet'}</p>
-      <Button size="small" variant="secondary" onClick={onClose}>Close</Button>
+      <p className="hint">{total}{' '}{tr('lead')}{total === 1 ? '' : 's'}: {Object.entries(q.byStatus).map(([k, v]) => `${statusLabel(k)} ${v}`).join(' · ') || tr('none yet')}</p>
+      <Button size="small" variant="secondary" onClick={onClose}>{tr('Close')}</Button>
     </Card>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Suggestion, suggestionKey } from './suggest';
+import { t as tr } from '../i18n';
 
 const title = (s: Suggestion, topic: string) => (s.next ? `Say next, when you have checked: ${topic}` : topic);
 const list = (replies: string[]) => <ul>{replies.map((r, i) => <li key={i} lang="mul">{r}</li>)}</ul>;
@@ -15,7 +16,7 @@ export function SuggestedReplies({ suggestion, earlier = [], name }: { suggestio
   // a new suggestion is brought into view; opening an earlier one does not move the box
   useEffect(() => { if (box.current && current.current) box.current.scrollTop = current.current.offsetTop - 8; }, [key]);
   return (
-    <section ref={box} className="replies" aria-label="Suggested replies">
+    <section ref={box} className="replies" aria-label={tr('Suggested replies')}>
       {earlier.map((s) => (
         <details key={suggestionKey(s)}>
           <summary>{title(s, s.topics.map((t) => t.topic).join(', '))}</summary>
@@ -23,7 +24,7 @@ export function SuggestedReplies({ suggestion, earlier = [], name }: { suggestio
         </details>
       ))}
       <div ref={current} className="replies-current" aria-live="polite">
-        {suggestion.said && <p className="replies-said">{name} said: <q lang="mul">{suggestion.said}</q></p>}
+        {suggestion.said && <p className="replies-said">{name}{' '}{tr('said:')}{' '}<q lang="mul">{suggestion.said}</q></p>}
         {suggestion.topics.map((t) => (
           <div key={t.id}>
             <h4>{title(suggestion, t.topic)}</h4>

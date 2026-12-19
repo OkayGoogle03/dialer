@@ -21,7 +21,7 @@ export function SessionsCard() {
   }
   const endOne = (s: Session) => run(async () => { await api.delete(`/auth/sessions/${s.id}`); return `${s.device} is signed out.`; });
   const endOthers = async () => {
-    if (!(await confirmDialog({ title: 'Sign out all other devices?', message: 'Every other browser, phone and the desktop app will have to sign in again. This device stays signed in.', confirmLabel: 'Sign them out', danger: true }))) return;
+    if (!(await confirmDialog({ title: t('Sign out all other devices?'), message: t('Every other browser, phone and the desktop app will have to sign in again. This device stays signed in.'), confirmLabel: t('Sign them out'), danger: true }))) return;
     void run(async () => { const r = await api.post<{ ended: number }>('/auth/sessions/end-others'); return r.ended ? `${r.ended} other device${r.ended === 1 ? ' was' : 's were'} signed out.` : 'No other device was signed in.'; });
   };
   const others = (items ?? []).filter((s) => !s.current).length;
@@ -37,7 +37,7 @@ export function SessionsCard() {
             <li key={s.id}>
               <div>
                 <b title={s.userAgent ?? undefined}>{s.device}</b> {s.current && <Badge tone="ok">{t('This device')}</Badge>}
-                <div className="hint">{s.ip ? `Address ${s.ip} · ` : ''}signed in {new Date(s.signedInAt).toLocaleString()} · last active about {new Date(s.lastActiveAt).toLocaleString()}</div>
+                <div className="hint">{s.ip ? t('Address {ip} · ', { ip: s.ip }) : ''}{t('signed in')}{' '}{new Date(s.signedInAt).toLocaleString()}{' '}{t('· last active about')}{' '}{new Date(s.lastActiveAt).toLocaleString()}</div>
               </div>
               {!s.current && <Button size="small" variant="secondary" disabled={busy} onClick={() => void endOne(s)}>{t('Sign out')}</Button>}
             </li>

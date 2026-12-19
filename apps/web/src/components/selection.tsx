@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@dialer/ui';
 import type { Column } from '@dialer/ui';
+import { t } from '../i18n';
 
 export interface Selection { selected: Set<string>; toggle: (id: string) => void; setMany: (ids: string[], on: boolean) => void; clear: () => void }
 
@@ -17,7 +18,7 @@ function HeaderBox({ ids, sel }: { ids: string[]; sel: Selection }) {
   const ref = useRef<HTMLInputElement>(null);
   const n = ids.filter((i) => sel.selected.has(i)).length;
   useEffect(() => { if (ref.current) ref.current.indeterminate = n > 0 && n < ids.length; }, [n, ids.length]);
-  return <input ref={ref} type="checkbox" aria-label="Select all" checked={ids.length > 0 && n === ids.length} disabled={ids.length === 0} onChange={(e) => sel.setMany(ids, e.target.checked)} />;
+  return <input ref={ref} type="checkbox" aria-label={t('Select all')} checked={ids.length > 0 && n === ids.length} disabled={ids.length === 0} onChange={(e) => sel.setMany(ids, e.target.checked)} />;
 }
 
 /** A leading checkbox column; rows for which `canSelect` is false get no checkbox. */
@@ -25,7 +26,7 @@ export function selectColumn<T>(rows: T[] | null, id: (r: T) => string, sel: Sel
   const ids = (rows ?? []).filter(canSelect).map(id);
   return {
     key: '_sel', header: <HeaderBox ids={ids} sel={sel} />,
-    render: (r) => (canSelect(r) ? <input type="checkbox" aria-label="Select row" checked={sel.selected.has(id(r))} onChange={() => sel.toggle(id(r))} /> : null),
+    render: (r) => (canSelect(r) ? <input type="checkbox" aria-label={t('Select row')} checked={sel.selected.has(id(r))} onChange={() => sel.toggle(id(r))} /> : null),
   };
 }
 
@@ -34,9 +35,9 @@ export function BulkBar({ count, noun, busy, onDelete, onClear }: { count: numbe
   if (count === 0) return null;
   return (
     <div className="bulk-bar" role="status">
-      <strong>{count} {noun}{count === 1 ? '' : 's'} selected</strong>
-      <Button size="small" variant="danger" busy={busy} onClick={onDelete}>Delete selected</Button>
-      <Button size="small" variant="secondary" disabled={busy} onClick={onClear}>Clear</Button>
+      <strong>{count} {noun}{count === 1 ? '' : 's'}{' '}{t('selected')}</strong>
+      <Button size="small" variant="danger" busy={busy} onClick={onDelete}>{t('Delete selected')}</Button>
+      <Button size="small" variant="secondary" disabled={busy} onClick={onClear}>{t('Clear')}</Button>
     </div>
   );
 }

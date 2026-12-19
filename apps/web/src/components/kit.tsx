@@ -1,6 +1,7 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, SelectField, TextField } from '@dialer/ui';
 import { ApiError, api } from '../api/client';
+import { t } from '../i18n';
 
 export const errText = (e: unknown, fallback: string) =>
   e instanceof ApiError ? [e.message, ...(Array.isArray(e.details) ? (e.details as string[]) : [])].join(' - ') : fallback;
@@ -56,7 +57,7 @@ export function ConfigForm({ title, fields, initial, submitLabel, onSubmit, onCa
     for (const f of fields) {
       const raw = v[f.name];
       if (f.type === 'checkbox') out[f.name] = !!raw;
-      else if (raw === '' || raw === undefined) { if (f.required) return setError(`${f.label} is required`); }
+      else if (raw === '' || raw === undefined) { if (f.required) return setError(t('{label} is required', { label: f.label })); }
       else if (f.type === 'number') out[f.name] = Number(raw);
       else if (f.list) out[f.name] = String(raw).split(',').map((s) => s.trim()).filter(Boolean);
       else out[f.name] = raw;
@@ -80,7 +81,7 @@ export function ConfigForm({ title, fields, initial, submitLabel, onSubmit, onCa
         ))}
         <div className="row">
           <Button busy={busy}>{submitLabel}</Button>
-          {onCancel && <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>}
+          {onCancel && <Button type="button" variant="secondary" onClick={onCancel}>{t('Cancel')}</Button>}
         </div>
       </form>
     </Card>

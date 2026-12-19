@@ -3,6 +3,7 @@ import { Alert, Button, Card, DataTable, SelectField, TextField, confirmDialog }
 import { api } from '../api/client';
 import type { CallServerView } from '../api/types';
 import { errText } from './kit';
+import { t } from '../i18n';
 
 interface Prefix { callServerId: string; callServerName: string; prefix: string; label: string | null; source: 'manual' | 'call_list' }
 
@@ -23,7 +24,7 @@ export function DialPrefixes({ servers }: { servers: CallServerView[] }) {
 
   async function add(e: FormEvent) {
     e.preventDefault();
-    if (!/^[0-9]{1,6}$/.test(prefix.trim())) return setError('A prefix is 1-6 digits');
+    if (!/^[0-9]{1,6}$/.test(prefix.trim())) return setError(t('A prefix is 1-6 digits'));
     setBusy(true); setError(null);
     try {
       await api.post('/dial-prefixes', { callServerId: chosen, prefix: prefix.trim(), ...(label.trim() ? { label: label.trim() } : {}) });
@@ -32,29 +33,29 @@ export function DialPrefixes({ servers }: { servers: CallServerView[] }) {
   }
 
   async function remove(p: Prefix) {
-    if (!(await confirmDialog({ title: `Remove prefix ${p.prefix}?`, message: `It is removed from ${p.callServerName}. Call list rows keep their own prefix.`, confirmLabel: 'Remove', danger: true }))) return;
+    if (!(await confirmDialog({ title: t('Remove prefix {prefix}?', { prefix: p.prefix }), message: t('It is removed from {callServerName}. Call list rows keep their own prefix.', { callServerName: p.callServerName }), confirmLabel: t('Remove'), danger: true }))) return;
     try { await api.post('/dial-prefixes/delete', { callServerId: p.callServerId, prefix: p.prefix }); await load(); } catch (e) { setError(errText(e, 'Remove failed')); }
   }
 
   return (
-    <Card title="Dial prefixes" className="stack">
-      <p className="hint" style={{ margin: 0 }}>Agents can pick these on the Softphone. Prefixes in an imported call list are added here automatically, and each call list row is dialled with its own prefix.</p>
+    <Card title={t('Dial prefixes')} className="stack">
+      <p className="hint" style={{ margin: 0 }}>{t('Agents can pick these on the Softphone. Prefixes in an imported call list are added here automatically, and each call list row is dialled with its own prefix.')}</p>
       {error && <Alert>{error}</Alert>}
       {servers.length ? (
         <form className="inline-form" onSubmit={add} noValidate>
-          <SelectField label="Call server" value={chosen} onChange={(e) => setServerId(e.target.value)} options={servers.map((s) => ({ value: s.id, label: s.name }))} />
-          <TextField label="Prefix (1-6 digits)" value={prefix} onChange={(e) => setPrefix(e.target.value)} inputMode="numeric" autoComplete="off" />
-          <TextField label="Name (optional)" value={label} onChange={(e) => setLabel(e.target.value)} autoComplete="off" />
-          <div className="row inline-actions"><Button busy={busy} disabled={!prefix.trim()}>Add prefix</Button></div>
+          <SelectField label={t('Call server')} value={chosen} onChange={(e) => setServerId(e.target.value)} options={servers.map((s) => ({ value: s.id, label: s.name }))} />
+          <TextField label={t('Prefix (1-6 digits)')} value={prefix} onChange={(e) => setPrefix(e.target.value)} inputMode="numeric" autoComplete="off" />
+          <TextField label={t('Name (optional)')} value={label} onChange={(e) => setLabel(e.target.value)} autoComplete="off" />
+          <div className="row inline-actions"><Button busy={busy} disabled={!prefix.trim()}>{t('Add prefix')}</Button></div>
         </form>
-      ) : <span className="hint">Add a call server first.</span>}
-      <DataTable rows={items} rowKey={(p) => `${p.callServerId}-${p.prefix}`} empty="No saved prefixes yet."
+      ) : <span className="hint">{t('Add a call server first.')}</span>}
+      <DataTable rows={items} rowKey={(p) => `${p.callServerId}-${p.prefix}`} empty={t('No saved prefixes yet.')}
         columns={[
-          { key: 'p', header: 'Prefix', render: (p) => <strong>{p.prefix}</strong> },
-          { key: 'n', header: 'Name', render: (p) => p.label ?? '—' },
-          { key: 's', header: 'Call server', render: (p) => p.callServerName },
-          { key: 'f', header: 'Added from', render: (p) => (p.source === 'call_list' ? 'Call list' : 'Added here') },
-          { key: 'a', header: '', render: (p) => <Button size="small" variant="danger" onClick={() => void remove(p)}>Remove</Button> },
+          { key: 'p', header: t('Prefix'), render: (p) => <strong>{p.prefix}</strong> },
+          { key: 'n', header: t('Name'), render: (p) => p.label ?? '—' },
+          { key: 's', header: t('Call server'), render: (p) => p.callServerName },
+          { key: 'f', header: t('Added from'), render: (p) => (p.source === 'call_list' ? 'Call list' : 'Added here') },
+          { key: 'a', header: '', render: (p) => <Button size="small" variant="danger" onClick={() => void remove(p)}>{t('Remove')}</Button> },
         ]} />
     </Card>
   );

@@ -1,12 +1,13 @@
 import { saysPhrase } from './core';
 import { isAsking, isChecking, Said } from './suggest';
+import { t } from '../i18n';
 
 /*
  * The colour of a sentence: what the customer says, and how the agent's answer went. Decided from the words used, on this device:
  * no AI, so it can miss a way of saying something. A sentence that is none of these stays plain.
  */
 export type Tone = 'query' | 'resolved' | 'unresolved' | 'refused';
-export const TONE_LABEL: Record<Tone, string> = { query: 'Customer query', resolved: 'Resolved', unresolved: 'Unresolved or off-topic', refused: 'Refused, escalate' };
+export const TONE_LABEL: Record<Tone, string> = { query: t('Customer query'), resolved: t('Resolved'), unresolved: t('Unresolved or off-topic'), refused: t('Refused, escalate') };
 
 /** The agent will not or cannot help. */
 const REFUSED = ['unable to help', 'unable to assist', 'cannot help', "can't help", 'can not help', 'not able to help', 'cannot assist', "can't assist", 'do not have access', "don't have access", 'no access', 'not allowed', 'cannot do that', "can't do that", 'nothing i can do', 'nothing we can do', 'not possible',

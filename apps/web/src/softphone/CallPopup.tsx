@@ -7,8 +7,9 @@ import { SoundPicker } from './SoundPicker';
 import { CallAudioStatus } from './CallAudioStatus';
 import type { Softphone } from './SoftphoneContext';
 import { useShownNumber } from '../lib/mask';
+import { t as tr } from '../i18n';
 
-const TITLE: Record<string, string> = { dialing: 'Dialling…', ringing: 'Ringing…', in_call: 'In call', incoming: 'Incoming call' };
+const TITLE: Record<string, string> = { dialing: tr('Dialling…'), ringing: tr('Ringing…'), in_call: tr('In call'), incoming: tr('Incoming call') };
 
 function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now());
@@ -59,30 +60,30 @@ export function CallPopup({ sp }: { sp: Softphone }) {
   const incoming = call.state === 'incoming';
   return (
     <div ref={box} className="call-pop" role="dialog" aria-label={TITLE[call.state]} style={pos ? { left: pos.x, top: pos.y, right: 'auto' } : undefined}>
-      <div className="call-pop-bar" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} title="Drag to move">
+      <div className="call-pop-bar" onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end} title={tr('Drag to move')}>
         <b aria-live="assertive">{TITLE[call.state]}{call.state === 'in_call' && call.startedAt ? <Elapsed since={call.startedAt} /> : null}</b>
         <GripHorizontal size={18} aria-hidden />
       </div>
       <div className="call-pop-body">
-        <strong>{call.callerName || (incoming ? 'Unknown caller' : shown(call.number))}</strong>
-        <div className="hint">{call.direction === 'in' ? 'From' : 'To'} {shown(call.number)}{sp.account ? ` · ${sp.account.callServer.name} · your line ${sp.account.sipId}` : ''}</div>
+        <strong>{call.callerName || (incoming ? tr('Unknown caller') : shown(call.number))}</strong>
+        <div className="hint">{call.direction === 'in' ? tr('From') : tr('To')} {shown(call.number)}{sp.account ? ' · ' + tr('{name} · your line {sipId}', { name: sp.account.callServer.name, sipId: sp.account.sipId }) : ''}</div>
         {sp.error && <Alert>{sp.error}</Alert>}
         {/* the red button is always the second one, and the buttons are never re-used between the two states: a double click on Answer must not
             land on Hang up */}
         {incoming ? (
           <div className="row" key="incoming">
-            <Button busy={!!call.answering} disabled={!!call.answering} onClick={sp.answer}>{call.answering ? 'Answering…' : 'Answer'}</Button>
-            <Button variant="danger" onClick={sp.hangup}>Reject</Button>
+            <Button busy={!!call.answering} disabled={!!call.answering} onClick={sp.answer}>{call.answering ? tr('Answering…') : tr('Answer')}</Button>
+            <Button variant="danger" onClick={sp.hangup}>{tr('Reject')}</Button>
           </div>
         ) : (
           <div className="row" key="active">
-            <Button variant="secondary" disabled={call.state !== 'in_call'} onClick={sp.mute}>{call.muted ? 'Unmute' : 'Mute'}</Button>
-            <Button variant="danger" onClick={sp.hangup}>Hang up</Button>
+            <Button variant="secondary" disabled={call.state !== 'in_call'} onClick={sp.mute}>{call.muted ? tr('Unmute') : tr('Mute')}</Button>
+            <Button variant="danger" onClick={sp.hangup}>{tr('Hang up')}</Button>
           </div>
         )}
         <CallAudioStatus sp={sp} />
         <SoundPicker sp={sp} />
-        {!onPhoneScreen && <Link to="/softphone" className="hint">Open Softphone</Link>}
+        {!onPhoneScreen && <Link to="/softphone" className="hint">{tr('Open Softphone')}</Link>}
       </div>
     </div>
   );

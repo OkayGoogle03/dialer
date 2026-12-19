@@ -3,6 +3,7 @@ import { Alert, Button, SelectField, TextField } from '@dialer/ui';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errText } from '../components/kit';
+import { t } from '../i18n';
 
 interface View { id: string; name: string; filters: Record<string, string>; shared: boolean; mine: boolean }
 
@@ -36,16 +37,16 @@ export function SavedViews({ page, current, onApply }: { page: string; current: 
     <div className="stack" style={{ marginBottom: 12 }}>
       {error && <Alert>{error}</Alert>}
       <div className="inline-form">
-        <SelectField label="Saved selections" value={pick} onChange={(e) => { setPick(e.target.value); const v = views.find((x) => x.id === e.target.value); if (v) onApply(v.filters); }}
-          options={[{ value: '', label: views.length ? 'Choose one…' : 'None saved yet' }, ...views.map((v) => ({ value: v.id, label: `${v.name}${v.shared ? ' (shared)' : ''}` }))]} />
-        {chosen && (chosen.mine || can('tenant:manage')) && <Button type="button" size="small" variant="danger" onClick={() => void remove()}>Remove</Button>}
-        <Button type="button" size="small" variant="secondary" onClick={() => setSaving((s) => !s)}>{saving ? 'Cancel' : 'Save these filters'}</Button>
+        <SelectField label={t('Saved selections')} value={pick} onChange={(e) => { setPick(e.target.value); const v = views.find((x) => x.id === e.target.value); if (v) onApply(v.filters); }}
+          options={[{ value: '', label: views.length ? t('Choose one…') : t('None saved yet') }, ...views.map((v) => ({ value: v.id, label: `${v.name}${v.shared ? ' (shared)' : ''}` }))]} />
+        {chosen && (chosen.mine || can('tenant:manage')) && <Button type="button" size="small" variant="danger" onClick={() => void remove()}>{t('Remove')}</Button>}
+        <Button type="button" size="small" variant="secondary" onClick={() => setSaving((s) => !s)}>{saving ? t('Cancel') : t('Save these filters')}</Button>
       </div>
       {saving && (
         <div className="inline-form">
-          <TextField label="Name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-          {can('tenant:manage') && <label className="choice"><input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> Share with everyone</label>}
-          <Button type="button" disabled={!name.trim()} onClick={() => void save()}>Save</Button>
+          <TextField label={t('Name')} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+          {can('tenant:manage') && <label className="choice"><input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />{' '}{t('Share with everyone')}</label>}
+          <Button type="button" disabled={!name.trim()} onClick={() => void save()}>{t('Save')}</Button>
         </div>
       )}
     </div>

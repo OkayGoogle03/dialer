@@ -3,6 +3,7 @@ import { Alert, Badge, Button, Card, DataTable, PageHeader, TextField, confirmDi
 import { createRoleSchema, fieldErrors } from '@dialer/validation';
 import { api, ApiError, RoleView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { t } from '../i18n';
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? [e.message, ...((e.details as string[]) ?? [])].join(' — ') : fallback);
 
@@ -26,7 +27,7 @@ export function RolesPage() {
   }, [load]);
 
   async function remove(r: RoleView) {
-    if (!(await confirmDialog({ title: 'Delete role?', message: `The role "${r.name}" is deleted.`, confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirmDialog({ title: t('Delete role?'), message: t('The role "{name}" is deleted.', { name: r.name }), confirmLabel: t('Delete'), danger: true }))) return;
     try {
       await api.request('DELETE', `/roles/${r.id}`);
       await load();
@@ -37,21 +38,21 @@ export function RolesPage() {
 
   return (
     <>
-      <PageHeader title="Roles" actions={<Button onClick={() => setEditing(editing ? null : 'new')}>{editing ? 'Close' : 'New role'}</Button>} />
+      <PageHeader title={t('Roles')} actions={<Button onClick={() => setEditing(editing ? null : 'new')}>{editing ? t('Close') : t('New role')}</Button>} />
       {editing && <RoleForm key={editing === 'new' ? 'new' : editing.id} role={editing === 'new' ? null : editing} catalogue={catalogue} onSaved={() => { setEditing(null); load(); }} />}
       {error && <Alert>{error}</Alert>}
       <DataTable
         rows={roles}
         rowKey={(r) => r.id}
         columns={[
-          { key: 'name', header: 'Role', render: (r) => <><strong>{r.name}</strong><div className="hint">{r.key}{r.isSystem ? ' · system' : ''}</div></> },
-          { key: 'perms', header: 'Permissions', render: (r) => r.permissions.length === catalogue.length && catalogue.length ? <Badge>all</Badge> : r.permissions.map((p) => <Badge key={p}>{p}</Badge>) },
-          { key: 'users', header: 'Users', render: (r) => r.userCount },
+          { key: 'name', header: t('Role'), render: (r) => <><strong>{r.name}</strong><div className="hint">{r.key}{r.isSystem ? t(' · system') : ''}</div></> },
+          { key: 'perms', header: t('Permissions'), render: (r) => r.permissions.length === catalogue.length && catalogue.length ? <Badge>all</Badge> : r.permissions.map((p) => <Badge key={p}>{p}</Badge>) },
+          { key: 'users', header: t('Users'), render: (r) => r.userCount },
           {
-            key: 'actions', header: '', render: (r) => r.isSystem && r.key === 'tenant_admin' ? <span className="hint">Always has full access</span> : (
+            key: 'actions', header: '', render: (r) => r.isSystem && r.key === 'tenant_admin' ? <span className="hint">{t('Always has full access')}</span> : (
               <div className="row">
-                <Button size="small" variant="secondary" onClick={() => { setEditing(r); window.scrollTo({ top: 0 }); }}>Edit</Button>
-                {!r.isSystem && <Button size="small" variant="danger" onClick={() => remove(r)}>Delete</Button>}
+                <Button size="small" variant="secondary" onClick={() => { setEditing(r); window.scrollTo({ top: 0 }); }}>{t('Edit')}</Button>
+                {!r.isSystem && <Button size="small" variant="danger" onClick={() => remove(r)}>{t('Delete')}</Button>}
               </div>
             ),
           },
@@ -97,16 +98,16 @@ function RoleForm({ role, catalogue, onSaved }: { role: RoleView | null; catalog
   });
 
   return (
-    <Card title={role ? `Edit ${role.name}` : 'New role'}>
+    <Card title={role ? t('Edit {name}', { name: role.name }) : t('New role')}>
       <form onSubmit={submit} noValidate>
         {error && <Alert>{error}</Alert>}
-        {role?.isSystem && <p className="hint">This is a built-in role. Changes apply to everyone who has it.</p>}
+        {role?.isSystem && <p className="hint">{t('This is a built-in role. Changes apply to everyone who has it.')}</p>}
         <div className="row">
-          <TextField label="Key" value={key} disabled={!!role} onChange={(e) => setKey(e.target.value.toLowerCase())} error={errs.key} hint="e.g. quality_analyst" />
-          <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} error={errs.name} />
+          <TextField label={t('Key')} value={key} disabled={!!role} onChange={(e) => setKey(e.target.value.toLowerCase())} error={errs.key} hint={t('e.g. quality_analyst')} />
+          <TextField label={t('Name')} value={name} onChange={(e) => setName(e.target.value)} error={errs.name} />
         </div>
         <fieldset className="field" style={{ border: 0, padding: 0 }}>
-          <legend style={{ fontWeight: 600, marginBottom: 8 }}>Permissions <span className="hint">(you can only grant permissions you hold)</span></legend>
+          <legend style={{ fontWeight: 600, marginBottom: 8 }}>{t('Permissions')}{' '}<span className="hint">{t('(you can only grant permissions you hold)')}</span></legend>
           <div className="checks">
             {catalogue.map((p) => (
               <label key={p.key} title={p.description}>
@@ -115,8 +116,8 @@ function RoleForm({ role, catalogue, onSaved }: { role: RoleView | null; catalog
             ))}
           </div>
         </fieldset>
-        {role && <p className="hint">People with this role get the change within 15 minutes, or as soon as they sign in again.</p>}
-        <Button busy={busy}>{role ? 'Save' : 'Create role'}</Button>
+        {role && <p className="hint">{t('People with this role get the change within 15 minutes, or as soon as they sign in again.')}</p>}
+        <Button busy={busy}>{role ? t('Save') : t('Create role')}</Button>
       </form>
     </Card>
   );

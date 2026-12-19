@@ -58,18 +58,18 @@ export function TwoStepCard() {
       )}
       {!codes && setup && (
         <form className="stack" onSubmit={confirm} noValidate style={{ maxWidth: 520 }}>
-          <p style={{ margin: 0 }}>1. In your authenticator app (Google Authenticator, Microsoft Authenticator, Authy…) scan this code, or add an account by entering the key below, with time-based codes.</p>
+          <p style={{ margin: 0 }}>{t('1. In your authenticator app (Google Authenticator, Microsoft Authenticator, Authy…) scan this code, or add an account by entering the key below, with time-based codes.')}</p>
           <QrImage text={setup.uri} label={t('QR code for the two-step setup')} />
           <pre className="ts-codes" aria-label={t('Setup key')}>{grouped(setup.secret)}</pre>
           <p className="hint" style={{ margin: 0 }}>{t('On a phone,')} <a href={setup.uri}>{t('this link')}</a> {t('opens the app with the key filled in.')}</p>
-          <p style={{ margin: 0 }}>2. Type the six-digit code the app now shows.</p>
+          <p style={{ margin: 0 }}>{t('2. Type the six-digit code the app now shows.')}</p>
           <TextField label={t('Code from the app')} value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={6} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
           <div className="row"><Button busy={busy} disabled={code.length !== 6}>{t('Turn on')}</Button><Button type="button" variant="secondary" onClick={() => setSetup(null)}>{t('Cancel')}</Button></div>
         </form>
       )}
       {!codes && status?.enabled && (
         <>
-          <p style={{ margin: 0 }}><b>{t('On.')}</b> <span className="hint">{status.recoveryCodesLeft} recovery code{status.recoveryCodesLeft === 1 ? '' : 's'} left.</span></p>
+          <p style={{ margin: 0 }}><b>{t('On.')}</b> <span className="hint">{status.recoveryCodesLeft}{' '}{t('recovery code')}{status.recoveryCodesLeft === 1 ? '' : 's'}{' '}{t('left.')}</span></p>
           {mode === null && <div className="row"><Button variant="secondary" onClick={() => setMode('renew')}>{t('New recovery codes')}</Button><Button variant="secondary" onClick={() => setMode('off')}>{t('Turn off')}</Button></div>}
           {mode === 'renew' && (
             <form className="stack" onSubmit={renew} noValidate style={{ maxWidth: 420 }}>

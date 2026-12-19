@@ -44,7 +44,7 @@ export function LoginPage() {
     e.preventDefault();
     setError(null);
     if (!SLUG_RE.test(tenant)) {
-      setError('Company ID is the short ID of your company, not its display name: lowercase letters, digits and hyphens, no spaces (for example "demo"). Platform administrators use "platform".');
+      setError(t('Company ID is the short ID of your company, not its display name: lowercase letters, digits and hyphens, no spaces (for example "demo"). Platform administrators use "platform".'));
       return;
     }
     setBusy(true);
@@ -53,7 +53,7 @@ export function LoginPage() {
       try { localStorage.setItem(TENANT_KEY, tenant); } catch { /* storage unavailable */ }
       if (next) { setChallenge(next.challenge); setPassword(''); setCode(''); } else navigate('/', { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 429 ? t('Too many attempts. Please wait a minute.') : err instanceof ApiError ? err.message : 'Unable to reach the server');
+      setError(err instanceof ApiError && err.status === 429 ? t('Too many attempts. Please wait a minute.') : err instanceof ApiError ? err.message : t('Unable to reach the server'));
     } finally {
       setBusy(false);
     }
@@ -65,7 +65,7 @@ export function LoginPage() {
     setError(null); setBusy(true);
     try { await loginTwoStep(challenge, code.trim()); navigate('/', { replace: true }); } catch (err) {
       if (err instanceof ApiError && /expired/i.test(err.message)) { setChallenge(null); setError(err.message); } // the five minutes ran out: back to the password
-      else setError(err instanceof ApiError && err.status === 429 ? t('Too many attempts. Please wait a minute.') : err instanceof ApiError ? err.message : 'Unable to reach the server.');
+      else setError(err instanceof ApiError && err.status === 429 ? t('Too many attempts. Please wait a minute.') : err instanceof ApiError ? err.message : t('Unable to reach the server.'));
     } finally { setBusy(false); }
   }
 
@@ -90,7 +90,7 @@ export function LoginPage() {
   return (
     <div className="auth-page">
       <form className="card auth-card" onSubmit={onSubmit} noValidate>
-        {branding?.logoUrl && <img className="logo" src={branding.logoUrl} alt={`${branding.tenantName} logo`} />}
+        {branding?.logoUrl && <img className="logo" src={branding.logoUrl} alt={t('{tenantName} logo', { tenantName: branding.tenantName })} />}
         <h1>{branding ? t('Sign in to {name}', { name: branding.productName }) : t('Sign in')}</h1>
         {idleOut && !error && <div className="success" role="status">{t('You were signed out because nothing happened for a while. Sign in again to go on.')}</div>}
         {error && <div className="error" role="alert">{error}</div>}

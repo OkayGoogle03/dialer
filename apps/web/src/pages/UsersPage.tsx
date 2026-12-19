@@ -22,7 +22,7 @@ export function UsersPage() {
     try {
       setPage(await api.get<Page<UserView>>(`/users?limit=100${search ? `&search=${encodeURIComponent(search)}` : ''}`));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Failed to load users');
+      setError(e instanceof ApiError ? e.message : t('Failed to load users'));
     }
   }, [search]);
 
@@ -33,30 +33,30 @@ export function UsersPage() {
       await api.patch(`/users/${u.id}`, { status: u.status === 'active' ? 'disabled' : 'active' });
       await load();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Update failed');
+      setError(e instanceof ApiError ? e.message : t('Update failed'));
     }
   }
 
   async function resetTwoStep(u: UserView) {
-    if (!(await confirmDialog({ title: 'Remove two-step login?', message: `${u.displayName} will sign in with the password alone until they set it up again. Use this when their phone is lost.`, confirmLabel: 'Remove', danger: true }))) return;
+    if (!(await confirmDialog({ title: t('Remove two-step login?'), message: t('{displayName} will sign in with the password alone until they set it up again. Use this when their phone is lost.', { displayName: u.displayName }), confirmLabel: t('Remove'), danger: true }))) return;
     try { await api.delete(`/users/${u.id}/two-step`); window.alert(`Two-step login removed for ${u.displayName}.`); } catch (e) { window.alert(e instanceof ApiError ? e.message : 'Could not remove it'); }
   }
 
   async function signOutEverywhere(u: UserView) {
-    if (!(await confirmDialog({ title: 'Sign out everywhere?', message: `${u.displayName} is signed out on every device within 15 minutes and signs in again with their password. Use this for a lost or shared laptop or phone.`, confirmLabel: 'Sign out', danger: true }))) return;
+    if (!(await confirmDialog({ title: t('Sign out everywhere?'), message: t('{displayName} is signed out on every device within 15 minutes and signs in again with their password. Use this for a lost or shared laptop or phone.', { displayName: u.displayName }), confirmLabel: t('Sign out'), danger: true }))) return;
     try { const r = await api.post<{ ended: number }>(`/users/${u.id}/sign-out`); window.alert(`${u.displayName}: ${r.ended} device${r.ended === 1 ? '' : 's'} signed out.`); } catch (e) { window.alert(e instanceof ApiError ? e.message : 'Could not sign them out'); }
   }
 
   async function removeUser(u: UserView) {
-    if (!(await confirmDialog({ title: 'Delete user?', message: `${u.email} can no longer sign in and their SIP accounts are removed. Call history is kept.`, confirmLabel: 'Delete', danger: true }))) return;
-    try { await api.delete(`/users/${u.id}`); await load(); } catch (e) { setError(e instanceof ApiError ? e.message : 'Delete failed'); }
+    if (!(await confirmDialog({ title: t('Delete user?'), message: t('{email} can no longer sign in and their SIP accounts are removed. Call history is kept.', { email: u.email }), confirmLabel: t('Delete'), danger: true }))) return;
+    try { await api.delete(`/users/${u.id}`); await load(); } catch (e) { setError(e instanceof ApiError ? e.message : t('Delete failed')); }
   }
 
   return (
     <>
       <div className="topbar">
         <h1>{t('Users')}</h1>
-        {can('users:manage') && <button className="btn" onClick={() => setShowCreate((s) => !s)}>{showCreate ? 'Cancel' : 'Add user'}</button>}
+        {can('users:manage') && <button className="btn" onClick={() => setShowCreate((s) => !s)}>{showCreate ? t('Cancel') : t('Add user')}</button>}
       </div>
       {showCreate && <CreateUserForm roles={roles} onCreated={() => { setShowCreate(false); load(); }} />}
       {passwordOf && <SetPasswordForm key={passwordOf.id} user={passwordOf} onClose={() => setPasswordOf(null)} />}
@@ -78,7 +78,7 @@ export function UsersPage() {
                 <td><span className={`badge ${u.status === 'active' ? 'ok' : 'off'}`}>{u.status}</span></td>
                 <td>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : '—'}</td>
                 {can('users:manage') && (
-                  <td>{u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setRolesOf(u); window.scrollTo({ top: 0 }); }}>{t('Edit role')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setPasswordOf(u); window.scrollTo({ top: 0 }); }}>{t('Set password')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => void signOutEverywhere(u)}>{t('Sign out everywhere')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => toggleStatus(u)}>{u.status === 'active' ? 'Disable' : 'Enable'}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => resetTwoStep(u)}>{t('Reset two-step')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => removeUser(u)}>{t('Delete')}</button>}</td>
+                  <td>{u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setRolesOf(u); window.scrollTo({ top: 0 }); }}>{t('Edit role')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setPasswordOf(u); window.scrollTo({ top: 0 }); }}>{t('Set password')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => void signOutEverywhere(u)}>{t('Sign out everywhere')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => toggleStatus(u)}>{u.status === 'active' ? t('Disable') : t('Enable')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => resetTwoStep(u)}>{t('Reset two-step')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => removeUser(u)}>{t('Delete')}</button>}</td>
                 )}
               </tr>
             ))}
@@ -101,20 +101,20 @@ function SetPasswordForm({ user, onClose }: { user: UserView; onClose: () => voi
     e.preventDefault();
     if (password !== again) { setError(t('The two passwords are not the same')); return; }
     setBusy(true); setError(null);
-    try { await api.post(`/users/${user.id}/password`, { password }); setDone(true); } catch (e) { setError(e instanceof ApiError ? e.message : 'Could not set it'); } finally { setBusy(false); }
+    try { await api.post(`/users/${user.id}/password`, { password }); setDone(true); } catch (e) { setError(e instanceof ApiError ? e.message : t('Could not set it')); } finally { setBusy(false); }
   }
   return (
     <form className="card" style={{ marginBottom: 24, maxWidth: 480 }} onSubmit={submit}>
-      <h2>New password for {user.displayName}</h2>
+      <h2>{t('New password for {displayName}', { displayName: user.displayName })}</h2>
       {done ? (
         <>
-          <div className="success" role="status">Done. {user.displayName} is signed out everywhere and signs in with the new password. Give it to them in person or by phone, not by email or chat.</div>
+          <div className="success" role="status">{t('Done. {displayName} is signed out everywhere and signs in with the new password. Give it to them in person or by phone, not by email or chat.', { displayName: user.displayName })}</div>
           <Button type="button" variant="secondary" onClick={onClose}>{t('Close')}</Button>
         </>
       ) : (
         <>
           {error && <div className="error" role="alert">{error}</div>}
-          <div className="field"><label htmlFor="sp-pw">{t('New password')}</label><PasswordInput id="sp-pw" autoComplete="new-password" required minLength={min} value={password} onChange={(e) => setPassword(e.target.value)} /><span className="hint">At least {min} characters, including a letter and a digit.</span></div>
+          <div className="field"><label htmlFor="sp-pw">{t('New password')}</label><PasswordInput id="sp-pw" autoComplete="new-password" required minLength={min} value={password} onChange={(e) => setPassword(e.target.value)} /><span className="hint">{t('At least {min} characters, including a letter and a digit.', { min })}</span></div>
           <div className="field"><label htmlFor="sp-pw2">{t('Type it again')}</label><PasswordInput id="sp-pw2" autoComplete="new-password" required minLength={min} value={again} onChange={(e) => setAgain(e.target.value)} /></div>
           <div className="row" style={{ gap: 8 }}>
             <Button busy={busy} disabled={busy || password.length < min || !again}>{t('Set password')}</Button>
@@ -144,7 +144,7 @@ function UserRolesForm({ user, roles, onClose, onSaved }: { user: UserView; role
       await api.patch(`/users/${user.id}`, { roles: [...chosen] });
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not change the role');
+      setError(err instanceof ApiError ? err.message : t('Could not change the role'));
     } finally {
       setBusy(false);
     }
@@ -152,7 +152,7 @@ function UserRolesForm({ user, roles, onClose, onSaved }: { user: UserView; role
 
   return (
     <form className="card" style={{ marginBottom: 24 }} onSubmit={submit}>
-      <h2>Roles of {user.displayName}</h2>
+      <h2>{t('Roles of {displayName}', { displayName: user.displayName })}</h2>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="checks">
         {roles.map((r) => (
@@ -163,7 +163,7 @@ function UserRolesForm({ user, roles, onClose, onSaved }: { user: UserView; role
       </div>
       <p className="hint">{t('A change takes effect within 15 minutes, or as soon as this user signs in again.')}</p>
       <div className="row">
-        <button className="btn" disabled={busy || !chosen.size}>{busy ? 'Saving…' : 'Save roles'}</button>
+        <button className="btn" disabled={busy || !chosen.size}>{busy ? t('Saving…') : t('Save roles')}</button>
         <button type="button" className="btn secondary" onClick={onClose}>{t('Cancel')}</button>
       </div>
     </form>
@@ -184,7 +184,7 @@ function CreateUserForm({ roles, onCreated }: { roles: RoleView[]; onCreated: ()
       await api.post('/users', { email: form.email, displayName: form.displayName, password: form.password, roles: [form.role] });
       onCreated();
     } catch (err) {
-      setError(err instanceof ApiError ? [err.message, ...((err.details as string[]) ?? [])].join(' — ') : 'Create failed');
+      setError(err instanceof ApiError ? [err.message, ...((err.details as string[]) ?? [])].join(' — ') : t('Create failed'));
     } finally {
       setBusy(false);
     }
@@ -199,10 +199,10 @@ function CreateUserForm({ roles, onCreated }: { roles: RoleView[]; onCreated: ()
       <div className="field">
         <label htmlFor="nu-pw">{t('Initial password')}</label>
         <PasswordInput id="nu-pw" autoComplete="new-password" required minLength={min} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-        <span className="hint">At least {min} characters, including a letter and a digit.</span>
+        <span className="hint">{t('At least {min} characters, including a letter and a digit.', { min })}</span>
       </div>
       <SelectField label={t('Role')} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} options={roles.map((r) => ({ value: r.key, label: r.name }))} />
-      <button className="btn" disabled={busy}>{busy ? 'Creating…' : 'Create user'}</button>
+      <button className="btn" disabled={busy}>{busy ? t('Creating…') : t('Create user')}</button>
     </form>
   );
 }

@@ -4,8 +4,8 @@ import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextFie
 import { api, ConsentView } from '../api/client';
 import { errText, Notice } from '../components/kit';
 
-const TYPES = [{ value: 'calling', label: 'Calls' }, { value: 'sms', label: 'SMS' }, { value: 'email', label: 'Email' }, { value: 'recording', label: 'Transcription' }];
-const STATUS = [{ value: 'granted', label: 'Agreed' }, { value: 'withdrawn', label: 'Withdrawn' }];
+const TYPES = [{ value: 'calling', label: t('Calls') }, { value: 'sms', label: t('SMS') }, { value: 'email', label: t('Email') }, { value: 'recording', label: t('Transcription') }];
+const STATUS = [{ value: 'granted', label: t('Agreed') }, { value: 'withdrawn', label: t('Withdrawn') }];
 
 export function ConsentPage() {
   const [phone, setPhone] = useState('');
@@ -33,13 +33,13 @@ export function ConsentPage() {
           { key: 't', header: t('When'), render: (c) => new Date(c.createdAt).toLocaleString() },
           { key: 'p', header: t('Number'), render: (c) => <strong>{c.phone}</strong> },
           { key: 'k', header: t('Contact by'), render: (c) => TYPES.find((t) => t.value === c.type)?.label ?? c.type },
-          { key: 's', header: t('Answer'), render: (c) => <Badge tone={c.status === 'granted' ? 'ok' : 'off'}>{c.status === 'granted' ? 'Agreed' : 'Withdrawn'}</Badge> },
+          { key: 's', header: t('Answer'), render: (c) => <Badge tone={c.status === 'granted' ? 'ok' : 'off'}>{c.status === 'granted' ? t('Agreed') : t('Withdrawn')}</Badge> },
           { key: 'o', header: t('How it was given'), render: (c) => c.source },
           { key: 'n', header: t('Note'), render: (c) => c.note ?? '—' },
           { key: 'u', header: t('Recorded by'), render: (c) => c.recordedByName ?? '—' },
         ]}
       />
-      {data && data.total > 50 && <p className="hint">Showing the latest 50 of {data.total}. Search a number to see all of its records.</p>}
+      {data && data.total > 50 && <p className="hint">{t('Showing the latest 50 of {total}. Search a number to see all of its records.', { total: data.total })}</p>}
     </>
   );
 }
@@ -71,7 +71,7 @@ function RecordConsent({ onSaved }: { onSaved: () => void }) {
           <SelectField label={t('Contact by')} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })} options={TYPES} />
           <SelectField label={t('Answer')} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} options={STATUS} />
         </div>
-        <TextField label={t('How it was given *')} value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} autoComplete="off" hint="For example: phone call, web form, SMS reply" />
+        <TextField label={t('How it was given *')} value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} autoComplete="off" hint={t('For example: phone call, web form, SMS reply')} />
         <TextField label={t('Note')} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} autoComplete="off" />
         <Button busy={busy}>{t('Save')}</Button>
       </form>

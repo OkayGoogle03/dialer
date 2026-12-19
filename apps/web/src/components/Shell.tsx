@@ -35,10 +35,10 @@ function CommandBar({ items }: { items: { to: string; label: string; icon: React
           else if (e.key === 'Enter' && found[idx]) go(found[idx].to);
           else if (e.key === 'Escape') { setOpen(false); ref.current?.blur(); }
         }} />
-      <kbd>Ctrl K</kbd>
+      <kbd>{t('Ctrl K')}</kbd>
       {open && q.trim() !== '' && (
         <ul className="cmd-list">
-          {found.length === 0 ? <li className="hint" style={{ padding: 10 }}>No screen matches.</li> : found.map((i, n) => (
+          {found.length === 0 ? <li className="hint" style={{ padding: 10 }}>{t('No screen matches.')}</li> : found.map((i, n) => (
             <li key={i.to}><button type="button" className={n === idx ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); go(i.to); }}>{i.icon}{i.label}</button></li>
           ))}
         </ul>
@@ -56,7 +56,7 @@ function SideBar({ modules, pathname, search }: { modules: NavModule[]; pathname
   const [open, setOpen] = useState<string | null>(at.module?.id ?? null);
   useEffect(() => { if (at.module) setOpen(at.module.id); }, [at.module?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <nav className="rail" aria-label="Main">
+    <nav className="rail" aria-label={t('Main')}>
       {modules.map((m) => {
         if (m.items.length === 1) {
           const only = m.items[0];
@@ -124,7 +124,7 @@ export function Shell() {
           <Outlet />
         </motion.div>
       </main>
-      <nav className="dock" aria-label="Main (mobile)">
+      <nav className="dock" aria-label={t('Main (mobile)')}>
         {screens.map((s) => <Link key={s.to} to={s.to} className={at.leaf?.to === s.to ? 'active' : ''}>{s.icon}{s.label.split(' › ').pop()}</Link>)}
       </nav>
     </div>

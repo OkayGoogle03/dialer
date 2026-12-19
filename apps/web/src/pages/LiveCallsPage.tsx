@@ -45,13 +45,13 @@ export function LiveCallsPage() {
         <DataTable rows={calls} rowKey={(c) => c.callId} empty={t('No answered calls right now.')}
           columns={[
             { key: 'a', header: t('Agent'), render: (c) => <strong>{c.agentName ?? '—'}</strong> },
-            { key: 'n', header: t('From / To'), render: (c) => <>{c.direction === 'received' ? 'From' : 'To'} {c.number ?? '—'}</> },
+            { key: 'n', header: t('From / To'), render: (c) => <>{c.direction === 'received' ? t('From') : t('To')} {c.number ?? '—'}</> },
             { key: 's', header: t('Answered'), render: (c) => new Date(c.answeredAt).toLocaleTimeString() },
-            { key: 'p', header: 'Phrase alerts', render: (c) => (c.phrases.length ? <div className="row">{c.phrases.map((p) => <PhraseBadge key={p.phrase} flag={p} />)}</div> : '—') },
-            { key: 'v', header: '', render: (c) => <Button size="small" variant="secondary" aria-expanded={open === c.callId} onClick={() => setOpen(open === c.callId ? null : c.callId)}>{open === c.callId ? 'Hide' : 'Follow'}</Button> },
+            { key: 'p', header: t('Phrase alerts'), render: (c) => (c.phrases.length ? <div className="row">{c.phrases.map((p) => <PhraseBadge key={p.phrase} flag={p} />)}</div> : '—') },
+            { key: 'v', header: '', render: (c) => <Button size="small" variant="secondary" aria-expanded={open === c.callId} onClick={() => setOpen(open === c.callId ? null : c.callId)}>{open === c.callId ? t('Hide') : t('Follow')}</Button> },
           ]} />
       </Card>
-      {open && <Follow key={open} callId={open} title={call ? `${call.agentName ?? 'Agent'} · ${call.number ?? 'unknown number'}` : 'Call ended'} />}
+      {open && <Follow key={open} callId={open} title={call ? `${call.agentName ?? 'Agent'} · ${call.number ?? 'unknown number'}` : t('Call ended')} />}
     </>
   );
 }
@@ -63,7 +63,7 @@ function Follow({ callId, title }: { callId: string; title: string }) {
     <Card title={title}>
       {got?.problem && <p className="hint" role="status">{got.problem}</p>}
       {view?.measures && <p className="hint">{talkText(view.measures)}</p>}
-      {!view ? <p className="hint">{t('Loading…')}</p> : <TalkLines lines={view.lines} names={{ agent: 'Agent', customer: 'Customer' }} mine="agent"
+      {!view ? <p className="hint">{t('Loading…')}</p> : <TalkLines lines={view.lines} names={{ agent: t('Agent'), customer: t('Customer') }} mine="agent"
         flags={view.alerts} empty={t('No text for this call yet.')} />}
     </Card>
   );

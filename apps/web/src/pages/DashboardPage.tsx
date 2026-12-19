@@ -12,7 +12,7 @@ import { usePreferences } from '../preferences/PreferencesContext';
 import { applyDashboard, DashboardChooser, DashCard } from './dashboardLayout';
 
 const ROLE_LABEL: Record<string, string> = {
-  tenant_admin: 'Tenant Admin', supervisor: 'Supervisor', team_leader: 'Team Leader', agent: 'Agent', auditor: 'Auditor', billing_admin: 'Billing Admin',
+  tenant_admin: t('Tenant Admin'), supervisor: t('Supervisor'), team_leader: t('Team Leader'), agent: t('Agent'), auditor: t('Auditor'), billing_admin: t('Billing Admin'),
 };
 
 /** Tenant home screen. Each card appears only when the signed-in user's permissions allow its data. */
@@ -57,7 +57,7 @@ export function DashboardPage() {
           }
         })}
         {!cards.some(Boolean) && (
-          <Card title={t('Your access')}><p className="hint" style={{ margin: 0 }}>Your role ({me.roles.map((r) => ROLE_LABEL[r] ?? r).join(', ')}) does not have working screens yet. Reports, audit log and billing arrive in a later release; ask your administrator if you need access to something else.</p></Card>
+          <Card title={t('Your access')}><p className="hint" style={{ margin: 0 }}>{t('Your role (')}{me.roles.map((r) => ROLE_LABEL[r] ?? r).join(', ')}{t(') does not have working screens yet. Reports, audit log and billing arrive in a later release; ask your administrator if you need access to something else.')}</p></Card>
         )}
       </div>
     </>
@@ -85,7 +85,7 @@ function SetupCard({ canImport }: { canImport: boolean }) {
   const ready = items.every((i) => i.done);
   return (
     <Card title={t('Calling setup')} className="stack">
-      {ready ? <Alert tone="success">{t('Setup is complete: agents can register their Softphone and dial.')}</Alert> : <p className="hint" style={{ margin: 0 }}>Agents need the three items below. Providers and DIDs from the Excel import are kept for records but are not used to route calls.</p>}
+      {ready ? <Alert tone="success">{t('Setup is complete: agents can register their Softphone and dial.')}</Alert> : <p className="hint" style={{ margin: 0 }}>{t('Agents need the three items below. Providers and DIDs from the Excel import are kept for records but are not used to route calls.')}</p>}
       <div className="table-wrap"><table><tbody>
         {items.map((i) => (
           <tr key={i.label}>
@@ -153,7 +153,7 @@ function PeopleCard() {
   );
 }
 
-const AGENT_STATE: Record<string, string> = { available: 'Available', ringing: 'Ringing', in_call: 'In call', after_call_work: 'After-call work', break: 'On break', offline: 'Offline' };
+const AGENT_STATE: Record<string, string> = { available: t('Available'), ringing: t('Ringing'), in_call: t('In call'), after_call_work: t('After-call work'), break: t('On break'), offline: t('Offline') };
 
 /** Who is working right now and what they are doing. Refreshes every few seconds. */
 function LiveAgentsCard() {

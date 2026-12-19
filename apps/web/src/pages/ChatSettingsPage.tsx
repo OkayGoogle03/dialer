@@ -5,8 +5,9 @@ import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 import { clock } from '../monitor/levels';
+import { t } from '../i18n';
 
-const DAYS = [{ value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }];
+const DAYS = [{ value: '7', label: t('Last 7 days') }, { value: '30', label: t('Last 30 days') }, { value: '90', label: t('Last 90 days') }];
 const num = (v: string) => (v.trim() === '' ? NaN : Number(v));
 const MAX_DEPTH = 3;
 const blank = (): ChatBotNode => ({ label: '', reply: '', handoff: false, children: [] });
@@ -19,18 +20,18 @@ function BotOptions({ nodes, onChange, depth = 1 }: { nodes: ChatBotNode[]; onCh
     <div className="bot-tree">
       {nodes.map((n, i) => (
         <div key={i} className="bot-node stack">
-          <TextField label={depth === 1 ? 'Option the visitor can pick' : 'Option under it'} value={n.label} maxLength={80} onChange={(e) => set(i, { label: e.target.value })} />
-          <div className="field"><label htmlFor={`bot-r-${depth}-${i}`}>The bot answers</label><textarea id={`bot-r-${depth}-${i}`} rows={2} maxLength={1000} value={n.reply} onChange={(e) => set(i, { reply: e.target.value })} /></div>
-          <label className="choice"><input type="checkbox" checked={n.handoff} onChange={(e) => set(i, { handoff: e.target.checked, children: e.target.checked ? [] : n.children })} /> Then pass the chat to an agent</label>
+          <TextField label={depth === 1 ? t('Option the visitor can pick') : t('Option under it')} value={n.label} maxLength={80} onChange={(e) => set(i, { label: e.target.value })} />
+          <div className="field"><label htmlFor={`bot-r-${depth}-${i}`}>{t('The bot answers')}</label><textarea id={`bot-r-${depth}-${i}`} rows={2} maxLength={1000} value={n.reply} onChange={(e) => set(i, { reply: e.target.value })} /></div>
+          <label className="choice"><input type="checkbox" checked={n.handoff} onChange={(e) => set(i, { handoff: e.target.checked, children: e.target.checked ? [] : n.children })} />{' '}{t('Then pass the chat to an agent')}</label>
           {!n.handoff && depth < MAX_DEPTH && <BotOptions nodes={n.children} depth={depth + 1} onChange={(children) => set(i, { children })} />}
           <div className="row">
-            <Button size="small" variant="secondary" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>Up</Button>
-            <Button size="small" variant="secondary" disabled={i === nodes.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>Down</Button>
-            <Button size="small" variant="danger" onClick={() => onChange(nodes.filter((_, k) => k !== i))}>Remove</Button>
+            <Button size="small" variant="secondary" disabled={i === 0} aria-label={t('Move up')} onClick={() => move(i, -1)}>{t('Up')}</Button>
+            <Button size="small" variant="secondary" disabled={i === nodes.length - 1} aria-label={t('Move down')} onClick={() => move(i, 1)}>{t('Down')}</Button>
+            <Button size="small" variant="danger" onClick={() => onChange(nodes.filter((_, k) => k !== i))}>{t('Remove')}</Button>
           </div>
         </div>
       ))}
-      {nodes.length < 12 && <div className="row"><Button size="small" variant="secondary" onClick={() => onChange([...nodes, blank()])}>{depth === 1 ? 'Add an option' : 'Add an option under this one'}</Button></div>}
+      {nodes.length < 12 && <div className="row"><Button size="small" variant="secondary" onClick={() => onChange([...nodes, blank()])}>{depth === 1 ? t('Add an option') : t('Add an option under this one')}</Button></div>}
     </div>
   );
 }
@@ -74,68 +75,68 @@ export function ChatSettingsPage() {
 
   return (
     <>
-      <PageHeader title="Web Chat" />
-      <Notice>Visitors chat with your agents from a button on your website. The chat runs on this system only: nothing is sent to another service. Agents answer under Calling, Chats. A visitor's name, contact and messages are kept for 90 days.</Notice>
+      <PageHeader title={t('Web Chat')} />
+      <Notice>{t('Visitors chat with your agents from a button on your website. The chat runs on this system only: nothing is sent to another service. Agents answer under Calling, Chats. A visitor\'s name, contact and messages are kept for 90 days.')}</Notice>
       {error && <Alert>{error}</Alert>}
       {saved && <Alert tone="success">{saved}</Alert>}
       {s && (
-        <Card title="Settings" className="stack">
+        <Card title={t('Settings')} className="stack">
           <form className="stack" onSubmit={save} noValidate style={{ maxWidth: 640 }}>
-            <label className="choice"><input type="checkbox" checked={s.enabled} onChange={(e) => setS({ ...s, enabled: e.target.checked })} /> Chat is on</label>
-            <TextField label="Welcome message (when agents are online)" value={s.welcomeMessage} maxLength={300} onChange={(e) => setS({ ...s, welcomeMessage: e.target.value })} />
-            <TextField label="Message when nobody is online (visitors may still leave a message)" value={s.offlineMessage} maxLength={300} onChange={(e) => setS({ ...s, offlineMessage: e.target.value })} />
+            <label className="choice"><input type="checkbox" checked={s.enabled} onChange={(e) => setS({ ...s, enabled: e.target.checked })} />{' '}{t('Chat is on')}</label>
+            <TextField label={t('Welcome message (when agents are online)')} value={s.welcomeMessage} maxLength={300} onChange={(e) => setS({ ...s, welcomeMessage: e.target.value })} />
+            <TextField label={t('Message when nobody is online (visitors may still leave a message)')} value={s.offlineMessage} maxLength={300} onChange={(e) => setS({ ...s, offlineMessage: e.target.value })} />
             <div className="row">
-              <TextField label="Chat hours from" type="time" value={s.hoursStart ?? ''} onChange={(e) => setS({ ...s, hoursStart: e.target.value || null })} />
+              <TextField label={t('Chat hours from')} type="time" value={s.hoursStart ?? ''} onChange={(e) => setS({ ...s, hoursStart: e.target.value || null })} />
               <TextField label="until" type="time" value={s.hoursEnd ?? ''} onChange={(e) => setS({ ...s, hoursEnd: e.target.value || null })} />
             </div>
             <div className="row">
-              <TextField label="First reply within (seconds)" type="number" min={10} max={3600} value={s.firstReplySeconds} onChange={(e) => setS({ ...s, firstReplySeconds: num(e.target.value) })} />
-              <TextField label="Most chats for one agent" type="number" min={1} max={10} value={s.maxChatsPerAgent} onChange={(e) => setS({ ...s, maxChatsPerAgent: num(e.target.value) })} />
+              <TextField label={t('First reply within (seconds)')} type="number" min={10} max={3600} value={s.firstReplySeconds} onChange={(e) => setS({ ...s, firstReplySeconds: num(e.target.value) })} />
+              <TextField label={t('Most chats for one agent')} type="number" min={1} max={10} value={s.maxChatsPerAgent} onChange={(e) => setS({ ...s, maxChatsPerAgent: num(e.target.value) })} />
             </div>
-            <TextField label="Pass a chat back to the queue after (seconds, 0 is off)" type="number" min={0} max={3600} value={s.escalateSeconds} hint="When an agent has not replied within this time, another agent can take the chat. At least 30 seconds." onChange={(e) => setS({ ...s, escalateSeconds: num(e.target.value) })} />
-            <label className="choice"><input type="checkbox" checked={s.botEnabled} onChange={(e) => setS({ ...s, botEnabled: e.target.checked })} /> A bot answers first, from the options below (save the options before switching it on)</label>
-            <div className="row"><Button busy={busy}>Save settings</Button></div>
+            <TextField label={t('Pass a chat back to the queue after (seconds, 0 is off)')} type="number" min={0} max={3600} value={s.escalateSeconds} hint={t('When an agent has not replied within this time, another agent can take the chat. At least 30 seconds.')} onChange={(e) => setS({ ...s, escalateSeconds: num(e.target.value) })} />
+            <label className="choice"><input type="checkbox" checked={s.botEnabled} onChange={(e) => setS({ ...s, botEnabled: e.target.checked })} />{' '}{t('A bot answers first, from the options below (save the options before switching it on)')}</label>
+            <div className="row"><Button busy={busy}>{t('Save settings')}</Button></div>
           </form>
         </Card>
       )}
-      <Card title="Add chat to your website" className="stack">
-        <p className="hint" style={{ margin: 0 }}>Put this line on every page where the chat button should appear, just before the closing body tag.</p>
-        <textarea readOnly rows={2} value={snippet} aria-label="Line for your website" onFocus={(e) => e.currentTarget.select()} />
-        <div className="row"><Button variant="secondary" onClick={() => void navigator.clipboard?.writeText(snippet)}>Copy</Button></div>
+      <Card title={t('Add chat to your website')} className="stack">
+        <p className="hint" style={{ margin: 0 }}>{t('Put this line on every page where the chat button should appear, just before the closing body tag.')}</p>
+        <textarea readOnly rows={2} value={snippet} aria-label={t('Line for your website')} onFocus={(e) => e.currentTarget.select()} />
+        <div className="row"><Button variant="secondary" onClick={() => void navigator.clipboard?.writeText(snippet)}>{t('Copy')}</Button></div>
       </Card>
-      <Card title="Chat bot options" className="stack">
-        <p className="hint" style={{ margin: 0 }}>The bot has no AI. A visitor picks an option, or writes words that match one, and gets the answer you wrote. Visitors can always ask for an agent. You can type the word <b>menu</b> to go back.</p>
+      <Card title={t('Chat bot options')} className="stack">
+        <p className="hint" style={{ margin: 0 }}>{t('The bot has no AI. A visitor picks an option, or writes words that match one, and gets the answer you wrote. Visitors can always ask for an agent. You can type the word')}{' '}<b>menu</b>{' '}{t('to go back.')}</p>
         {bot && <BotOptions nodes={bot} onChange={setBot} />}
-        <div className="row"><Button busy={busy} onClick={() => void saveBot()}>Save options</Button></div>
+        <div className="row"><Button busy={busy} onClick={() => void saveBot()}>{t('Save options')}</Button></div>
       </Card>
-      <Card title="Ready-made replies" className="stack">
+      <Card title={t('Ready-made replies')} className="stack">
         {canned?.map((c, i) => (
           <div key={i} className="stack" style={{ maxWidth: 640 }}>
-            <TextField label="Title" value={c.title} maxLength={60} onChange={(e) => setCanned(canned.map((x, n) => (n === i ? { ...x, title: e.target.value } : x)))} />
-            <div className="field"><label htmlFor={`cn-${i}`}>Reply</label><textarea id={`cn-${i}`} rows={2} maxLength={500} value={c.body} onChange={(e) => setCanned(canned.map((x, n) => (n === i ? { ...x, body: e.target.value } : x)))} /></div>
-            <div className="row"><Button size="small" variant="danger" onClick={() => setCanned(canned.filter((_, n) => n !== i))}>Remove</Button></div>
+            <TextField label={t('Title')} value={c.title} maxLength={60} onChange={(e) => setCanned(canned.map((x, n) => (n === i ? { ...x, title: e.target.value } : x)))} />
+            <div className="field"><label htmlFor={`cn-${i}`}>{t('Reply')}</label><textarea id={`cn-${i}`} rows={2} maxLength={500} value={c.body} onChange={(e) => setCanned(canned.map((x, n) => (n === i ? { ...x, body: e.target.value } : x)))} /></div>
+            <div className="row"><Button size="small" variant="danger" onClick={() => setCanned(canned.filter((_, n) => n !== i))}>{t('Remove')}</Button></div>
           </div>
         ))}
         <div className="row">
-          <Button variant="secondary" disabled={(canned?.length ?? 0) >= 50} onClick={() => setCanned([...(canned ?? []), { title: '', body: '' }])}>Add a reply</Button>
-          <Button busy={busy} onClick={() => void saveCanned()}>Save replies</Button>
+          <Button variant="secondary" disabled={(canned?.length ?? 0) >= 50} onClick={() => setCanned([...(canned ?? []), { title: '', body: '' }])}>{t('Add a reply')}</Button>
+          <Button busy={busy} onClick={() => void saveCanned()}>{t('Save replies')}</Button>
         </div>
       </Card>
-      <Card title="Chat figures" className="stack">
-        <SelectField label="Show" value={days} onChange={(e) => setDays(e.target.value)} options={DAYS} />
+      <Card title={t('Chat figures')} className="stack">
+        <SelectField label={t('Show')} value={days} onChange={(e) => setDays(e.target.value)} options={DAYS} />
         {stats && (
           <>
             <div className="stats">
-              <div className="stat"><div className="hint">Chats</div><div className="stat-value">{stats.chats}</div></div>
-              <div className="stat"><div className="hint">Answered</div><div className="stat-value">{stats.answered}</div></div>
-              <div className="stat off"><div className="hint">Never answered</div><div className="stat-value">{stats.unanswered}</div></div>
-              <div className="stat"><div className="hint">Average first reply</div><div className="stat-value">{stats.averageFirstReplySeconds === null ? '—' : clock(stats.averageFirstReplySeconds)}</div></div>
-              <div className="stat ok"><div className="hint">First reply within {stats.firstReplySeconds}s</div><div className="stat-value">{stats.slaMetPercent === null ? '—' : `${stats.slaMetPercent}%`}</div></div>
-              <div className="stat"><div className="hint">Average rating ({stats.rated} rated)</div><div className="stat-value">{stats.averageRating ?? '—'}</div></div>
-              {stats.escalateSeconds > 0 && <div className="stat off"><div className="hint">Passed back to the queue</div><div className="stat-value">{stats.escalated}</div></div>}
+              <div className="stat"><div className="hint">{t('Chats')}</div><div className="stat-value">{stats.chats}</div></div>
+              <div className="stat"><div className="hint">{t('Answered')}</div><div className="stat-value">{stats.answered}</div></div>
+              <div className="stat off"><div className="hint">{t('Never answered')}</div><div className="stat-value">{stats.unanswered}</div></div>
+              <div className="stat"><div className="hint">{t('Average first reply')}</div><div className="stat-value">{stats.averageFirstReplySeconds === null ? '—' : clock(stats.averageFirstReplySeconds)}</div></div>
+              <div className="stat ok"><div className="hint">{t('First reply within {firstReplySeconds}s', { firstReplySeconds: stats.firstReplySeconds })}</div><div className="stat-value">{stats.slaMetPercent === null ? '—' : `${stats.slaMetPercent}%`}</div></div>
+              <div className="stat"><div className="hint">{t('Average rating ({rated} rated)', { rated: stats.rated })}</div><div className="stat-value">{stats.averageRating ?? '—'}</div></div>
+              {stats.escalateSeconds > 0 && <div className="stat off"><div className="hint">{t('Passed back to the queue')}</div><div className="stat-value">{stats.escalated}</div></div>}
             </div>
             {stats.agents.length > 0 && (
-              <ul className="mon-list">{stats.agents.map((a) => <li key={a.userId}><span>{a.name}<span className="hint"> · {a.averageFirstReplySeconds === null ? 'no reply yet' : `first reply ${clock(a.averageFirstReplySeconds)}`}{a.averageRating ? ` · rated ${a.averageRating}` : ''}</span></span><b>{a.chats}</b></li>)}</ul>
+              <ul className="mon-list">{stats.agents.map((a) => <li key={a.userId}><span>{a.name}<span className="hint"> · {a.averageFirstReplySeconds === null ? t('no reply yet') : t('first reply {n}', { n: clock(a.averageFirstReplySeconds) })}{a.averageRating ? ' · ' + t('rated {averageRating}', { averageRating: a.averageRating }) : ''}</span></span><b>{a.chats}</b></li>)}</ul>
             )}
           </>
         )}

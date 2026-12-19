@@ -12,8 +12,8 @@ import { ExtraNumber, LeadNumbers } from './LeadNumbers';
 import { MAIN_NUMBER, offersNextNumber, pickNextNumber } from './nextNumber';
 import { TranscriptPanel } from '../transcription/TranscriptPanel';
 
-const STATE_LABEL: Record<string, string> = { logged_out: 'Logged out', available: 'Available', ringing: 'Ringing', in_call: 'In call', after_call_work: 'After-call work', break: 'On break', offline: 'Offline' };
-const CALL_LABEL: Record<string, string> = { idle: 'No call', dialing: 'Dialling…', ringing: 'Ringing…', in_call: 'In call', incoming: 'Incoming call' };
+const STATE_LABEL: Record<string, string> = { logged_out: t('Logged out'), available: t('Available'), ringing: t('Ringing'), in_call: t('In call'), after_call_work: t('After-call work'), break: t('On break'), offline: t('Offline') };
+const CALL_LABEL: Record<string, string> = { idle: t('No call'), dialing: t('Dialling…'), ringing: t('Ringing…'), in_call: t('In call'), incoming: t('Incoming call') };
 const tone = (s: string) => (s === 'available' ? 'ok' : s === 'logged_out' || s === 'offline' ? 'off' : undefined);
 const PROGRESSIVE = ['progressive', 'blended'];
 const AUTO_SECONDS = 5;
@@ -104,8 +104,8 @@ export function AgentConsolePage() {
         <div className="row" style={{ alignItems: 'center' }}>
           <strong>{me?.user.displayName}</strong>
           <Badge tone={tone(state)}>{STATE_LABEL[state] ?? state}</Badge>
-          <Badge tone={sp.reg === 'registered' ? 'ok' : 'off'}>{sp.reg === 'registered' ? 'Phone ready' : 'Phone not connected'}</Badge>
-          {agent && <span className="hint">since {new Date(agent.since).toLocaleTimeString()}</span>}
+          <Badge tone={sp.reg === 'registered' ? 'ok' : 'off'}>{sp.reg === 'registered' ? t('Phone ready') : t('Phone not connected')}</Badge>
+          {agent && <span className="hint">{t('since')}{' '}{new Date(agent.since).toLocaleTimeString()}</span>}
         </div>
         <div className="row" style={{ marginTop: 10 }}>
           {state === 'logged_out' || state === 'offline'
@@ -119,17 +119,16 @@ export function AgentConsolePage() {
       </Card>
 
       <div className="row" style={{ margin: '12px 0', alignItems: 'flex-end' }}>
-        <SelectField label={t('Campaign')} value={campaignId} onChange={(e) => setCampaignId(e.target.value)} options={[{ value: '', label: 'Any of mine' }, ...campaigns.map((c) => ({ value: c.id, label: c.name }))]} />
-        <Button busy={busy} disabled={inCall || state === 'break'} onClick={() => fetchNext(false)}>{current ? 'Skip to the next lead' : 'Get the next lead'}</Button>
+        <SelectField label={t('Campaign')} value={campaignId} onChange={(e) => setCampaignId(e.target.value)} options={[{ value: '', label: t('Any of mine') }, ...campaigns.map((c) => ({ value: c.id, label: c.name }))]} />
+        <Button busy={busy} disabled={inCall || state === 'break'} onClick={() => fetchNext(false)}>{current ? t('Skip to the next lead') : t('Get the next lead')}</Button>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> {t('Call the next customer automatically after I save (progressive campaigns)')}</label>
         {current && <span className="hint">{current.reason}</span>}
       </div>
       {countdown !== null && current && (
-        <Alert tone="success">Calling {current.lead.name} in {countdown} seconds. <Button size="small" variant="secondary" onClick={() => setCountdown(null)}>{t('Cancel')}</Button></Alert>
+        <Alert tone="success">{t('Calling')}{' '}{current.lead.name}{' '}{t('in')}{' '}{countdown}{' '}{t('seconds.')}{' '}<Button size="small" variant="secondary" onClick={() => setCountdown(null)}>{t('Cancel')}</Button></Alert>
       )}
       {offer && current && (
-        <Alert tone="success">
-          That number did not work out. The next number for {current.lead.name} is {offer.position}. {offer.phone}{offer.label ? ` (${offer.label})` : ''}.{' '}
+        <Alert tone="success">{t('That number did not work out. The next number for')}{' '}{current.lead.name}{' '}{t('is')}{' '}{offer.position}. {offer.phone}{offer.label ? ` (${offer.label})` : ''}.{' '}
           <Button size="small" disabled={sp.reg !== 'registered' || inCall} onClick={() => { const o = offer; setOffer(null); markTried(o.id); void dialTo(sp, !!me?.maskNumbers, { leadId: current.lead.id, numberId: o.id }, o.phone); }}>{t('Call it')}</Button>{' '}
           <Button size="small" variant="secondary" onClick={() => setOffer(null)}>{t('Not now')}</Button>
         </Alert>
@@ -142,7 +141,7 @@ export function AgentConsolePage() {
           <Customer lead={current.lead} />
           <CallPanel sp={sp} lead={current.lead} onDialed={markTried} />
           <WrapUp key={wrapKey} current={current} inCall={inCall} onSaved={done} onChanged={refreshLead} onError={setError} />
-          {current.campaign?.script && <Card title={`Script: ${current.campaign.name}`}><div style={{ whiteSpace: 'pre-wrap' }}>{current.campaign.script}</div></Card>}
+          {current.campaign?.script && <Card title={t('Script: {name}', { name: current.campaign.name })}><div style={{ whiteSpace: 'pre-wrap' }}>{current.campaign.script}</div></Card>}
           <History lead={current.lead} />
         </div>
       ) : <p className="hint">{t('No lead is open. Choose Get the next lead.')}</p>}
@@ -186,8 +185,8 @@ function CallPanel({ sp, lead, onDialed }: { sp: ReturnType<typeof useSharedSoft
   return (
     <Card title={t('Call')}>
       <dl className="call-details">
-        <div><dt>{t('Status')}</dt><dd><Badge tone={c.state === 'in_call' ? 'ok' : undefined}>{c.held ? 'On hold' : CALL_LABEL[c.state]}</Badge></dd></div>
-        <div><dt>{t('Direction')}</dt><dd>{c.state === 'idle' ? '—' : c.direction === 'in' ? 'Incoming' : 'Outgoing'}</dd></div>
+        <div><dt>{t('Status')}</dt><dd><Badge tone={c.state === 'in_call' ? 'ok' : undefined}>{c.held ? t('On hold') : CALL_LABEL[c.state]}</Badge></dd></div>
+        <div><dt>{t('Direction')}</dt><dd>{c.state === 'idle' ? '—' : c.direction === 'in' ? t('Incoming') : t('Outgoing')}</dd></div>
         <div><dt>{t('Number')}</dt><dd>{c.state === 'idle' ? lead.phone : shown(c.number)}</dd></div>
         <div><dt>{t('Started')}</dt><dd>{c.startedAt ? new Date(c.startedAt).toLocaleTimeString() : '—'}</dd></div>
         <div><dt>{t('Duration')}</dt><dd>{c.state === 'in_call' ? clock(secs) : '—'}</dd></div>
@@ -195,10 +194,10 @@ function CallPanel({ sp, lead, onDialed }: { sp: ReturnType<typeof useSharedSoft
       {sp.error && <Alert>{sp.error}</Alert>}
       {c.note && c.state === 'idle' && <p className="hint">{c.note}</p>}
       <div className="row" style={{ marginTop: 10 }}>
-        {c.state === 'idle' && <Button disabled={!canDial} onClick={() => { onDialed(MAIN_NUMBER); void dialTo(sp, !!me?.maskNumbers, { leadId: lead.id }, lead.phone); }}>Call {lead.phone}</Button>}
+        {c.state === 'idle' && <Button disabled={!canDial} onClick={() => { onDialed(MAIN_NUMBER); void dialTo(sp, !!me?.maskNumbers, { leadId: lead.id }, lead.phone); }}>{t('Call {phone}', { phone: lead.phone })}</Button>}
         {c.state === 'incoming' && <Button onClick={sp.answer}>{t('Answer')}</Button>}
-        {c.state === 'in_call' && <Button variant="secondary" onClick={sp.mute}>{c.muted ? 'Unmute' : 'Mute'}</Button>}
-        {c.state === 'in_call' && <Button variant="secondary" onClick={sp.hold}>{c.held ? 'Resume' : 'Hold'}</Button>}
+        {c.state === 'in_call' && <Button variant="secondary" onClick={sp.mute}>{c.muted ? t('Unmute') : t('Mute')}</Button>}
+        {c.state === 'in_call' && <Button variant="secondary" onClick={sp.hold}>{c.held ? t('Resume') : t('Hold')}</Button>}
         {c.state !== 'idle' && <Button variant="danger" onClick={sp.hangup}>{t('Hang up')}</Button>}
       </div>
       {c.state === 'idle' && <LeadNumbers leadId={lead.id} callDisabled={!canDial} onCall={(n) => { onDialed(n.id); void dialTo(sp, !!me?.maskNumbers, { leadId: lead.id, numberId: n.id }, n.phone); }} />}
@@ -231,9 +230,9 @@ function WrapUp({ current, inCall, onSaved, onChanged, onError }: { current: Nex
 
   return (
     <Card title={t('After the call')}>
-      <SelectField label={t('How did it go?')} value={code} onChange={(e) => setCode(e.target.value)} options={[{ value: '', label: 'Choose…' }, ...current.dispositions.map((d) => ({ value: d.id, label: d.name }))]} />
+      <SelectField label={t('How did it go?')} value={code} onChange={(e) => setCode(e.target.value)} options={[{ value: '', label: t('Choose…') }, ...current.dispositions.map((d) => ({ value: d.id, label: d.name }))]} />
       {chosen?.requiresCallback && <TextField label={t('Call back at *')} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />}
-      {!chosen?.requiresCallback && <TextField label={t('Call back at (optional)')} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} hint="Setting a time schedules a callback" />}
+      {!chosen?.requiresCallback && <TextField label={t('Call back at (optional)')} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} hint={t('Setting a time schedules a callback')} />}
       <TextField label={t('Remarks')} value={remarks} maxLength={1000} onChange={(e) => setRemarks(e.target.value)} />
       <div className="row">
         <Button busy={busy} disabled={inCall} onClick={() => save(false)}>{t('Save')}</Button>
@@ -253,7 +252,7 @@ function History({ lead }: { lead: NextLead['lead'] }) {
     <Card title={t('History with this customer')}>
       {lead.history.length === 0 ? <p className="hint">{t('Nothing yet.')}</p> : (
         <ul className="hint" style={{ margin: 0, paddingLeft: 18 }}>
-          {[...lead.history].reverse().slice(0, 30).map((h) => <li key={h.id}><strong>{new Date(h.createdAt).toLocaleString()}</strong> · {h.userName ?? 'System'} · {h.summary}</li>)}
+          {[...lead.history].reverse().slice(0, 30).map((h) => <li key={h.id}><strong>{new Date(h.createdAt).toLocaleString()}</strong> · {h.userName ?? t('System')} · {h.summary}</li>)}
         </ul>
       )}
     </Card>
@@ -276,12 +275,11 @@ function Inbound({ sp }: { sp: ReturnType<typeof useSharedSoftphone> }) {
   return (
     <>
       {incoming && (
-        <Alert tone="success">
-          Incoming call from <strong>{shown(incoming)}</strong>{caller?.found ? <> — {caller.name} ({statusLabel(caller.status ?? 'new')}{caller.campaignName ? `, ${caller.campaignName}` : ''})</> : ' — not in your leads'}
+        <Alert tone="success">{t('Incoming call from')}{' '}<strong>{shown(incoming)}</strong>{caller?.found ? <> — {caller.name} ({statusLabel(caller.status ?? 'new')}{caller.campaignName ? `, ${caller.campaignName}` : ''})</> : t(' — not in your leads')}
         </Alert>
       )}
       {missed.length > 0 && (
-        <Card title={`Missed calls (${missed.length})`}>
+        <Card title={t('Missed calls ({length})', { length: missed.length })}>
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             {missed.slice(0, 5).map((m) => (
               <li key={m.id}>

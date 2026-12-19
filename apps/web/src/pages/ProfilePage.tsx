@@ -42,7 +42,7 @@ export function ProfilePage() {
       <TwoStepCard />
       <SessionsCard />
       <Card title={t('What you can do')} className="stack">
-        <p className="hint" style={{ margin: 0 }}>{me.permissions.length} permission{me.permissions.length === 1 ? '' : 's'} come with your roles. An administrator changes roles under Administration, Roles.</p>
+        <p className="hint" style={{ margin: 0 }}>{me.permissions.length}{' '}{t('permission')}{me.permissions.length === 1 ? '' : 's'}{' '}{t('come with your roles. An administrator changes roles under Administration, Roles.')}</p>
         <details>
           <summary>{t('Show them')}</summary>
           <ul className="mon-list">{[...me.permissions].sort().map((p) => <li key={p}><span>{words(p)}</span><span className="hint">{p}</span></li>)}</ul>

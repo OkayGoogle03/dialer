@@ -6,9 +6,9 @@ import { api } from '../api/client';
 import { errText, Notice } from '../components/kit';
 
 const MODES = [
-  { value: 'off', label: 'Off: the call server decides' },
-  { value: 'sticky', label: 'Same customer, same number' },
-  { value: 'rotate', label: 'Take turns' },
+  { value: 'off', label: t('Off: the call server decides') },
+  { value: 'sticky', label: t('Same customer, same number') },
+  { value: 'rotate', label: t('Take turns') },
 ];
 
 /** The numbers customers may see when an agent calls them, and how one is chosen for each call. */
