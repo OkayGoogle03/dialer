@@ -8,6 +8,7 @@ import { BrandingPage } from './pages/BrandingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { UsersPage } from './pages/UsersPage';
 import { RolesPage } from './pages/RolesPage';
 import { TeamsPage } from './pages/TeamsPage';
@@ -70,6 +71,7 @@ const app = (
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route element={<RequireAuth><Shell /></RequireAuth>}>
             <Route path="profile" element={<ProfilePage />} />
             <Route path="platform" element={<RequirePlatform><PlatformOverviewPage /></RequirePlatform>} />

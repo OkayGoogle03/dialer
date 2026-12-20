@@ -43,6 +43,12 @@ export interface AppConfig {
   integrations: { allowPrivateTargets: boolean; retryDelayMs: number };
   /** Live call transcription. The key is a secret from the host environment only; without it the feature cannot be used. */
   stt: { apiKey?: string; apiUrl: string };
+  /** This site's public address, used in e-mailed links and as the sign-in return address. Empty = both features stay off. */
+  publicUrl: string;
+  /** Sign in with Google or Microsoft. A provider without its keys is not offered. */
+  oauth: { google?: { clientId: string; clientSecret: string }; microsoft?: { clientId: string; clientSecret: string; tenant: string; companies: string[] }; stubUrl?: string };
+  /** Outgoing mail. Without both values nothing is sent. */
+  mail: { smtpUrl?: string; from?: string };
 }
 
 const DEEPGRAM_HOST = /^https:\/\/api(\.(eu|in|au|us))?\.deepgram\.com$/;
@@ -55,6 +61,16 @@ function sttUrl(value: string | undefined, production: boolean): string {
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const list = (v: string | undefined) => (v ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+/** https only in production: e-mailed links and sign-in returns must not travel unprotected. */
+function publicUrl(value: string | undefined, production: boolean): string {
+  const url = (value ?? '').replace(/\/+$/, '');
+  return /^https:\/\/[^\s/?#]+$/.test(url) || (!production && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)) ? url : '';
+}
 
 function int(name: string, value: string | undefined, def: number, min: number, max: number): number {
   const n = value === undefined || value === '' ? def : Number(value);
@@ -112,6 +128,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     outboxRelayEnabled: env.OUTBOX_RELAY_ENABLED === 'true',
     tenantStatusCacheSeconds: int('TENANT_STATUS_CACHE_SECONDS', env.TENANT_STATUS_CACHE_SECONDS, 15, 0, 300),
     stt: { apiKey: env.DEEPGRAM_API_KEY || undefined, apiUrl: sttUrl(env.DEEPGRAM_API_URL, env.NODE_ENV === 'production') },
+    publicUrl: publicUrl(env.APP_PUBLIC_URL, env.NODE_ENV === 'production'),
+    oauth: {
+      google: env.OAUTH_GOOGLE_CLIENT_ID && env.OAUTH_GOOGLE_CLIENT_SECRET ? { clientId: env.OAUTH_GOOGLE_CLIENT_ID, clientSecret: env.OAUTH_GOOGLE_CLIENT_SECRET } : undefined,
+      // one company directory only (its ID), never "common": there the e-mail claim can be set by any stranger's directory
+      // and only for the companies named: that directory's administrator decides what e-mail its people have
+      microsoft: env.OAUTH_MICROSOFT_CLIENT_ID && env.OAUTH_MICROSOFT_CLIENT_SECRET && GUID.test(env.OAUTH_MICROSOFT_TENANT_ID ?? '') && list(env.OAUTH_MICROSOFT_COMPANIES).length
+        ? { clientId: env.OAUTH_MICROSOFT_CLIENT_ID, clientSecret: env.OAUTH_MICROSOFT_CLIENT_SECRET, tenant: env.OAUTH_MICROSOFT_TENANT_ID!.toLowerCase(), companies: list(env.OAUTH_MICROSOFT_COMPANIES) } : undefined,
+      stubUrl: env.NODE_ENV !== 'production' && /^http:\/\/127\.0\.0\.1:\d+$/.test(env.OAUTH_STUB_URL ?? '') ? env.OAUTH_STUB_URL : undefined,
+    },
+    mail: { smtpUrl: env.SMTP_URL || undefined, from: env.MAIL_FROM || undefined },
     integrations: { allowPrivateTargets: env.WEBHOOK_ALLOW_PRIVATE === 'true' && env.NODE_ENV !== 'production', retryDelayMs: int('WEBHOOK_RETRY_DELAY_MS', env.WEBHOOK_RETRY_DELAY_MS, 1000, 0, 60000) },
   };
 }

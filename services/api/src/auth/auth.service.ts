@@ -241,6 +241,77 @@ export class AuthService {
     if (!ok) throw new UnauthorizedException(NOT_RIGHT);
   }
 
+  /**
+   * Signs in someone whose e-mail address Google or Microsoft has just vouched for. The same rules as after a right password:
+   * an existing active user, the company's address list, two-step login. A password lock-out does not block this way in.
+   */
+  async signInVerified(tenantSlug: string, email: string, provider: string, ctx: RequestContext): Promise<TokenPair | TwoStepChallenge> {
+    const tenant = await this.db.resolveTenant({ slug: tenantSlug });
+    if (!tenant || tenant.status !== 'active') throw new UnauthorizedException(INVALID);
+    const out = await this.db.withTenant(tenant.id, async (tx) => {
+      const [user] = await tx.query<UserRow>(
+        `SELECT id, status FROM users WHERE tenant_id = :tenantId AND email = :email AND deleted_at IS NULL FOR UPDATE`, { email: email.trim().toLowerCase() });
+      if (!user || user.status !== 'active') return null;
+      if (!ipAllowed((await readPolicy(tx)).allowlist, ctx.ip)) {
+        await this.audit.log(tx, { actorUserId: user.id, action: 'auth.login_address_refused', entityType: 'user', entityId: user.id }, ctx);
+        return null;
+      }
+      const [two] = await tx.query(`SELECT 1 AS x FROM user_two_step WHERE tenant_id = :tenantId AND user_id = :id AND confirmed_at IS NOT NULL`, { id: user.id });
+      if (two) return { twoStepRequired: true as const, challenge: this.makeChallenge(tenant.id, user.id) };
+      await tx.execute(`UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND id = :id`, { id: user.id });
+      const tokens = await this.issueTokens(tx, tenant.id, user.id, randomUUID(), ctx);
+      await this.audit.log(tx, { actorUserId: user.id, action: 'auth.login', entityType: 'user', entityId: user.id, metadata: { provider } }, ctx);
+      return tokens;
+    });
+    if (!out) throw new UnauthorizedException(INVALID);
+    return out;
+  }
+
+  /** A one-time link for an active user, or null (no such person, or three already asked for in the past hour). */
+  async createResetLink(tenantSlug: string, email: string, ctx: RequestContext): Promise<{ token: string; email: string } | null> {
+    const tenant = await this.db.resolveTenant({ slug: tenantSlug });
+    if (!tenant || tenant.status !== 'active') return null;
+    return this.db.withTenant(tenant.id, async (tx) => {
+      const address = email.trim().toLowerCase();
+      const [user] = await tx.query<UserRow>(`SELECT id, status FROM users WHERE tenant_id = :tenantId AND email = :email AND deleted_at IS NULL FOR UPDATE`, { email: address });
+      if (!user || user.status !== 'active' || !ipAllowed((await readPolicy(tx)).allowlist, ctx.ip)) return null;
+      const [recent] = await tx.query(`SELECT COUNT(*) AS n FROM password_reset_links WHERE tenant_id = :tenantId AND user_id = :u AND created_at > DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 60 MINUTE)`, { u: user.id });
+      if (Number(recent.n) >= 3) return null;
+      const id = randomUUID();
+      const secret = randomBytes(32).toString('base64url');
+      await tx.execute(`INSERT INTO password_reset_links (id, tenant_id, user_id, token_hash, expires_at) VALUES (:id, :tenantId, :u, :h, DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 30 MINUTE))`,
+        { id, u: user.id, h: sha256(secret) });
+      await this.audit.log(tx, { actorUserId: user.id, action: 'auth.password_link_sent', entityType: 'user', entityId: user.id }, ctx);
+      return { token: `${id}.${secret}`, email: address };
+    });
+  }
+
+  /** Sets the password from an e-mailed link. The link works once; every session ends; two-step login still applies at sign-in. */
+  async resetPasswordWithLink(tenantSlug: string, token: string, next: string, ctx: RequestContext): Promise<void> {
+    const GONE = 'This link is not valid any more. Ask for a new one.';
+    const hash = await hashPassword(next);
+    const [id, secret] = token.split('.');
+    const tenant = await this.db.resolveTenant({ slug: tenantSlug });
+    if (!tenant || tenant.status !== 'active' || !id || !UUID_RE.test(id) || !secret) throw new UnauthorizedException(GONE);
+    const ok = await this.db.withTenant(tenant.id, async (tx) => {
+      const policy = await readPolicy(tx);
+      if (!ipAllowed(policy.allowlist, ctx.ip)) return 'address';
+      const [link] = await tx.query<{ user_id: string; token_hash: string }>(
+        `SELECT user_id, token_hash FROM password_reset_links WHERE tenant_id = :tenantId AND id = :id AND used_at IS NULL AND expires_at > UTC_TIMESTAMP(3) FOR UPDATE`, { id });
+      if (!link || !safeEqualHex(link.token_hash, sha256(secret))) return 'gone';
+      const [user] = await tx.query<UserRow>(`SELECT id, status FROM users WHERE tenant_id = :tenantId AND id = :u AND deleted_at IS NULL FOR UPDATE`, { u: link.user_id });
+      if (!user || user.status !== 'active') return 'gone';
+      assertPasswordRule(policy, next);
+      await tx.execute(`UPDATE password_reset_links SET used_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND user_id = :u AND used_at IS NULL`, { u: user.id });
+      await tx.execute(`UPDATE users SET password_hash = :h, password_changed_at = UTC_TIMESTAMP(3), failed_login_count = 0, locked_until = NULL WHERE tenant_id = :tenantId AND id = :id`, { id: user.id, h: hash });
+      await tx.execute(`UPDATE refresh_tokens SET revoked_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND user_id = :id AND revoked_at IS NULL`, { id: user.id });
+      await this.audit.log(tx, { actorUserId: user.id, action: 'auth.password_reset_with_link', entityType: 'user', entityId: user.id }, ctx);
+      return 'done';
+    });
+    if (ok === 'address') throw new ForbiddenException(ADDRESS_REFUSED);
+    if (ok !== 'done') throw new UnauthorizedException(GONE);
+  }
+
   async refresh(rawToken: string, ctx: RequestContext): Promise<TokenPair> {
     const parsed = parseRefreshToken(rawToken);
     if (!parsed) throw new UnauthorizedException('Invalid refresh token');

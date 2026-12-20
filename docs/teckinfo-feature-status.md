@@ -43,8 +43,8 @@ Where this document says "no AI", the feature is made from word lists and counti
 | CTI and ACD engine | Partly | Softphone through the call server and live call events; no call queues (ACD) |
 | Browser-based interface | Built | |
 | Roles and rights-based login | Built | Roles with permissions, teams |
-| Multi-factor authentication, Google sign-on | Partly | Two-step login with an authenticator app (can be required for everyone), recovery codes. Google sign-on not built: it needs an OAuth client from a Google account |
-| Password reset by the user | Built | Change it on My profile; forgot password with the authenticator code (two-step users); an administrator sets a new one under Users. No e-mail reset link: there is no e-mail service |
+| Multi-factor authentication, Google sign-on | Partly | Two-step login with an authenticator app (can be required for everyone), recovery codes. Google and Microsoft sign-on built, off until an OAuth client is added ([account setup](account-setup.md)) |
+| Password reset by the user | Built | Change it on My profile; forgot password with the authenticator code (two-step users); an administrator sets a new one under Users. An e-mailed reset link is built, off until a mail account is added ([account setup](account-setup.md)) |
 | Agent OS Windows and Linux | Partly | Windows desktop app; any other system through the browser |
 | Unified agent | Partly | Calls and chats on one console; email and social not built |
 | Drag-and-drop flow designer (bots, IVR, email) | Partly | A tree editor for the chat bot's menu; not drag and drop, and not for IVR or e-mail |

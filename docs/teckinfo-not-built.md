@@ -57,13 +57,15 @@ The app is a softphone and a set of screens. Queues, IVR, recording and live con
 
 ## 4. Needs an outside account or money
 
+Sign in with Google or Microsoft, and password reset by e-mail, are now built and wait only for the account values: see
+[account-setup.md](account-setup.md).
+
 | Feature | Why not | How | Required |
 |---|---|---|---|
 | E-mail channel, auto e-mail responder, templates, CC and BCC, attachments, auto-trigger, mailboxes, routing, SLA colours, auto tickets | The app cannot send or read mail by itself. | Connect a mailbox over IMAP and SMTP (or a provider's API), turn each mail into a ticket, answer from the agent console. | A company mail account with credentials, kept as secrets; a sending domain with SPF and DKIM. |
 | SMS (alerts, OTP login, multichannel delivery) | Needs an SMS provider; in India, registered sender IDs and templates. | The Integrations page already has settings and a connection test. Add a sender for the provider and use it for alerts and OTP. | An SMS provider account, registered sender ID and templates (DLT), and money per message. |
 | WhatsApp Business | Needs Meta's approval and a provider. | Receive and send through the WhatsApp Business API and show them as chats. | A Meta business account, an approved number, a provider (or direct access), message charges. |
 | Facebook, Twitter (X) and other social channels | Needs each network's developer account and permission. | Read and reply through each network's API. | Developer accounts and app review for each network. |
-| Google or Microsoft sign-on | Needs an OAuth client. | Add "sign in with Google" and "with Microsoft" next to the password, and match people by e-mail. | An OAuth client from a Google or Microsoft account for this app, with its redirect addresses; the company's choice of who may sign in. |
 | Active Directory | Needs a directory to talk to. | LDAP or SAML sign-in and user sync. | The company's directory server reachable from the app, a service account, and a decision on single sign-on. |
 | Scheduled and e-mailed reports | Needs mail. | Run a saved report on a schedule and mail the file. | The e-mail account above, plus a scheduler (Vercel cron or similar). |
 | Pre-built connectors for CRMs | Each CRM has its own API and each needs an account to test. | One connector at a time (for example Salesforce, Zoho, HubSpot). The signed webhooks and a delivery log exist today. | An account in each CRM and its API credentials, and the list of fields to map. |

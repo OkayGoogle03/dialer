@@ -6,8 +6,20 @@ import { SLUG_RE } from '@dialer/validation';
 import { PasswordInput } from '@dialer/ui';
 import { IDLE_FLAG } from '../components/IdleGuard';
 import { applyBranding, useAuth } from '../auth/AuthContext';
+import { useSignInOptions } from '../auth/signInOptions';
 
 const TENANT_KEY = 'dialer.lastTenant';
+
+/** What Google or Microsoft sign-in left after the # on the way back: a second step to do, or why it did not work. */
+function readReturn(): { challenge: string | null; error: string | null } {
+  const [key, value] = location.hash.slice(1).split('=');
+  if (key === 'two-step' && value) return { challenge: value, error: null };
+  if (key !== 'sso') return { challenge: null, error: null };
+  return {
+    challenge: null,
+    error: value === 'expired' ? t('That sign-in took too long. Try again.') : t('That sign-in did not work. Check the company ID, and that your account here uses the same e-mail address.'),
+  };
+}
 
 function readStoredTenant(): string {
   try { return localStorage.getItem(TENANT_KEY) ?? ''; } catch { return ''; }
@@ -15,14 +27,17 @@ function readStoredTenant(): string {
 
 export function LoginPage() {
   const { login, loginTwoStep } = useAuth();
-  const [challenge, setChallenge] = useState<string | null>(null);
+  const [returned] = useState(readReturn);
+  const [challenge, setChallenge] = useState<string | null>(returned.challenge);
+  const options = useSignInOptions();
+  useEffect(() => { if (location.hash) history.replaceState(history.state, '', location.pathname + location.search); }, []);
   const [code, setCode] = useState('');
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [tenant, setTenant] = useState(params.get('tenant') ?? readStoredTenant());
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(returned.error);
   const [busy, setBusy] = useState(false);
   const [branding, setBranding] = useState<(Branding & { tenantName: string }) | null>(null);
   // signed out for inactivity: said once, on this visit to the page
@@ -57,6 +72,12 @@ export function LoginPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function signInWith(provider: 'google' | 'microsoft') {
+    if (!SLUG_RE.test(tenant)) { setError(t('Enter your company ID first.')); return; }
+    try { localStorage.setItem(TENANT_KEY, tenant); } catch { /* storage unavailable */ }
+    location.assign(`/api/v1/auth/sso/${provider}/start?tenant=${encodeURIComponent(tenant)}`);
   }
 
   async function onCode(e: FormEvent) {
@@ -110,6 +131,8 @@ export function LoginPage() {
         <button className="btn" style={{ width: '100%' }} disabled={busy || !tenant || !email || !password}>
           {busy ? t('Signing in…') : t('Sign in')}
         </button>
+        {options.google && <button type="button" className="btn secondary" style={{ width: '100%', marginTop: 8 }} onClick={() => signInWith('google')}>{t('Sign in with Google')}</button>}
+        {options.microsoft && <button type="button" className="btn secondary" style={{ width: '100%', marginTop: 8 }} onClick={() => signInWith('microsoft')}>{t('Sign in with Microsoft')}</button>}
         <p className="hint" style={{ marginTop: 16 }}><Link to={tenant ? `/forgot-password?tenant=${encodeURIComponent(tenant)}` : '/forgot-password'}>{t('Forgot password?')}</Link></p>
       </form>
     </div>
