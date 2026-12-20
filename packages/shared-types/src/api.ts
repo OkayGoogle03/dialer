@@ -347,3 +347,26 @@ export interface AlertPhraseView { id: string; phrase: string; category: PhraseC
 export interface LiveCallView { callId: string; agentName: string | null; direction: 'received' | 'dialled'; number: string | null; answeredAt: string; measures: TalkMeasures | null; phrases: FlaggedPhrase[] }
 /** What a softphone needs to stream one call's audio for a short while. */
 export interface TranscriptionGrant { provider: string; url: string; protocols: string[]; expiresIn: number; sampleRate: number }
+
+export interface WorkforceWeek {
+  from: string;
+  days: string[];
+  agents: { id: string; name: string; team: string | null }[];
+  shifts: { id: string; userId: string; day: string; start: string; end: string }[];
+}
+export interface WorkforceForecast {
+  from: string;
+  /** weeks of history the figures come from */
+  weeks: number;
+  /** average talk and after-call work, and average chat */
+  callSeconds: number;
+  chatSeconds: number;
+  days: { date: string; hours: { hour: number; calls: number; chats: number; required: number; planned: number }[] }[];
+}
+export interface WorkforceTodayRow {
+  userId: string; name: string; team: string | null; start: string; end: string; state: string;
+  status: 'working' | 'break' | 'away' | 'absent' | 'later' | 'done';
+  lateMinutes: number;
+}
+export interface WorkforceToday { now: string; rows: WorkforceTodayRow[]; unplanned: { userId: string; name: string; state: string }[] }
+export interface WorkforceMyShift { day: string; start: string; end: string }

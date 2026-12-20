@@ -22,6 +22,7 @@ export const MODULES: NavModule[] = [
     { to: '/supervisor', label: 'Supervisor Console', perm: 'calls:monitor' },
     { to: '/wallboard', label: 'Wallboard', perm: 'calls:monitor' },
     { to: '/quality', label: 'Quality', perm: 'transcripts:read_all' },
+    { to: '/workforce', label: 'Workforce', perm: 'calls:monitor' },
   ] },
   { id: 'crm', label: 'CRM', icon: <Contact size={I} />, items: [
     { to: '/leads', label: 'Leads', perm: 'contacts:read' },

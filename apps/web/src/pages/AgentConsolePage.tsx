@@ -9,6 +9,7 @@ import { useSharedSoftphone } from '../softphone/SoftphoneContext';
 import { useShownNumber } from '../lib/mask';
 import { statusLabel } from './LeadDetail';
 import { ExtraNumber, LeadNumbers } from './LeadNumbers';
+import { MyShifts } from './MyShifts';
 import { MAIN_NUMBER, offersNextNumber, pickNextNumber } from './nextNumber';
 import { TranscriptPanel } from '../transcription/TranscriptPanel';
 
@@ -100,6 +101,7 @@ export function AgentConsolePage() {
       <Notice>{t('Your workspace for calling: your state, the next customer, the call, the script, and what happened. Your state follows the call server, so it changes by itself while you are on a call.')}</Notice>
       {error && <Alert>{error}</Alert>}
       {notice && <Alert tone="success">{notice}</Alert>}
+      <MyShifts />
       <Card title={t('You')}>
         <div className="row" style={{ alignItems: 'center' }}>
           <strong>{me?.user.displayName}</strong>

@@ -43,6 +43,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { SecuritySettingsPage } from './pages/SecuritySettingsPage';
 import { QualityPage } from './pages/QualityPage';
 import { SupervisorPage } from './pages/SupervisorPage';
+import { WorkforcePage } from './pages/WorkforcePage';
 import { WallboardPage } from './pages/WallboardPage';
 import { DialogHost } from '@dialer/ui';
 import '@dialer/ui/styles.css';
@@ -103,6 +104,7 @@ const app = (
             <Route path="softphone" element={<RequireAuth perm="calls:make"><SoftphonePage /></RequireAuth>} />
             <Route path="call-history" element={<RequireAuth perm="calls:make"><CallHistoryPage /></RequireAuth>} />
             <Route path="call-history/:id" element={<RequireAuth perm="calls:make"><CallDetailsPage /></RequireAuth>} />
+            <Route path="workforce" element={<RequireAuth perm="calls:monitor"><WorkforcePage /></RequireAuth>} />
             <Route path="supervisor" element={<RequireAuth perm="calls:monitor"><SupervisorPage /></RequireAuth>} />
             <Route path="security-settings" element={<RequireAuth perm="tenant:manage"><SecuritySettingsPage /></RequireAuth>} />
             <Route path="caller-id" element={<RequireAuth perm="tenant:manage"><CallerIdPage /></RequireAuth>} />
