@@ -1302,4 +1302,6 @@ export const hi: Record<string, string> = {
   'Downloading…': 'डाउनलोड हो रहा है…',
   'The guide could not be loaded. Try again.': 'गाइड लोड नहीं हो सकी। फिर कोशिश करें।',
   'Slide': 'स्लाइड',
+  'Zoom in': 'बड़ा करें',
+  'Zoom out': 'छोटा करें',
 };

@@ -23,6 +23,7 @@ export function HelpGuide() {
   const [slide, setSlide] = useState(1);
   const [image, setImage] = useState('');
   const [busy, setBusy] = useState('');
+  const [zoom, setZoom] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => { api.get<Guide[]>('/help/guides').then((g) => setGuides(Array.isArray(g) ? g : [])).catch(() => setGuides([])); }, []);
@@ -69,11 +70,17 @@ export function HelpGuide() {
         {error && <p className="hint" role="alert">{error}</p>}
         {reading && (
           <>
-            {image ? <img src={image} alt={`${t('Slide')} ${slide}`} style={{ width: '100%', height: 'auto' }} /> : <p className="hint">{t('Loading…')}</p>}
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'center' }}>
+            {image ? (
+              // a tap makes the slide larger; then it is moved by scrolling inside the frame
+              <div style={{ overflow: 'auto', maxHeight: '80vh' }}>
+                <img src={image} alt={`${t('Slide')} ${slide}`} onClick={() => setZoom(!zoom)} style={{ display: 'block', width: zoom ? '250%' : '100%', maxWidth: 'none', height: 'auto', cursor: zoom ? 'zoom-out' : 'zoom-in' }} />
+              </div>
+            ) : <p className="hint">{t('Loading…')}</p>}
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' }}>
               <Button disabled={slide <= 1} onClick={() => setSlide(slide - 1)}>{t('Previous')}</Button>
               <span>{slide} / {reading.parts}</span>
               <Button disabled={slide >= reading.parts} onClick={() => setSlide(slide + 1)}>{t('Next')}</Button>
+              <Button onClick={() => setZoom(!zoom)}>{zoom ? t('Zoom out') : t('Zoom in')}</Button>
             </div>
           </>
         )}
