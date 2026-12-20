@@ -23,11 +23,11 @@ export class MailService {
     return !!(this.config.mail.smtpUrl && this.config.mail.from);
   }
 
-  async send(to: string, subject: string, text: string): Promise<void> {
+  async send(to: string, subject: string, text: string, attachments?: { filename: string; content: Buffer; contentType: string }[]): Promise<void> {
     if (!this.enabled) throw new Error('mail is not set up');
     const transport = createTransport(smtpOptions(this.config.mail.smtpUrl!, this.config.nodeEnv === 'production'));
     try {
-      await transport.sendMail({ from: this.config.mail.from, to, subject, text });
+      await transport.sendMail({ from: this.config.mail.from, to, subject, text, attachments });
     } finally {
       transport.close();
     }

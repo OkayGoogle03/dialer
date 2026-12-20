@@ -46,7 +46,7 @@ const API_GRANTS = {
     'caller_import_batches', 'caller_import_records', 'caller_assignments', 'outbound_calls', 'softphone_accounts', 'call_lists', 'call_list_items',
     'dispositions', 'campaigns', 'campaign_agents', 'campaign_teams', 'campaign_dispositions', 'leads', 'lead_history',
     'dnc_numbers', 'dnc_history', 'consents', 'callbacks',
-    'agent_states', 'agent_state_log', 'integrations', 'integration_logs', 'suggested_replies', 'skills', 'user_skills', 'broadcasts', 'qa_criteria', 'qa_evaluations', 'chat_settings', 'chat_canned', 'chat_agents', 'chat_sessions', 'chat_messages', 'user_two_step', 'security_settings', 'chat_bot_nodes', 'chat_files', 'call_csat', 'saved_views', 'saved_reports', 'lead_numbers', 'workflow_rules', 'workflow_notices', 'user_preferences', 'caller_id_settings', 'caller_id_numbers', 'password_reset_links',
+    'agent_states', 'agent_state_log', 'integrations', 'integration_logs', 'suggested_replies', 'skills', 'user_skills', 'broadcasts', 'qa_criteria', 'qa_evaluations', 'chat_settings', 'chat_canned', 'chat_agents', 'chat_sessions', 'chat_messages', 'user_two_step', 'security_settings', 'chat_bot_nodes', 'chat_files', 'call_csat', 'saved_views', 'saved_reports', 'lead_numbers', 'workflow_rules', 'workflow_notices', 'user_preferences', 'caller_id_settings', 'caller_id_numbers', 'password_reset_links', 'report_schedules', 'kb_articles', 'lead_fields',
   ].map((t) => [t, 'SELECT, INSERT, UPDATE, DELETE'])),
 };
 const PLATFORM_OVERRIDES = { audit_logs: 'SELECT, INSERT', schema_migrations: null };

@@ -47,6 +47,8 @@ export interface AppConfig {
   publicUrl: string;
   /** Sign in with Google or Microsoft. A provider without its keys is not offered. */
   oauth: { google?: { clientId: string; clientSecret: string }; microsoft?: { clientId: string; clientSecret: string; tenant: string; companies: string[] }; stubUrl?: string };
+  /** Lets an outside scheduler start the background jobs (e-mailed reports). Without it that address does not exist. */
+  cronSecret?: string;
   /** Outgoing mail. Without both values nothing is sent. */
   mail: { smtpUrl?: string; from?: string };
 }
@@ -137,6 +139,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         ? { clientId: env.OAUTH_MICROSOFT_CLIENT_ID, clientSecret: env.OAUTH_MICROSOFT_CLIENT_SECRET, tenant: env.OAUTH_MICROSOFT_TENANT_ID!.toLowerCase(), companies: list(env.OAUTH_MICROSOFT_COMPANIES) } : undefined,
       stubUrl: env.NODE_ENV !== 'production' && /^http:\/\/127\.0\.0\.1:\d+$/.test(env.OAUTH_STUB_URL ?? '') ? env.OAUTH_STUB_URL : undefined,
     },
+    cronSecret: (env.CRON_SECRET?.length ?? 0) >= 16 ? env.CRON_SECRET : undefined,
     mail: { smtpUrl: env.SMTP_URL || undefined, from: env.MAIL_FROM || undefined },
     integrations: { allowPrivateTargets: env.WEBHOOK_ALLOW_PRIVATE === 'true' && env.NODE_ENV !== 'production', retryDelayMs: int('WEBHOOK_RETRY_DELAY_MS', env.WEBHOOK_RETRY_DELAY_MS, 1000, 0, 60000) },
   };

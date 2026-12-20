@@ -7,6 +7,7 @@ import { errText, Notice } from '../components/kit';
 import { t as tr } from '../i18n';
 import { plural } from '../i18n';
 import { serverText } from '../i18n/serverText';
+import { ReportSchedules } from '../components/ReportSchedules';
 
 interface Col { key: string; label: string; type?: 'text' | 'number' | 'duration' | 'datetime' | 'percent' }
 interface ReportResult { key: string; title: string; from: string; to: string; columns: Col[]; rows: Record<string, unknown>[]; total: number; truncated: boolean }
@@ -165,6 +166,7 @@ export function ReportsPage() {
           </details>
         </Card>
       )}
+      {can('reports:export') && <ReportSchedules reportKey={key} filters={{ campaignId: f.campaignId, userId: f.userId, teamId: f.teamId }} titles={Object.fromEntries((catalog ?? []).map((c) => [c.key, c.title]))} />}
       {designs.length > 0 && (
         <Card title={tr('Designed reports')} className="no-print">
           <ul className="mon-list">
