@@ -161,8 +161,8 @@ export interface WorkflowRuleView {
 export interface LeadFieldView {
   id: string; key: string; label: string; labelHi: string | null; type: "text" | "number" | "date" | "choice"; choices: string[]; sortOrder: number; active: boolean;
 }
-export interface CustomerViewItem { kind: "call" | "chat" | "callback"; id: string; at: string; summary: string }
-/** Calls, chats and callbacks with one customer, gathered for the lead screen. */
+export interface CustomerViewItem { kind: "call" | "chat" | "callback" | "history"; id: string; at: string; summary: string }
+/** Calls, chats, callbacks and lead history of one customer, as one timeline. */
 export interface CustomerView {
   days: number;
   calls: { total: number; answered: number; missedIncoming: number; talkSeconds: number };
@@ -172,6 +172,8 @@ export interface CustomerView {
   lastContact: string | null;
   recent: CustomerViewItem[];
 }
+/** The lead a chat visitor matches, by the number or e-mail they gave; null when none this person may see. */
+export interface ChatCustomer { lead: { id: string; name: string } | null; view: CustomerView | null }
 export interface LeadPage { items: LeadView[]; total: number; page: number; pageSize: number }
 export interface LeadImportResult { total: number; created: number; duplicates: number; invalid: number; errors: { row: number; reason: string }[] }
 

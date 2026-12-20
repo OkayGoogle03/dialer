@@ -1365,4 +1365,8 @@ export const hi: Record<string, string> = {
   'Shifts added: {added}.': 'जोड़ी गई शिफ्ट: {added}।',
   'People and access': 'लोग और पहुँच',
   'Calls and chat': 'कॉल और चैट',
+  'Record': 'रिकॉर्ड',
+  'Show fewer': 'कम दिखाएँ',
+  'Show all ({n})': 'सभी दिखाएँ ({n})',
+  'Known customer: {name}': 'पहचाना हुआ ग्राहक: {name}',
 };

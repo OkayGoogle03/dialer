@@ -123,12 +123,6 @@ export function LeadDetailPanel({ id, manage, campaigns, agents, onChanged, onCl
           <CustomerOverview leadId={lead.id} refresh={lead.history.length} />
           {!archived && <CallOutcome lead={lead} onSaved={changed} onError={setError} />}
           {!archived && <AddNote leadId={lead.id} onSaved={changed} onError={setError} />}
-          <h3 style={{ margin: '16px 0 6px', fontSize: 14 }}>{t('History')}</h3>
-          {lead.history.length === 0 ? <p className="hint">{t('Nothing yet.')}</p> : (
-            <ul className="hint" style={{ margin: 0, paddingLeft: 18 }}>
-              {[...lead.history].reverse().map((h) => <li key={h.id}><strong>{new Date(h.createdAt).toLocaleString()}</strong> · {h.userName ?? t('System')} · {h.summary}</li>)}
-            </ul>
-          )}
         </>
       )}
     </Card>

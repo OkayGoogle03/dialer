@@ -41,7 +41,9 @@ describe('One customer across calls, chats and callbacks (TiDB)', () => {
 
   it('says so when nothing has happened yet', async () => {
     const v = (await api(agent).get(`/leads/${leadId}/overview`).expect(200)).body;
-    expect(v).toMatchObject({ calls: { total: 0 }, chats: { total: 0 }, callbacks: { pending: 0 }, firstContact: null, lastContact: null, recent: [] });
+    expect(v).toMatchObject({ calls: { total: 0 }, chats: { total: 0 }, callbacks: { pending: 0 }, firstContact: null, lastContact: null });
+    // only what was written on the lead so far; none of it counts as contact with the customer
+    expect([...new Set(v.recent.map((i: { kind: string }) => i.kind))]).toEqual(['history']);
   });
 
   it('adds up calls on any number, chats by number or e-mail, and callbacks, and keeps strangers out', async () => {
@@ -74,7 +76,7 @@ describe('One customer across calls, chats and callbacks (TiDB)', () => {
     expect(v.calls.talkSeconds).toBeGreaterThan(0);
     expect(v.chats).toEqual({ total: 2, rated: 1, averageRating: 4 });
     expect(v.callbacks.pending).toBe(1);
-    expect(v.recent.map((i: { kind: string }) => i.kind).sort()).toEqual(['call', 'call', 'call', 'call', 'callback', 'chat', 'chat']);
+    expect(v.recent.map((i: { kind: string }) => i.kind).filter((k: string) => k !== 'history').sort()).toEqual(['call', 'call', 'call', 'call', 'callback', 'chat', 'chat']);
     expect(v.recent[0].kind).toBe('callback'); // planned ahead, so it is first
     expect(new Date(v.firstContact).getTime()).toBeLessThan(new Date(v.lastContact).getTime());
     // no phone numbers in the text, so hiding numbers from agents still holds
@@ -82,6 +84,25 @@ describe('One customer across calls, chats and callbacks (TiDB)', () => {
     const s = (await api(admin).get(`/leads/${strangerId}/overview`).expect(200)).body;
     expect(s.calls.total).toBe(1);
     expect(s.chats.total).toBe(1);
+  });
+
+  it('puts notes on the same timeline, and shows the agent who the chat visitor is', async () => {
+    await api(agent).post(`/leads/${leadId}/notes`, { text: 'Wants the family plan' }).expect(204);
+    const sessionId = randomUUID();
+    const c = await ownerConnection();
+    try {
+      await c.query(
+        `INSERT INTO chat_sessions (id, tenant_id, token_hash, visitor_name, visitor_contact, status, agent_id) VALUES (?, ?, ?, 'Asha', ' +91 98300-00002 ', 'active', ?)`,
+        [sessionId, tenantA, randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, ''), agentId]);
+    } finally { await c.end(); }
+
+    const got = (await api(agent).get(`/leads/by-chat/${sessionId}`).expect(200)).body;
+    expect(got.lead).toEqual({ id: leadId, name: 'Asha Rao' });
+    expect(got.view.chats.total).toBe(3); // the number typed with spaces counts too
+    expect(got.view.recent.some((i: { kind: string; summary: string }) => i.kind === 'history' && i.summary.startsWith('Wants the family plan'))).toBe(true);
+    // not this agent's chat, and not this company's
+    await api(other).get(`/leads/by-chat/${sessionId}`).expect(404);
+    await api(adminB).get(`/leads/by-chat/${sessionId}`).expect(404);
   });
 
   it('shows it only to who can see the lead, and only inside the company', async () => {

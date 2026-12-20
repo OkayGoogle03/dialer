@@ -4,6 +4,8 @@ import { Alert, Badge, Button, Card, PageHeader } from '@dialer/ui';
 import type { ChatInbox, ChatInboxItem, ChatMessageView, ChatThread } from '@dialer/shared-types';
 import { api, saveBlob } from '../api/client';
 import { errText } from '../components/kit';
+import type { ChatCustomer } from '@dialer/shared-types';
+import { CustomerTimeline } from './CustomerOverview';
 
 /** Messages not shown yet. Two requests can overlap and bring the same messages twice. */
 export const addNew = (shown: ChatMessageView[], got: ChatMessageView[]) => { const seen = new Set(shown.map((m) => m.seq)); return [...shown, ...got.filter((m) => !seen.has(m.seq))]; };
@@ -62,6 +64,19 @@ export function ChatsPage() {
         {open && box ? <Conversation key={open} id={open} box={box} onEnded={load} /> : <Card title={t('Conversation')}><p className="hint" style={{ margin: 0 }}>{t('Take a waiting chat, or open one of yours.')}</p></Card>}
       </div>
     </>
+  );
+}
+
+/** Who this visitor already is to the company. Shows nothing when no lead matches, or the person may not see leads. */
+function VisitorHistory({ id }: { id: string }) {
+  const [c, setC] = useState<ChatCustomer | null>(null);
+  useEffect(() => { api.get<ChatCustomer>(`/leads/by-chat/${id}`).then(setC).catch(() => setC(null)); }, [id]);
+  if (!c?.lead || !c.view) return null;
+  return (
+    <details className="chats-customer">
+      <summary>{t('Known customer: {name}', { name: c.lead.name })}</summary>
+      <CustomerTimeline v={c.view} />
+    </details>
   );
 }
 
@@ -124,6 +139,7 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
           {Object.entries(thread.context ?? {}).map(([k, v]) => <span key={k}>{k}: {v}</span>)}
         </p>
       )}
+      <VisitorHistory id={id} />
       {thread?.escalated && <Alert tone="success">{t('This chat was passed back to the queue once because it was not answered in time.')}</Alert>}
       {error && <Alert>{error}</Alert>}
       <div className="chats-log" ref={log} role="log" aria-live="polite">

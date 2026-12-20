@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Forbi
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { LEAD_STATUSES, type LeadDetail, type LeadImportResult, type LeadPage, type LeadStatus, type LeadView } from '@dialer/shared-types';
+import { LEAD_STATUSES, type LeadDetail, type LeadImportResult, type LeadPage, type LeadStatus, type LeadView, type ChatCustomer } from '@dialer/shared-types';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength, ValidateIf, IsObject } from 'class-validator';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
@@ -355,6 +355,23 @@ export class LeadsService {
   }
 
   /** Calls, chats and callbacks with this customer, in one place. */
+  /** For the agent answering a chat: the lead with the number or e-mail the visitor gave, and that customer's timeline. */
+  byChat(actor: AuthUser, sessionId: string): Promise<ChatCustomer> {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      const [chat] = await tx.query(`SELECT visitor_contact, agent_id FROM chat_sessions WHERE tenant_id = :tenantId AND id = :s`, { s: sessionId });
+      if (!chat || (chat.agent_id !== actor.userId && !this.seesAll(actor))) throw new NotFoundException('Chat not found');
+      const contact = String(chat.visitor_contact ?? '').trim().toLowerCase();
+      const phone = normalizeMobile(contact);
+      const match = phone
+        ? 'AND (l.phone = :v OR EXISTS (SELECT 1 FROM lead_numbers n WHERE n.tenant_id = :tenantId AND n.lead_id = l.id AND n.phone = :v))'
+        : contact.includes('@') ? 'AND LOWER(l.email) = :v' : null;
+      const rows = match ? await tx.query(`${LEAD_SQL} ${match} ORDER BY l.updated_at DESC LIMIT 20`, { v: phone ?? contact }) : [];
+      const lead = rows.find((r) => this.seesAll(actor) || r.assigned_user_id === actor.userId);
+      if (!lead) return { lead: null, view: null };
+      return { lead: { id: lead.id as string, name: lead.name as string }, view: await customerView(tx, lead) };
+    });
+  }
+
   overview(actor: AuthUser, id: string) {
     return this.db.withTenant(actor.tenantId, async (tx) => customerView(tx, await this.load(tx, actor, id)));
   }
@@ -442,6 +459,9 @@ export class LeadsController {
 
   @Patch(':id') @RequirePermissions('contacts:read')
   update(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateLeadDto, @ReqContext() ctx: RequestContext) { return this.svc.update(u, id, dto, ctx); }
+
+  @Get('by-chat/:sessionId') @RequirePermissions('contacts:read', 'calls:make')
+  byChat(@CurrentUser() u: AuthUser, @Param('sessionId', ParseUUIDPipe) sessionId: string) { return this.svc.byChat(u, sessionId); }
 
   @Get(':id/overview') @RequirePermissions('contacts:read')
   overview(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.overview(u, id); }
