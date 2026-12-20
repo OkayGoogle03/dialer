@@ -41,7 +41,7 @@ export function WallboardPage() {
       {error && <div className="wall-msg alert" role="alert">{error}</div>}
       {data?.broadcast && <div className="wall-msg" role="status" lang="mul">{data.broadcast.message}</div>}
       <div className="wall-tiles">
-        {tiles.map(([label, value, tone]) => <div key={label} className={`wall-tile${tone ? ` ${tone}` : ''}`}><span>{label}</span><b>{value}</b></div>)}
+        {tiles.map(([label, value, tone]) => <div key={label} className={`wall-tile${tone ? ` ${tone}` : ''}`}><span>{tr(label)}</span><b>{value}</b></div>)}
       </div>
       <div className="wall-body">
         <section aria-label={tr('Agents')}>
