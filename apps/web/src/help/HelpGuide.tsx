@@ -1,0 +1,83 @@
+import { useEffect, useState } from 'react';
+import { Button, Card } from '@dialer/ui';
+import { api, saveBlob } from '../api/client';
+import { language, t } from '../i18n';
+
+interface Guide { lang: 'en' | 'hi'; format: 'pptx' | 'png'; parts: number }
+
+const NAMES = { en: 'English', hi: 'हिन्दी' } as const;
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+const part = async (g: Guide, n: number) => (await api.download('GET', `/help/guides/${g.lang}/${g.format}/${n}`)).blob;
+// a data: address, because the page's content rules do not allow blob: pictures
+const asDataUrl = (b: Blob) => new Promise<string>((done, fail) => {
+  const r = new FileReader();
+  r.onload = () => done(String(r.result));
+  r.onerror = () => fail(r.error);
+  r.readAsDataURL(new Blob([b], { type: 'image/png' }));
+});
+
+/** The user guide kept in the database: read it slide by slide here, or download the PowerPoint file. */
+export function HelpGuide() {
+  const [guides, setGuides] = useState<Guide[]>([]);
+  const [reading, setReading] = useState<Guide | null>(null);
+  const [slide, setSlide] = useState(1);
+  const [image, setImage] = useState('');
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => { api.get<Guide[]>('/help/guides').then((g) => setGuides(Array.isArray(g) ? g : [])).catch(() => setGuides([])); }, []);
+  useEffect(() => {
+    if (!reading) return;
+    let current = true;
+    setImage('');
+    setError('');
+    part(reading, slide).then(asDataUrl).then((u) => { if (current) setImage(u); }).catch(() => { if (current) setError(t('The guide could not be loaded. Try again.')); });
+    return () => { current = false; };
+  }, [reading, slide]);
+
+  async function download(g: Guide) {
+    setBusy(g.lang);
+    setError('');
+    try {
+      const parts: Blob[] = [];
+      for (let n = 1; n <= g.parts; n++) parts.push(await part(g, n));
+      saveBlob(new Blob(parts, { type: PPTX }), `Project-Dialer-User-Guide-${g.lang.toUpperCase()}.pptx`);
+    } catch {
+      setError(t('The guide could not be loaded. Try again.'));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  // the person's own language first
+  const langs = [...new Set(guides.map((g) => g.lang))].sort((a) => (a === language ? -1 : 1));
+  if (!langs.length) return null;
+  return (
+    <Card title={t('User guide')}>
+      <div className="stack">
+        {langs.map((lang) => {
+          const read = guides.find((g) => g.lang === lang && g.format === 'png');
+          const file = guides.find((g) => g.lang === lang && g.format === 'pptx');
+          return (
+            <div key={lang} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+              <b style={{ minWidth: 72 }}>{NAMES[lang]}</b>
+              {read && <Button onClick={() => { setSlide(1); setReading(reading?.lang === lang ? null : read); }}>{reading?.lang === lang ? t('Close') : t('Read')}</Button>}
+              {file && <Button disabled={busy !== ''} onClick={() => void download(file)}>{busy === lang ? t('Downloading…') : t('Download PowerPoint')}</Button>}
+            </div>
+          );
+        })}
+        {error && <p className="hint" role="alert">{error}</p>}
+        {reading && (
+          <>
+            {image ? <img src={image} alt={`${t('Slide')} ${slide}`} style={{ width: '100%', height: 'auto' }} /> : <p className="hint">{t('Loading…')}</p>}
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'center' }}>
+              <Button disabled={slide <= 1} onClick={() => setSlide(slide - 1)}>{t('Previous')}</Button>
+              <span>{slide} / {reading.parts}</span>
+              <Button disabled={slide >= reading.parts} onClick={() => setSlide(slide + 1)}>{t('Next')}</Button>
+            </div>
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}

@@ -1296,4 +1296,10 @@ export const hi: Record<string, string> = {
   'Help': 'सहायता',
   'Search the help': 'सहायता में खोजें',
   'Open this screen': 'यह स्क्रीन खोलें',
+  'User guide': 'उपयोगकर्ता गाइड',
+  'Read': 'पढ़ें',
+  'Download PowerPoint': 'PowerPoint डाउनलोड करें',
+  'Downloading…': 'डाउनलोड हो रहा है…',
+  'The guide could not be loaded. Try again.': 'गाइड लोड नहीं हो सकी। फिर कोशिश करें।',
+  'Slide': 'स्लाइड',
 };

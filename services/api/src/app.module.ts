@@ -8,6 +8,7 @@ import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { ExternalAuthController } from './auth/external';
 import { MailService } from './auth/mail.service';
+import { HelpController } from './help/help';
 import { AuthGuard } from './common/auth/auth.guard';
 import { UserAwareThrottlerGuard } from './common/auth/throttler.guard';
 import { TenantStatusService } from './common/auth/tenant-status.service';
@@ -118,7 +119,7 @@ export function createAppModule(d: AppDeps): DynamicModule {
       JwtModule.register({ secret: d.config.jwtAccessSecret, signOptions: { algorithm: 'HS256', issuer: 'project-dialer' }, verifyOptions: { issuer: 'project-dialer' } }),
       ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 300 }]),
     ],
-    controllers: [HealthController, AuthController, ExternalAuthController, UsersController, TenantsController, RolesController, TeamsController, LeadsController, CampaignsController, DispositionsController, SkillsController, MonitorController, QualityController, ChatController, PublicChatController, TwoStepController, UserTwoStepController, SecurityController, SessionsController, ExtrasController, PreferencesController, CallerIdController, WorkflowRulesController, DncController, ConsentsController, CallbacksController, AgentController, ReportsController, ReportSchedulesController, JobsController, KnowledgeController, LeadFieldsController, IntegrationsController, TranscriptionController, PlatformTranscriptionController, SuggestedRepliesController, PlatformController,
+    controllers: [HealthController, HelpController, AuthController, ExternalAuthController, UsersController, TenantsController, RolesController, TeamsController, LeadsController, CampaignsController, DispositionsController, SkillsController, MonitorController, QualityController, ChatController, PublicChatController, TwoStepController, UserTwoStepController, SecurityController, SessionsController, ExtrasController, PreferencesController, CallerIdController, WorkflowRulesController, DncController, ConsentsController, CallbacksController, AgentController, ReportsController, ReportSchedulesController, JobsController, KnowledgeController, LeadFieldsController, IntegrationsController, TranscriptionController, PlatformTranscriptionController, SuggestedRepliesController, PlatformController,
       ProvidersController, TrunksController, DidsController, ProcessesController, CallServersController, AssignmentsController, CallerImportController, DialerController, SoftphoneController, CallHistoryController, AppInfoController, CallListsController],
     providers: [
       AuditService,
