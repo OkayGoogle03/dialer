@@ -18,7 +18,7 @@ import { IntegrationsService } from '../integrations/integrations';
 import { csvCell, LeadFileError, LeadRow, MAX_LEAD_FILE_BYTES, readLeadFile } from './lead-file';
 import { normalizeMobile } from './phone';
 import { customerView } from './customer-view';
-import { runWorkflowRules } from './workflow-rules';
+import { Outgoing, runWorkflowRules, WorkflowRulesService } from './workflow-rules';
 
 const XLSX_CSV_NOTE = 'Columns: Name, Phone (required); Email, Company, Source, Remarks (optional). .xlsx or .csv, up to 5000 rows.';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -86,7 +86,7 @@ const clean = (s: string | null | undefined) => (s === undefined || s === null ?
 
 @Injectable()
 export class LeadsService {
-  constructor(private readonly db: Database, private readonly audit: AuditService, private readonly dispositions: DispositionsService) {}
+  constructor(private readonly db: Database, private readonly audit: AuditService, private readonly dispositions: DispositionsService, private readonly rules: WorkflowRulesService) {}
 
   /** People without contacts:manage (agents) only ever see and touch the leads given to them. */
   private seesAll = (a: AuthUser) => a.permissions.has('contacts:manage');
@@ -210,8 +210,10 @@ export class LeadsService {
   }
 
   /** What the agent chose after a call: the lead moves to the status the disposition stands for, and it is written to the history. */
-  applyDisposition(actor: AuthUser, id: string, dto: LeadDispositionDto, ctx: RequestContext) {
-    return this.db.withTenant(actor.tenantId, async (tx) => {
+  async applyDisposition(actor: AuthUser, id: string, dto: LeadDispositionDto, ctx: RequestContext) {
+    const outbox: Outgoing[] = [];
+    const saved = await this.db.withTenant(actor.tenantId, async (tx) => {
+      outbox.length = 0;
       const lead = await this.load(tx, actor, id, true);
       const d = await this.dispositions.load(tx, dto.dispositionId);
       if (!d.active) throw new BadRequestException('This disposition is switched off');
@@ -226,10 +228,12 @@ export class LeadsService {
       await countAttempt(tx, id);
       if (dto.nextFollowUpAt) await scheduleCallbackInTx(tx, actor.userId, { id, assigned_user_id: lead.assigned_user_id }, new Date(dto.nextFollowUpAt), clean(dto.remarks)?.slice(0, 300) ?? null);
       await this.note(tx, id, 'disposition', actor.userId, `${d.name}${dto.remarks?.trim() ? `: ${dto.remarks.trim()}` : ''}`, { dispositionId: d.id, campaignId: lead.campaign_id });
-      await runWorkflowRules(tx, actor, { id, assigned_user_id: lead.assigned_user_id }, d.id, !!dto.nextFollowUpAt);
+      await runWorkflowRules(tx, actor, { id, assigned_user_id: lead.assigned_user_id, phone: lead.phone, email: lead.email }, d.id, !!dto.nextFollowUpAt, outbox);
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'lead.disposition', entityType: 'lead', entityId: id, metadata: { code: d.code } }, ctx);
       return toView(await this.load(tx, actor, id), await numberMasker(tx, actor));
     });
+    await this.rules.send(actor.tenantId, outbox);
+    return saved;
   }
 
   setArchived(actor: AuthUser, id: string, archived: boolean, ctx: RequestContext) {

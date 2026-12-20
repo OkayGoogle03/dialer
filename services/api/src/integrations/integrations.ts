@@ -67,7 +67,7 @@ export function cleanConfig(kind: IntegrationKind, raw: Record<string, unknown>,
   if (raw.endpoint !== undefined && String(raw.endpoint).trim()) {
     let e: URL;
     try { e = new URL(String(raw.endpoint)); } catch { throw new BadRequestException('The endpoint must be a full web address'); }
-    if (e.protocol !== 'https:') throw new BadRequestException('The endpoint must start with https://');
+    if (e.protocol !== 'https:' && !(allowHttp && e.protocol === 'http:')) throw new BadRequestException('The endpoint must start with https://');
     out.endpoint = e.toString();
   }
   return out;
@@ -205,6 +205,27 @@ export class IntegrationsService {
     }
     await this.log(tenantId, row.id, event, ok, status, Date.now() - started, message);
     return { ok, message };
+  }
+
+  /**
+   * One text message through the company's SMS connection: a signed-in HTTPS request with {to, message, sender}.
+   * Returns what happened in words that fit after "SMS " on a lead's history.
+   */
+  async sendSms(tenantId: string, to: string, message: string): Promise<string> {
+    const [row] = await this.db.withTenant(tenantId, (tx) => tx.query(`SELECT * FROM integrations WHERE tenant_id = :tenantId AND record_status = 1 AND kind = 'sms' AND status = 'active' ORDER BY name LIMIT 1`));
+    const cfg = row ? (typeof row.config === 'string' ? JSON.parse(row.config) : row.config) : null;
+    if (!cfg?.endpoint) return 'not sent, no SMS connection with a sending address is switched on';
+    const started = Date.now();
+    let status: number | null = null;
+    let fail = '';
+    try {
+      status = await postJson(new URL(String(cfg.endpoint)), {
+        'Content-Type': 'application/json', 'User-Agent': 'Dialer-Sms/1', ...(row.secret_enc ? { Authorization: `Bearer ${this.secrets.decrypt(row.secret_enc)}` } : {}),
+      }, JSON.stringify({ to, message, sender: cfg.username ?? null }), this.config.integrations.allowPrivateTargets);
+    } catch (e) { fail = failText(e); }
+    const ok = status !== null && status >= 200 && status < 300;
+    await this.log(tenantId, row.id as string, 'sms', ok, status, Date.now() - started, ok ? 'Sent' : fail || `The provider answered HTTP ${status}`);
+    return ok ? 'sent' : `not sent (${fail || `HTTP ${status}`})`;
   }
 
   /** Sends an event to every active webhook that asked for it. Never throws and never makes the caller wait: a slow receiver must not slow a call down. */

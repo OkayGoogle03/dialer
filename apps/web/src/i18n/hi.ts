@@ -1259,4 +1259,7 @@ export const hi: Record<string, string> = {
   'On the 1st of each month': 'हर महीने की 1 तारीख़ को',
   'Failed to load the schedules': 'समय-सारणी लोड नहीं हो सकी',
   'Could not change the schedule': 'समय-सारणी बदली नहीं जा सकी',
+  'E-mail the customer': 'ग्राहक को ई-मेल भेजें',
+  'Send the customer an SMS': 'ग्राहक को SMS भेजें',
+  'E-mail needs the mail server to be set up, and SMS needs an SMS connection with a sending address under Integrations. Nothing is sent to a customer who withdrew consent; what happened is written on the lead.': 'ई-मेल के लिए मेल सर्वर सेट होना चाहिए, और SMS के लिए Integrations में भेजने के पते वाला SMS कनेक्शन चाहिए। जिस ग्राहक ने सहमति वापस ली है उसे कुछ नहीं भेजा जाता; जो हुआ वह लीड पर लिखा जाता है।',
 };

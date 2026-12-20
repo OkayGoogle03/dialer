@@ -10,11 +10,14 @@ const ACTIONS = [
   { value: 'callback', label: t('Plan a callback') },
   { value: 'status', label: t('Change the lead\'s status') },
   { value: 'notice', label: t('Tell the supervisors') },
+  { value: 'email', label: t('E-mail the customer') },
+  { value: 'sms', label: t('Send the customer an SMS') },
 ];
 
 const describe = (r: WorkflowRuleView) =>
   r.action === 'callback' ? `Plan a callback in ${r.callbackHours} hour${r.callbackHours === 1 ? '' : 's'}`
-    : r.action === 'status' ? `Change the status to ${statusLabel(r.status ?? '')}` : `Tell the supervisors: ${r.message}`;
+    : r.action === 'status' ? `Change the status to ${statusLabel(r.status ?? '')}`
+      : r.action === 'email' ? `E-mail the customer: ${r.message}` : r.action === 'sms' ? `Send the customer an SMS: ${r.message}` : `Tell the supervisors: ${r.message}`;
 
 /** "When this outcome is saved on a lead, then do this." Made by an administrator; runs by itself after each saved outcome. */
 export function WorkflowRules() {
@@ -45,6 +48,7 @@ export function WorkflowRules() {
     <div className="stack" style={{ marginTop: 20 }}>
       <h3 style={{ margin: 0 }}>{t('Automatic rules')}</h3>
       <Notice>{t('When an agent saves one of these call outcomes on a lead, the rule runs by itself. A callback rule does nothing when the agent already chose a callback time.')}</Notice>
+      {(f.action === 'email' || f.action === 'sms') && <Notice>{t('E-mail needs the mail server to be set up, and SMS needs an SMS connection with a sending address under Integrations. Nothing is sent to a customer who withdrew consent; what happened is written on the lead.')}</Notice>}
       {error && <Alert>{error}</Alert>}
       {rules.length === 0 ? <p className="hint">{t('No rules yet.')}</p> : (
         <ul className="mon-list">
@@ -63,8 +67,8 @@ export function WorkflowRules() {
         <SelectField label={t('Then')} value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })} options={ACTIONS} />
         {f.action === 'callback' && <TextField label={t('Hours until the callback (1 to 168)')} type="number" min={1} max={168} value={f.hours} onChange={(e) => setF({ ...f, hours: e.target.value })} />}
         {f.action === 'status' && <SelectField label={t('New status')} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} options={LEAD_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />}
-        {f.action === 'notice' && <TextField label={t('Message')} value={f.message} maxLength={200} onChange={(e) => setF({ ...f, message: e.target.value })} />}
-        <Button type="submit" disabled={!f.name.trim() || outcomes.length === 0 || (f.action === 'notice' && !f.message.trim())}>{t('Add rule')}</Button>
+        {(f.action === 'notice' || f.action === 'email' || f.action === 'sms') && <TextField label={t('Message')} value={f.message} maxLength={200} onChange={(e) => setF({ ...f, message: e.target.value })} />}
+        <Button type="submit" disabled={!f.name.trim() || outcomes.length === 0 || (['notice', 'email', 'sms'].includes(f.action) && !f.message.trim())}>{t('Add rule')}</Button>
       </form>
     </div>
   );
