@@ -71,6 +71,7 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const last = useRef(0);
+  const lastTyped = useRef(0);
   const log = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
 
@@ -84,6 +85,13 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
   }, [id]);
   useEffect(() => { void poll(); const t = setInterval(poll, 2000); return () => clearInterval(t); }, [poll]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [messages.length]);
+
+  function type(text: string) {
+    setDraft(text);
+    if (!text || Date.now() - lastTyped.current < 3000) return;
+    lastTyped.current = Date.now();
+    api.post(`/chat/sessions/${id}/typing`).catch(() => undefined);
+  }
 
   async function send(e?: FormEvent) {
     e?.preventDefault();
@@ -122,6 +130,7 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
         {messages.map((m) => (m.sender === 'system' ? <p key={m.seq} className="chatw-sys" lang="mul">{m.body}</p>
           : m.file ? <p key={m.seq} className={`chatw-msg ${m.sender === 'agent' ? 'agent' : 'visitor'}`}><button type="button" className="chatw-file" onClick={() => void download(m.file!.id, m.file!.name)}>{t('Attachment:')}{' '}{m.file.name} ({Math.max(1, Math.round(m.file.size / 1024))}{' '}{t('KB)')}</button></p>
           : <p key={m.seq} className={`chatw-msg ${m.sender === 'agent' || m.sender === 'bot' ? 'agent' : 'visitor'}`} lang="mul">{m.body}</p>))}
+        {thread?.typing && <p className="chatw-sys">{t('The visitor is typing…')}</p>}
       </div>
       {closed ? <p className="hint" style={{ margin: 0 }}>{t('This chat has ended.')}</p> : (
         <form className="stack" onSubmit={send}>
@@ -131,7 +140,7 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
               {box.canned.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
             </select>
           )}
-          <textarea rows={3} aria-label={t('Your reply')} maxLength={2000} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
+          <textarea rows={3} aria-label={t('Your reply')} maxLength={2000} value={draft} onChange={(e) => type(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
           <div className="row">
             <Button disabled={!draft.trim()}>{t('Send')}</Button>
             <input ref={picker} type="file" hidden aria-label={t('Choose a file')} onChange={(e) => void attach(e.target.files?.[0])} />

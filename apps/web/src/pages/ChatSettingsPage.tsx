@@ -95,6 +95,8 @@ export function ChatSettingsPage() {
             </div>
             <TextField label={t('Pass a chat back to the queue after (seconds, 0 is off)')} type="number" min={0} max={3600} value={s.escalateSeconds} hint={t('When an agent has not replied within this time, another agent can take the chat. At least 30 seconds.')} onChange={(e) => setS({ ...s, escalateSeconds: num(e.target.value) })} />
             <label className="choice"><input type="checkbox" checked={s.botEnabled} onChange={(e) => setS({ ...s, botEnabled: e.target.checked })} />{' '}{t('A bot answers first, from the options below (save the options before switching it on)')}</label>
+            <TextField label={t('End a silent chat after (minutes)')} type="number" min={5} max={240} value={s.idleMinutes} hint={t('The visitor is warned two minutes before.')} onChange={(e) => setS({ ...s, idleMinutes: num(e.target.value) })} />
+            <label className="choice"><input type="checkbox" checked={s.callbackEnabled} onChange={(e) => setS({ ...s, callbackEnabled: e.target.checked })} />{' '}{t('Visitors can ask to be called. The request appears under Callbacks.')}</label>
             <div className="row"><Button busy={busy}>{t('Save settings')}</Button></div>
           </form>
         </Card>

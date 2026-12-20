@@ -34,6 +34,16 @@
       + '&l=' + encodeURIComponent((navigator.language || '').slice(0, 20)) + (Object.keys(context).length ? '&x=' + encodeURIComponent(JSON.stringify(context)) : '');
     frame.style.display = open ? 'block' : 'none';
     button.textContent = open ? 'Close' : 'Chat';
+    tell();
+  });
+
+  // the chat window is told whether it is on screen, and tells back how many messages arrived while it was not
+  function tell() { if (frame.contentWindow) frame.contentWindow.postMessage({ type: 'dialer-chat:shown', shown: frame.style.display !== 'none' }, origin); }
+  frame.addEventListener('load', tell);
+  window.addEventListener('message', function (e) {
+    if (e.origin !== origin || e.source !== frame.contentWindow || !e.data || e.data.type !== 'dialer-chat:unread') return;
+    var n = Number(e.data.count) || 0;
+    if (frame.style.display === 'none') button.textContent = n > 0 ? 'Chat (' + n + ')' : 'Chat';
   });
 
   document.body.appendChild(frame);

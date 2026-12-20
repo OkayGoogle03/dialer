@@ -628,3 +628,8 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .row:has(> .field):has(> button, > .btn, > label) { align-items: flex-end; }
 .row:has(> .field):has(> button, > .btn, > label) > .field { margin-bottom: 0; }
 .row:has(> .field) > button, .row:has(> .field) > .btn, .row:has(> .field) > label:not(.field), .inline-form > button, .inline-form > .btn, .inline-form > label:not(.field) { min-height: 42px; margin-bottom: 0; }
+
+/* help articles suggested in the website chat */
+.chatw-help details { border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; margin-bottom: 6px; background: var(--surface); }
+.chatw-help summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.chatw-help details p { white-space: pre-wrap; font-size: 13px; margin: 6px 0 0; }

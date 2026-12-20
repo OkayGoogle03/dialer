@@ -13,6 +13,7 @@ const addNew = (shown: ChatMessageView[], got: ChatMessageView[]) => { const see
 
 const BASE = '/api/v1/public/chat';
 const POLL_MS = 2500;
+const TYPING_EVERY_MS = 3000;
 const fileSize = (n: number) => (n < 1024 ? `${n} B` : n < 1_048_576 ? `${Math.round(n / 1024)} KB` : `${(n / 1_048_576).toFixed(1)} MB`);
 const key = (c: string) => `dialer.chat.${c}`;
 
@@ -46,7 +47,7 @@ export function ChatEmbed() {
   const [config, setConfig] = useState<PublicChatConfig | null | 'unavailable'>(null);
   const [saved, setSaved] = useState<Saved | null>(() => readSaved(company));
   const [messages, setMessages] = useState<ChatMessageView[]>([]);
-  const [thread, setThread] = useState<Pick<ChatThread, 'status' | 'agentName' | 'rated' | 'options'> | null>(null);
+  const [thread, setThread] = useState<Pick<ChatThread, 'status' | 'agentName' | 'rated' | 'options' | 'typing' | 'queue' | 'endsInSeconds'> | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,6 +57,14 @@ export function ChatEmbed() {
   const [comment, setComment] = useState('');
   const last = useRef(0);
   const box = useRef<HTMLDivElement>(null);
+  const [calling, setCalling] = useState(false);
+  const [callForm, setCallForm] = useState({ name: '', phone: '', at: '', note: '' });
+  const [callAsked, setCallAsked] = useState(false);
+  const [help, setHelp] = useState<{ title: string; body: string }[]>([]);
+  const lastTyped = useRef(0);
+  // whether the website is showing this window; it says so when the chat button is pressed
+  const [shown, setShown] = useState(true);
+  const seen = useRef(0);
 
   useEffect(() => { document.title = 'Chat'; call<PublicChatConfig>('GET', `/config?c=${encodeURIComponent(company)}`).then(setConfig).catch(() => setConfig('unavailable')); }, [company]);
 
@@ -63,7 +72,7 @@ export function ChatEmbed() {
     if (!saved || document.hidden) return;
     try {
       const t = await call<ChatThread>('GET', `/${saved.id}/messages?c=${encodeURIComponent(company)}&after=${last.current}`, undefined, saved.token);
-      setThread({ status: t.status, agentName: t.agentName, rated: t.rated, options: t.options });
+      setThread({ status: t.status, agentName: t.agentName, rated: t.rated, options: t.options, typing: t.typing, queue: t.queue, endsInSeconds: t.endsInSeconds });
       if (t.messages.length) { last.current = Math.max(last.current, t.messages[t.messages.length - 1].seq); setMessages((m) => addNew(m, t.messages)); }
     } catch (e) {
       if ((e as { status?: number }).status === 404) { writeSaved(company, null); setSaved(null); setMessages([]); last.current = 0; setThread(null); } // an old chat that no longer exists
@@ -75,7 +84,42 @@ export function ChatEmbed() {
     const t = setInterval(poll, POLL_MS);
     return () => clearInterval(t);
   }, [saved, poll]);
-  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [messages.length]);
+  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [messages.length, thread?.typing]);
+
+  useEffect(() => {
+    const hear = (e: MessageEvent) => { if (e.source === window.parent && e.data?.type === 'dialer-chat:shown') setShown(!!e.data.shown); };
+    window.addEventListener('message', hear);
+    return () => window.removeEventListener('message', hear);
+  }, []);
+  // while the window is closed, the button on the website counts what has arrived (only the number leaves this page)
+  useEffect(() => {
+    if (shown) seen.current = last.current;
+    if (window.parent !== window) window.parent.postMessage({ type: 'dialer-chat:unread', count: shown ? 0 : messages.filter((m) => m.seq > seen.current && m.sender !== 'visitor').length }, '*');
+  }, [shown, messages]);
+
+  // suggest help articles while the first message is being written
+  useEffect(() => {
+    if (saved || form.message.trim().length < 3) return setHelp([]);
+    const timer = setTimeout(() => { call<{ title: string; body: string }[]>('GET', `/help?c=${encodeURIComponent(company)}&q=${encodeURIComponent(form.message.slice(0, 200))}`).then(setHelp).catch(() => setHelp([])); }, 600);
+    return () => clearTimeout(timer);
+  }, [form.message, saved, company]);
+
+  function type(text: string) {
+    setDraft(text);
+    if (!saved || thread?.status !== 'active' || !text || Date.now() - lastTyped.current < TYPING_EVERY_MS) return;
+    lastTyped.current = Date.now();
+    call('POST', `/${saved.id}/typing?c=${encodeURIComponent(company)}`, {}, saved.token).catch(() => undefined);
+  }
+
+  async function askForCall(e: FormEvent) {
+    e.preventDefault();
+    if (!callForm.name.trim() || !callForm.phone.trim()) return setError('Please give your name and mobile number.');
+    setBusy(true); setError(null);
+    try {
+      await call('POST', '/callback', { c: company, name: callForm.name, phone: callForm.phone, at: callForm.at ? new Date(callForm.at).toISOString() : undefined, note: callForm.note || undefined });
+      setCallAsked(true);
+    } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+  }
 
   async function start(e: FormEvent) {
     e.preventDefault();
@@ -139,14 +183,39 @@ export function ChatEmbed() {
   return (
     <div className="chatw">
       <header className="chatw-head"><b>{config.company}</b><span>{thread?.agentName ? `with ${thread.agentName}` : config.online ? 'We are online' : 'We are away'}</span></header>
-      {!saved ? (
+      {!saved && calling ? (
+        callAsked ? (
+          <div className="chatw-end">
+            <p className="chatw-note" role="status">Thank you. We have your request and will call you.</p>
+            <button type="button" className="chatw-link" onClick={() => { setCalling(false); setCallAsked(false); }}>Back to chat</button>
+          </div>
+        ) : (
+          <form className="chatw-form" onSubmit={askForCall} noValidate>
+            <p className="chatw-note">Leave your number and we will call you.</p>
+            {error && <p className="chatw-error" role="alert">{error}</p>}
+            <label>Your name<input value={callForm.name} maxLength={100} autoComplete="name" onChange={(e) => setCallForm({ ...callForm, name: e.target.value })} /></label>
+            <label>Mobile number<input value={callForm.phone} maxLength={20} type="tel" autoComplete="tel" onChange={(e) => setCallForm({ ...callForm, phone: e.target.value })} /></label>
+            <label>When (leave empty for as soon as possible)<input type="datetime-local" value={callForm.at} onChange={(e) => setCallForm({ ...callForm, at: e.target.value })} /></label>
+            <label>What is it about? (optional)<input value={callForm.note} maxLength={200} onChange={(e) => setCallForm({ ...callForm, note: e.target.value })} /></label>
+            <button className="chatw-btn" disabled={busy}>{busy ? 'Sending…' : 'Call me'}</button>
+            <button type="button" className="chatw-link" onClick={() => { setCalling(false); setError(null); }}>Back to chat</button>
+          </form>
+        )
+      ) : !saved ? (
         <form className="chatw-form" onSubmit={start} noValidate>
           <p className="chatw-note">{config.online ? config.welcome : config.offlineMessage}</p>
           {error && <p className="chatw-error" role="alert">{error}</p>}
           <label>Your name<input value={form.name} maxLength={100} autoComplete="name" onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label>Email or phone (optional)<input value={form.contact} maxLength={100} autoComplete="email" onChange={(e) => setForm({ ...form, contact: e.target.value })} /></label>
           <label>How can we help?<textarea rows={3} maxLength={2000} value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} /></label>
+          {help.length > 0 && (
+            <div className="chatw-help">
+              <p className="chatw-note">These may answer your question:</p>
+              {help.map((h) => <details key={h.title}><summary>{h.title}</summary><p lang="mul">{h.body}</p></details>)}
+            </div>
+          )}
           <button className="chatw-btn" disabled={busy}>{busy ? 'Starting…' : 'Start chat'}</button>
+          {config.callback && <button type="button" className="chatw-link" onClick={() => { setCalling(true); setError(null); setCallForm((f) => ({ ...f, name: f.name || form.name })); }}>Call me instead</button>}
         </form>
       ) : (
         <>
@@ -156,6 +225,9 @@ export function ChatEmbed() {
               : m.file
                 ? <p key={m.seq} className={`chatw-msg ${m.sender}`}><button type="button" className="chatw-file" onClick={() => void download(m.file!.id, m.file!.name)}>Attachment: {m.file.name} ({fileSize(m.file.size)})</button></p>
                 : <p key={m.seq} className={`chatw-msg ${m.sender === 'bot' ? 'agent' : m.sender}`} lang="mul">{m.body}</p>))}
+            {thread?.typing && <p className="chatw-sys">{thread.agentName ?? 'The agent'} is typing…</p>}
+            {thread?.queue && <p className="chatw-sys">You are number {thread.queue.position} in the queue.{thread.queue.minutes ? ` People have waited about ${thread.queue.minutes} min today.` : ''}</p>}
+            {thread?.endsInSeconds !== undefined && <p className="chatw-sys" role="status">This chat will end soon if you do not reply.</p>}
             {thread?.status === 'bot' && (
               <div className="chatw-options" role="group" aria-label="Options">
                 {thread.options?.map((o) => <button key={o.id} type="button" onClick={() => void choose(o.id)}>{o.label}</button>)}
@@ -180,8 +252,9 @@ export function ChatEmbed() {
             </div>
           ) : (
             <form className="chatw-compose" onSubmit={send}>
-              <textarea rows={2} maxLength={2000} placeholder="Type a message" aria-label="Message" value={draft} onChange={(e) => setDraft(e.target.value)}
+              <textarea rows={2} maxLength={2000} placeholder="Type a message" aria-label="Message" value={draft} onChange={(e) => type(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(e as unknown as FormEvent); } }} />
+              {draft.length > 1500 && <span className="chatw-note">{draft.length} / 2000</span>}
               <button className="chatw-btn" disabled={!draft.trim()}>Send</button>
               <input ref={picker} type="file" hidden aria-label="Choose a file" onChange={(e) => void attach(e.target.files?.[0])} />
               {thread?.status === 'active' && <button type="button" className="chatw-link" onClick={() => picker.current?.click()}>Send a file</button>}

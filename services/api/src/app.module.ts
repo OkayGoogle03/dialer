@@ -42,6 +42,7 @@ import { LeadFieldsController, LeadFieldsService } from './leads/fields';
 import { AgentController, AgentService } from './agent/agent';
 import { ReportsController, ReportsService } from './reports/reports';
 import { JobsController, ReportSchedulesController, ReportSchedulesService } from './reports/schedules';
+import { WebsiteController, WebsiteService } from './chat/website';
 import { IntegrationsController, IntegrationsService } from './integrations/integrations';
 import { PlatformTranscriptionController, TranscriptionController, TranscriptionService } from './transcription/transcription';
 import { SuggestedRepliesController, SuggestedRepliesService } from './transcription/replies';
@@ -119,7 +120,7 @@ export function createAppModule(d: AppDeps): DynamicModule {
       JwtModule.register({ secret: d.config.jwtAccessSecret, signOptions: { algorithm: 'HS256', issuer: 'project-dialer' }, verifyOptions: { issuer: 'project-dialer' } }),
       ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 300 }]),
     ],
-    controllers: [HealthController, HelpController, AuthController, ExternalAuthController, UsersController, TenantsController, RolesController, TeamsController, LeadsController, CampaignsController, DispositionsController, SkillsController, MonitorController, QualityController, ChatController, PublicChatController, TwoStepController, UserTwoStepController, SecurityController, SessionsController, ExtrasController, PreferencesController, CallerIdController, WorkflowRulesController, DncController, ConsentsController, CallbacksController, AgentController, ReportsController, ReportSchedulesController, JobsController, KnowledgeController, LeadFieldsController, IntegrationsController, TranscriptionController, PlatformTranscriptionController, SuggestedRepliesController, PlatformController,
+    controllers: [HealthController, HelpController, AuthController, ExternalAuthController, UsersController, TenantsController, RolesController, TeamsController, LeadsController, CampaignsController, DispositionsController, SkillsController, MonitorController, QualityController, ChatController, PublicChatController, WebsiteController, TwoStepController, UserTwoStepController, SecurityController, SessionsController, ExtrasController, PreferencesController, CallerIdController, WorkflowRulesController, DncController, ConsentsController, CallbacksController, AgentController, ReportsController, ReportSchedulesController, JobsController, KnowledgeController, LeadFieldsController, IntegrationsController, TranscriptionController, PlatformTranscriptionController, SuggestedRepliesController, PlatformController,
       ProvidersController, TrunksController, DidsController, ProcessesController, CallServersController, AssignmentsController, CallerImportController, DialerController, SoftphoneController, CallHistoryController, AppInfoController, CallListsController],
     providers: [
       AuditService,
@@ -148,6 +149,7 @@ export function createAppModule(d: AppDeps): DynamicModule {
       CallbacksService,
       AgentService, ReportsService,
       ReportSchedulesService,
+      WebsiteService,
       KnowledgeService,
       LeadFieldsService,
       IntegrationsService,

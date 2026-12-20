@@ -238,10 +238,14 @@ export interface ChatSettings {
   escalateSeconds: number;
   /** a menu-driven bot answers first and hands over to an agent when asked */
   botEnabled: boolean;
+  /** visitors can ask to be called instead of chatting */
+  callbackEnabled: boolean;
+  /** a chat where nothing is said for this long is ended */
+  idleMinutes: number;
 }
 export interface ChatBotNode { label: string; reply: string; handoff: boolean; children: ChatBotNode[] }
 export interface ChatCanned { id: string; title: string; body: string }
-export type PublicChatConfig = { enabled: false } | { enabled: true; online: boolean; company: string; welcome: string; offlineMessage: string };
+export type PublicChatConfig = { enabled: false } | { enabled: true; online: boolean; company: string; welcome: string; offlineMessage: string; callback: boolean };
 export interface ChatMessageView { seq: number; sender: "visitor" | "agent" | "system" | "bot"; body: string; at: string; file?: { id: string; name: string; size: number } }
 export interface ChatThread {
   status: "bot" | "waiting" | "active" | "closed";
@@ -250,6 +254,12 @@ export interface ChatThread {
   options?: { id: string; label: string }[];
   rated: boolean;
   messages: ChatMessageView[];
+  /** the other side pressed a key a few seconds ago */
+  typing?: boolean;
+  /** the visitor's view while waiting: place in the queue and how long people have waited today */
+  queue?: { position: number; minutes: number | null };
+  /** the visitor's view: set when a silent chat is about to be ended */
+  endsInSeconds?: number;
   /** only in the agent's view */
   visitorName?: string;
   pageUrl?: string | null;

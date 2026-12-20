@@ -36,7 +36,7 @@ export function CallbacksPage() {
   return (
     <>
       <PageHeader title={t('Callbacks')} />
-      <Notice>{t('Calls a customer asked for later. They are made when an agent picks a call outcome that needs a callback time. Overdue ones are marked.')}</Notice>
+      <Notice>{t('Calls a customer asked for later. They are made when an agent picks a call outcome that needs a callback time, or when a website visitor asks to be called. Overdue ones are marked.')}</Notice>
       {data && data.due > 0 && status === 'pending' && <Alert>{data.due}{' '}{t('callback')}{data.due === 1 ? t(' is') : t('s are')}{' '}{t('due now or overdue.')}</Alert>}
       {error && <Alert>{error}</Alert>}
       <form className="inline-form" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 12 }}>

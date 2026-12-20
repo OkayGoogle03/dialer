@@ -20,7 +20,8 @@ const ONLINE_SECONDS = 20; // an agent counts as online this long after their in
 const MAX_WAITING = 200;
 const KEEP_DAYS = 90;
 const WAITING_TIMEOUT_HOURS = 6;
-const IDLE_MINUTES = 60;
+const TYPING_SECONDS = 6; // "is typing" is shown this long after the last key
+const WARN_SECONDS = 120; // the visitor is told this long before a silent chat ends
 const num = (v: unknown) => Number(v ?? 0);
 const clean = (s: string) => s.normalize('NFC').replace(/\r\n/g, '\n').trim();
 /** A message with something in it; spaces and blank lines alone are not a message. */
@@ -61,6 +62,8 @@ export class SettingsDto {
   @ApiProperty() @IsInt() @Min(1) @Max(10) maxChatsPerAgent: number;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(3600) escalateSeconds?: number;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() botEnabled?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() callbackEnabled?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(5) @Max(240) idleMinutes?: number;
 }
 export class BotNodeDto {
   @ApiProperty() @IsString() @Length(1, 80) label: string;
@@ -76,7 +79,7 @@ export class CannedItemDto {
 export class CannedDto { @ApiProperty({ type: [CannedItemDto] }) @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CannedItemDto) items: CannedItemDto[] }
 
 const DEFAULTS: ChatSettings = {
-  enabled: false, welcomeMessage: 'Hello! How can we help you?', hoursStart: null, hoursEnd: null, firstReplySeconds: 60, maxChatsPerAgent: 3, escalateSeconds: 0, botEnabled: false,
+  enabled: false, welcomeMessage: 'Hello! How can we help you?', hoursStart: null, hoursEnd: null, firstReplySeconds: 60, maxChatsPerAgent: 3, escalateSeconds: 0, botEnabled: false, callbackEnabled: false, idleMinutes: 60,
   offlineMessage: 'We are not online right now. Leave your message and we will reply here as soon as we are back.',
 };
 
@@ -94,7 +97,7 @@ export class ChatService {
     const [r] = await tx.query(`SELECT * FROM chat_settings WHERE tenant_id = :tenantId`);
     return !r ? DEFAULTS : {
       enabled: !!r.enabled, welcomeMessage: r.welcome_message, offlineMessage: r.offline_message, hoursStart: r.hours_start ?? null, hoursEnd: r.hours_end ?? null,
-      firstReplySeconds: num(r.first_reply_seconds), maxChatsPerAgent: num(r.max_chats_per_agent), escalateSeconds: num(r.escalate_seconds), botEnabled: !!r.bot_enabled,
+      firstReplySeconds: num(r.first_reply_seconds), maxChatsPerAgent: num(r.max_chats_per_agent), escalateSeconds: num(r.escalate_seconds), botEnabled: !!r.bot_enabled, callbackEnabled: !!r.callback_enabled, idleMinutes: num(r.idle_minutes),
     };
   }
 
@@ -109,14 +112,16 @@ export class ChatService {
       const escalateSeconds = dto.escalateSeconds ?? before.escalateSeconds;
       const botEnabled = dto.botEnabled ?? before.botEnabled;
       if (botEnabled && !(await this.botRows(tx)).length) throw new BadRequestException('Add the bot\'s options first, then switch it on');
+      const callbackEnabled = dto.callbackEnabled ?? before.callbackEnabled;
+      const idleMinutes = dto.idleMinutes ?? before.idleMinutes;
       await tx.execute(
-        `INSERT INTO chat_settings (tenant_id, enabled, welcome_message, offline_message, hours_start, hours_end, first_reply_seconds, max_chats_per_agent, escalate_seconds, bot_enabled)
-         VALUES (:tenantId, :e, :w, :o, :hs, :he, :f, :m, :es, :bo)
+        `INSERT INTO chat_settings (tenant_id, enabled, welcome_message, offline_message, hours_start, hours_end, first_reply_seconds, max_chats_per_agent, escalate_seconds, bot_enabled, callback_enabled, idle_minutes)
+         VALUES (:tenantId, :e, :w, :o, :hs, :he, :f, :m, :es, :bo, :cb, :im)
          ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), welcome_message = VALUES(welcome_message), offline_message = VALUES(offline_message), hours_start = VALUES(hours_start),
            hours_end = VALUES(hours_end), first_reply_seconds = VALUES(first_reply_seconds), max_chats_per_agent = VALUES(max_chats_per_agent),
-           escalate_seconds = VALUES(escalate_seconds), bot_enabled = VALUES(bot_enabled)`,
-        { e: dto.enabled ? 1 : 0, w: clean(dto.welcomeMessage), o: clean(dto.offlineMessage), hs: dto.hoursStart, he: dto.hoursEnd, f: dto.firstReplySeconds, m: dto.maxChatsPerAgent, es: escalateSeconds, bo: botEnabled ? 1 : 0 });
-      await this.audit.log(tx, { actorUserId: actor.userId, action: 'chat.settings_saved', entityType: 'chat', entityId: actor.tenantId, metadata: { enabled: dto.enabled, bot: botEnabled, escalateSeconds } }, ctx);
+           escalate_seconds = VALUES(escalate_seconds), bot_enabled = VALUES(bot_enabled), callback_enabled = VALUES(callback_enabled), idle_minutes = VALUES(idle_minutes)`,
+        { e: dto.enabled ? 1 : 0, w: clean(dto.welcomeMessage), o: clean(dto.offlineMessage), hs: dto.hoursStart, he: dto.hoursEnd, f: dto.firstReplySeconds, m: dto.maxChatsPerAgent, es: escalateSeconds, bo: botEnabled ? 1 : 0, cb: callbackEnabled ? 1 : 0, im: idleMinutes });
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'chat.settings_saved', entityType: 'chat', entityId: actor.tenantId, metadata: { enabled: dto.enabled, bot: botEnabled, escalateSeconds, callbackEnabled, idleMinutes } }, ctx);
       return this.settings(tx);
     });
   }
@@ -261,7 +266,7 @@ export class ChatService {
     const t = await this.tenantOf(slug);
     return this.db.withTenant(t.id, async (tx) => {
       const s = await this.settings(tx);
-      return s.enabled ? { enabled: true, online: await this.online(tx, s), company: t.name, welcome: s.welcomeMessage, offlineMessage: s.offlineMessage } : { enabled: false };
+      return s.enabled ? { enabled: true, online: await this.online(tx, s), company: t.name, welcome: s.welcomeMessage, offlineMessage: s.offlineMessage, callback: s.callbackEnabled } : { enabled: false };
     });
   }
 
@@ -328,6 +333,8 @@ export class ChatService {
     return this.db.withTenant(t.id, async (tx) => {
       const s = await this.mine(tx, id, token);
       return { status: s.status, agentName: s.agent_name ?? null, rated: s.rating !== null, messages: await this.messages(tx, id, after),
+        ...(s.status === 'active' ? { typing: await this.typingNow(tx, id, 'agent'), ...(await this.endsSoon(tx, s)) } : {}),
+        ...(s.status === 'waiting' ? { queue: await this.queue(tx, s) } : {}),
         ...(s.status === 'bot' ? { options: (await this.options(tx, (s.bot_node as string) ?? null)).map((o) => ({ id: o.id, label: o.label })) } : {}) };
     });
   }
@@ -339,9 +346,51 @@ export class ChatService {
       if (s.status === 'closed') throw new ConflictException('This chat has ended');
       const text = textOf(dto.body);
       await this.add(tx, id, 'visitor', null, text);
-      await tx.execute(`UPDATE chat_sessions SET last_visitor_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND id = :id`, { id });
+      await tx.execute(`UPDATE chat_sessions SET last_visitor_at = UTC_TIMESTAMP(3), visitor_typing_at = NULL WHERE tenant_id = :tenantId AND id = :id`, { id });
       if (s.status === 'bot') await this.botHear(tx, id, (s.bot_node as string) ?? null, text, false);
     });
+  }
+
+  async visitorTyping(slug: string, id: string, token: string | undefined): Promise<void> {
+    const t = await this.tenantOf(slug);
+    await this.db.withTenant(t.id, async (tx) => {
+      await this.mine(tx, id, token);
+      await tx.execute(`UPDATE chat_sessions SET visitor_typing_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND id = :id AND status = 'active'`, { id });
+    });
+  }
+
+  agentTyping(actor: AuthUser, id: string): Promise<void> {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      await this.owned(tx, actor, id, true);
+      await tx.execute(`UPDATE chat_sessions SET agent_typing_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND id = :id AND status = 'active'`, { id });
+    });
+  }
+
+  /** Whether the other side pressed a key a few seconds ago. The database's clock is used for both ends. */
+  private async typingNow(tx: SqlRunner, id: string, who: 'visitor' | 'agent'): Promise<boolean> {
+    const [r] = await tx.query(`SELECT ${who}_typing_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${TYPING_SECONDS} SECOND) AS typing FROM chat_sessions WHERE tenant_id = :tenantId AND id = :id`, { id });
+    return !!num(r?.typing);
+  }
+
+  /** Seconds left before a chat where the agent spoke last and nothing more was said is ended, once that is close. */
+  private async endsSoon(tx: SqlRunner, s: Row): Promise<{ endsInSeconds?: number }> {
+    const agent = s.last_agent_at as Date | null;
+    const visitor = (s.last_visitor_at ?? s.created_at) as Date;
+    if (!agent || agent <= visitor) return {};
+    const { idleMinutes } = await this.settings(tx);
+    // counted on the database's clock, the same one that stamped the message
+    const [r] = await tx.query(`SELECT TIMESTAMPDIFF(SECOND, last_agent_at, UTC_TIMESTAMP(3)) AS quiet FROM chat_sessions WHERE tenant_id = :tenantId AND id = :id`, { id: s.id });
+    const left = idleMinutes * 60 - num(r.quiet);
+    return left <= WARN_SECONDS ? { endsInSeconds: Math.max(0, left) } : {};
+  }
+
+  /** The visitor's place in the queue, and how long people answered in the last day had waited. */
+  private async queue(tx: SqlRunner, s: Row): Promise<{ position: number; minutes: number | null }> {
+    const [p] = await tx.query(`SELECT COUNT(*) AS n FROM chat_sessions WHERE tenant_id = :tenantId AND status = 'waiting' AND created_at <= :c`, { c: s.created_at });
+    const [w] = await tx.query(
+      `SELECT AVG(TIMESTAMPDIFF(SECOND, created_at, assigned_at)) AS s FROM chat_sessions
+        WHERE tenant_id = :tenantId AND assigned_at IS NOT NULL AND created_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 24 HOUR)`);
+    return { position: Math.max(1, num(p.n)), minutes: w.s === null || w.s === undefined ? null : Math.max(1, Math.ceil(num(w.s) / 60)) };
   }
 
   /** A file in a chat. Only the kinds in chat-extras are taken, and each is checked inside, not just by its name. */
@@ -419,7 +468,7 @@ export class ChatService {
       await tx.execute(`INSERT INTO chat_agents (tenant_id, user_id, last_seen_at) VALUES (:tenantId, :u, UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE last_seen_at = UTC_TIMESTAMP(3)`, { u: actor.userId });
       await tx.execute(`UPDATE chat_sessions SET status = 'closed', closed_at = UTC_TIMESTAMP(3), closed_by = 'timeout' WHERE tenant_id = :tenantId AND status IN ('waiting', 'bot') AND created_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${WAITING_TIMEOUT_HOURS} HOUR)`);
       await tx.execute(`UPDATE chat_sessions SET status = 'closed', closed_at = UTC_TIMESTAMP(3), closed_by = 'timeout'
-        WHERE tenant_id = :tenantId AND status = 'active' AND GREATEST(COALESCE(last_visitor_at, created_at), COALESCE(last_agent_at, created_at)) < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${IDLE_MINUTES} MINUTE)`);
+        WHERE tenant_id = :tenantId AND status = 'active' AND GREATEST(COALESCE(last_visitor_at, created_at), COALESCE(last_agent_at, created_at)) < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${Number(s.idleMinutes) || 60} MINUTE)`);
       if (s.enabled && s.escalateSeconds > 0) await this.escalate(tx, s.escalateSeconds);
       if (s.enabled) await this.autoAssign(tx, actor.userId, s.maxChatsPerAgent);
 
@@ -493,7 +542,7 @@ export class ChatService {
   agentRead(actor: AuthUser, id: string, after: number): Promise<ChatThread> {
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const s = await this.owned(tx, actor, id, false);
-      return { status: s.status, agentName: s.agent_name ?? null, rated: s.rating !== null, visitorName: s.visitor_name, pageUrl: s.page_url ?? null, visitorContact: s.visitor_contact ?? null, rating: s.rating === null ? null : num(s.rating), messages: await this.messages(tx, id, after),
+      return { typing: s.status === 'active' && (await this.typingNow(tx, id, 'visitor')), status: s.status, agentName: s.agent_name ?? null, rated: s.rating !== null, visitorName: s.visitor_name, pageUrl: s.page_url ?? null, visitorContact: s.visitor_contact ?? null, rating: s.rating === null ? null : num(s.rating), messages: await this.messages(tx, id, after),
         pageTitle: s.page_title ?? null, referrer: s.referrer ?? null, language: s.visitor_language ?? null, context: s.site_context ? (JSON.parse(s.site_context as string) as Record<string, string>) : {}, escalated: !!s.escalated_at };
     });
   }
@@ -503,7 +552,7 @@ export class ChatService {
       const s = await this.owned(tx, actor, id, true);
       if (s.status !== 'active') throw new ConflictException('This chat has ended');
       await this.add(tx, id, 'agent', actor.userId, textOf(dto.body));
-      await tx.execute(`UPDATE chat_sessions SET last_agent_at = UTC_TIMESTAMP(3), first_reply_at = COALESCE(first_reply_at, UTC_TIMESTAMP(3)) WHERE tenant_id = :tenantId AND id = :id`, { id });
+      await tx.execute(`UPDATE chat_sessions SET agent_typing_at = NULL, last_agent_at = UTC_TIMESTAMP(3), first_reply_at = COALESCE(first_reply_at, UTC_TIMESTAMP(3)) WHERE tenant_id = :tenantId AND id = :id`, { id });
     });
   }
 
@@ -564,6 +613,11 @@ export class PublicChatController {
     return this.svc.visitorSend(c.toLowerCase(), id, token, dto);
   }
 
+  @Public() @Post(':id/typing') @HttpCode(204) @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  typing(@Param('id', ParseUUIDPipe) id: string, @Query('c') c = '', @Headers('x-chat-token') token?: string) {
+    return this.svc.visitorTyping(c.toLowerCase(), id, token);
+  }
+
   @Public() @Post(':id/choose') @HttpCode(204) @Throttle({ default: { limit: 40, ttl: 60_000 } })
   choose(@Param('id', ParseUUIDPipe) id: string, @Query('c') c = '', @Body() dto: ChooseDto, @Headers('x-chat-token') token?: string) {
     return this.svc.visitorChoose(c.toLowerCase(), id, token, dto.nodeId);
@@ -608,6 +662,9 @@ export class ChatController {
 
   @Post('sessions/:id/messages') @HttpCode(204) @RequirePermissions('calls:make')
   send(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: MessageDto) { return this.svc.agentSend(u, id, dto); }
+
+  @Post('sessions/:id/typing') @HttpCode(204) @Throttle({ default: { limit: 90, ttl: 60_000 } }) @RequirePermissions('calls:make')
+  typing(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.svc.agentTyping(u, id); }
 
   @Post('sessions/:id/files') @HttpCode(204) @Throttle({ default: { limit: 20, ttl: 60_000 } }) @RequirePermissions('calls:make')
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_FILE_BYTES + 1, files: 1, fields: 2, parts: 4 } }))
