@@ -55,8 +55,12 @@ function SideBar({ modules, pathname, search }: { modules: NavModule[]; pathname
   const at = whereAmI(modules, pathname, search);
   const [open, setOpen] = useState<string | null>(at.module?.id ?? null);
   useEffect(() => { if (at.module) setOpen(at.module.id); }, [at.module?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Closing to icons hides the screen lists, so the bar gets shorter and the browser moves it back up. Put it back where it was.
+  const kept = useRef(0);
   return (
-    <nav className="rail" aria-label={t('Main')}>
+    <nav className="rail" aria-label={t('Main')}
+      onScroll={(e) => { if (e.currentTarget.matches(':hover')) kept.current = e.currentTarget.scrollTop; }}
+      onMouseEnter={(e) => { e.currentTarget.scrollTop = kept.current; }}>
       {modules.map((m) => {
         if (m.items.length === 1) {
           const only = m.items[0];
