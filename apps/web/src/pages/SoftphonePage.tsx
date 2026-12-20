@@ -75,8 +75,8 @@ export function SoftphonePage() {
     return (
       <>
         <PageHeader title={t('Softphone')} />
-        <Notice>{t('You do not have a SIP account yet. Ask your administrator to add one for you (Call Servers → SIP tab), with the call server and SIP ID to register.')}</Notice>
         {sp.error && <Alert>{sp.error}</Alert>}
+        <div className="empty">{t('You do not have a SIP account yet. Ask your administrator to add one for you (Call Servers → SIP tab), with the call server and SIP ID to register.')}</div>
       </>
     );
   }

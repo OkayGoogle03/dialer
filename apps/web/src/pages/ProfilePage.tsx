@@ -16,11 +16,11 @@ export function ProfilePage() {
   const { save } = usePreferences();
   if (!me) return null;
   const rows: [string, string][] = [
-    ['Name', me.user.displayName],
-    ['Email', me.user.email],
-    ['Status', words(me.user.status)],
-    ...(me.isPlatformAdmin ? [['Account', 'Platform administrator'] as [string, string]] : [['Company', me.tenant.name] as [string, string], ['Company ID', me.tenant.slug] as [string, string]]),
-    ['Roles', me.roles.length ? me.roles.map(words).join(', ') : 'None'],
+    [t('Name'), me.user.displayName],
+    [t('Email'), me.user.email],
+    [t('Status'), words(me.user.status)],
+    ...(me.isPlatformAdmin ? [[t('Account'), t('Platform administrator')] as [string, string]] : [[t('Company'), me.tenant.name] as [string, string], [t('Company ID'), me.tenant.slug] as [string, string]]),
+    [t('Roles'), me.roles.length ? me.roles.map(words).join(', ') : 'None'],
   ];
   return (
     <>

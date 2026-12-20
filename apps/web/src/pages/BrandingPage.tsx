@@ -50,7 +50,7 @@ export function BrandingPage() {
   return (
     <>
       <h1>{t('Branding')}</h1>
-      <form className="card" style={{ maxWidth: 520 }} onSubmit={save}>
+      <form className="card form-grid" onSubmit={save}>
         {msg && <div className={msg.ok ? 'success' : 'error'} role="status">{msg.text}</div>}
         <div className="field"><label htmlFor="pn">{t('Product name')}</label><input id="pn" value={b.productName} onChange={(e) => setB({ ...b, productName: e.target.value })} /></div>
         <div className="field">

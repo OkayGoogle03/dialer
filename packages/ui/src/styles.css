@@ -129,7 +129,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--brand-primary)
 .rail .lbl { font-size: 13.5px; font-weight: 600; opacity: 0; transform: translateX(-6px); transition: opacity .18s, transform .18s; }
 .rail:hover .lbl, .rail:has(:focus-visible) .lbl { opacity: 1; transform: none; transition-delay: .06s; }
 
-.main { min-width: 0; padding: 4px 0 90px; overflow-x: visible; }
+.main { min-width: 0; padding: 4px 0 0; overflow-x: visible; display: flex; flex-direction: column; }
 .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-6); }
 
 .dock { display: none; }
@@ -265,7 +265,24 @@ input[type='file']::file-selector-button { font: inherit; font-weight: 600; marg
 
 /* ---------- spacing between stacked blocks: any card that follows another block gets a gap (grid / flex parents use their own gap) */
 .card:not(:first-child) { margin-top: var(--space-4); }
-.stack > .card, .dash > .card, .dash-main > .card, .dash-two > .card, .sp-grid > .card, .grid > .card, .row > .card { margin-top: 0; }
+.stack > .card, .dash > .card, .dash-main > .card, .dash-two > .card, .sp-grid > .card, .grid > .card, .row > .card, .mon-two > .card { margin-top: 0; }
+
+/* ---------- a page fills the screen: its last block stretches to the bottom instead of leaving an empty band */
+.page { flex: 1 0 auto; display: flex; flex-direction: column; }
+.page > * { flex: none; }
+.page > :last-child, .page > .stack:last-child > :last-child { flex: 1 0 auto; }
+.page > .stack:last-child { display: flex; flex-direction: column; }
+.page > .btn, .page > button, .page > a.btn { align-self: flex-start; }
+.page > .empty:last-child { display: grid; place-content: center; margin: 0; background: var(--surface); border-radius: 18px; box-shadow: var(--shadow-inset); }
+.page > button:last-child { flex: none; }
+
+/* ---------- forms that span the page lay their fields out in columns */
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); column-gap: var(--space-4); align-content: start; align-items: start; }
+.form-grid > h2, .form-grid > .error, .form-grid > .success { grid-column: 1 / -1; }
+.form-grid > .btn { grid-column: 1 / -1; justify-self: start; }
+
+input[type='color'] { flex: none; width: 52px; height: 42px; padding: 4px; cursor: pointer; }
+.row-actions { min-width: 340px; }
 .card.sp-list { margin-top: var(--space-6); }
 * + .dash { margin-top: var(--space-4); }
 .list-bar > .inline-form { flex: 1 1 600px; flex-wrap: nowrap; } .list-chart { flex: none; } @media (max-width: 760px) { .list-bar > .inline-form { flex-wrap: wrap; } }
@@ -444,7 +461,7 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .mon-state.lvl-warn, .mon-time.lvl-warn { color: #a85a08; }
 .mon-state.lvl-alert, .mon-time.lvl-alert { color: #b3332a; }
 .mon-time { font-variant-numeric: tabular-nums; }
-.mon-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-3); }
+.mon-two { margin-top: var(--space-4); display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-3); }
 .mon-list { list-style: none; margin: 0; padding: 0; }
 .mon-list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
 .mon-list li + li { border-top: 1px solid var(--border); }

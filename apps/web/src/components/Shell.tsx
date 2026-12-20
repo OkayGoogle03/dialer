@@ -120,7 +120,7 @@ export function Shell() {
       <SideBar modules={modules} pathname={loc.pathname} search={loc.search} />
       <main className="main">
         {!platform && can('calls:make') && <BroadcastBanner />}
-        <motion.div key={loc.pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: 'easeOut' }}>
+        <motion.div key={loc.pathname} className="page" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: 'easeOut' }}>
           <Outlet />
         </motion.div>
       </main>

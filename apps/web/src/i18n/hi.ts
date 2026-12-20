@@ -1238,4 +1238,6 @@ export const hi: Record<string, string> = {
   "Sending…": "भेजा जा रहा है…",
   "E-mail me a link": "मुझे लिंक ई-मेल करें",
   "Use the code from my authenticator app instead": "इसके बजाय मेरे ऑथेंटिकेटर ऐप का कोड इस्तेमाल करें",
+  "Account": "खाता",
+  "Platform administrator": "प्लेटफ़ॉर्म प्रशासक",
 };

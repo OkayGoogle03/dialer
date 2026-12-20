@@ -144,7 +144,7 @@ export function AgentConsolePage() {
           {current.campaign?.script && <Card title={t('Script: {name}', { name: current.campaign.name })}><div style={{ whiteSpace: 'pre-wrap' }}>{current.campaign.script}</div></Card>}
           <History lead={current.lead} />
         </div>
-      ) : <p className="hint">{t('No lead is open. Choose Get the next lead.')}</p>}
+      ) : <div className="empty">{t('No lead is open. Choose Get the next lead.')}</div>}
     </>
   );
 }

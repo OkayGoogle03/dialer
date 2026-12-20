@@ -67,7 +67,7 @@ export function UsersPage() {
       </div>
       {error && <div className="error" role="alert">{error}</div>}
       {!page ? <div className="empty">{t('Loading…')}</div> : page.items.length === 0 ? <div className="empty">{t('No users found.')}</div> : (
-        <table>
+        <div className="table-wrap"><table>
           <thead><tr><th>{t('Name')}</th><th>{t('Email')}</th><th>{t('Roles')}</th><th>{t('Status')}</th><th>{t('Last login')}</th>{can('users:manage') && <th />}</tr></thead>
           <tbody>
             {page.items.map((u) => (
@@ -78,12 +78,12 @@ export function UsersPage() {
                 <td><span className={`badge ${u.status === 'active' ? 'ok' : 'off'}`}>{u.status}</span></td>
                 <td>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : '—'}</td>
                 {can('users:manage') && (
-                  <td>{u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setRolesOf(u); window.scrollTo({ top: 0 }); }}>{t('Edit role')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setPasswordOf(u); window.scrollTo({ top: 0 }); }}>{t('Set password')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => void signOutEverywhere(u)}>{t('Sign out everywhere')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => toggleStatus(u)}>{u.status === 'active' ? t('Disable') : t('Enable')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => resetTwoStep(u)}>{t('Reset two-step')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => removeUser(u)}>{t('Delete')}</button>}</td>
+                  <td><div className="row row-actions">{u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setRolesOf(u); window.scrollTo({ top: 0 }); }}>{t('Edit role')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setPasswordOf(u); window.scrollTo({ top: 0 }); }}>{t('Set password')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => void signOutEverywhere(u)}>{t('Sign out everywhere')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => toggleStatus(u)}>{u.status === 'active' ? t('Disable') : t('Enable')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => resetTwoStep(u)}>{t('Reset two-step')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => removeUser(u)}>{t('Delete')}</button>}</div></td>
                 )}
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </>
   );
@@ -104,7 +104,7 @@ function SetPasswordForm({ user, onClose }: { user: UserView; onClose: () => voi
     try { await api.post(`/users/${user.id}/password`, { password }); setDone(true); } catch (e) { setError(e instanceof ApiError ? e.message : t('Could not set it')); } finally { setBusy(false); }
   }
   return (
-    <form className="card" style={{ marginBottom: 24, maxWidth: 480 }} onSubmit={submit}>
+    <form className="card form-grid" style={{ marginBottom: 24 }} onSubmit={submit}>
       <h2>{t('New password for {displayName}', { displayName: user.displayName })}</h2>
       {done ? (
         <>
@@ -191,7 +191,7 @@ function CreateUserForm({ roles, onCreated }: { roles: RoleView[]; onCreated: ()
   }
 
   return (
-    <form className="card" style={{ marginBottom: 24, maxWidth: 480 }} onSubmit={submit}>
+    <form className="card form-grid" style={{ marginBottom: 24 }} onSubmit={submit}>
       <h2>{t('New user')}</h2>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="field"><label htmlFor="nu-name">{t('Display name')}</label><input id="nu-name" required value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} /></div>
