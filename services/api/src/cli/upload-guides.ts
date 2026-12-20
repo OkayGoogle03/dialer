@@ -22,7 +22,7 @@ async function main() {
   const pptx: Buffer[] = [];
   for (let at = 0; at < file.length; at += PART_BYTES) pptx.push(file.subarray(at, at + PART_BYTES));
   const dir = resolve(values.slides);
-  const slides = readdirSync(dir).filter((f) => /^slide-\d+\.png$/i.test(f)).sort().map((f) => readFileSync(join(dir, f)));
+  const slides = readdirSync(dir).filter((f) => /^slide-\d+\.png$/i.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((f) => readFileSync(join(dir, f)));
   if (!slides.length) throw new Error(`no slide-NN.png files in ${dir}`);
 
   const config = loadConfig(mergeFileConfig());
