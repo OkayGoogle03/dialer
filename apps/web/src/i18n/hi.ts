@@ -1277,4 +1277,7 @@ export const hi: Record<string, string> = {
   '"{name}" is removed for everyone.': '"{name}" सभी के लिए हटा दिया जाएगा।',
   'Could not load the articles': 'लेख लोड नहीं हो सके',
   'Could not save the article': 'लेख सेव नहीं हो सका',
+  'Last outcome': 'पिछला नतीजा',
+  'ago': 'पहले',
+  '{n} outcomes today': 'आज {n} नतीजे',
 };

@@ -41,6 +41,16 @@ export class MonitorService {
         `SELECT user_id, direction, from_number, to_number, started_at, answered_at FROM call_sessions
           WHERE tenant_id = :tenantId AND ended_at IS NULL AND status IN ('ringing', 'answered') AND started_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 6 HOUR) AND user_id IS NOT NULL
           ORDER BY started_at`);
+      // what each agent chose after their calls today, newest first
+      const chosen = await tx.query(
+        `SELECT h.user_id, d.name, h.created_at, h.campaign_id FROM lead_history h JOIN dispositions d ON d.tenant_id = :tenantId AND d.id = h.disposition_id
+          WHERE h.tenant_id = :tenantId AND h.kind = 'disposition' AND h.created_at >= :from ORDER BY h.created_at DESC, h.id DESC LIMIT 5000`, { from });
+      const lastOutcome = new Map<string, { name: string; at: string }>();
+      const campaignDone = new Map<string, number>();
+      for (const r of chosen) {
+        if (r.user_id && !lastOutcome.has(r.user_id as string)) lastOutcome.set(r.user_id as string, { name: r.name as string, at: (r.created_at as Date).toISOString() });
+        if (r.campaign_id) campaignDone.set(r.campaign_id as string, (campaignDone.get(r.campaign_id as string) ?? 0) + 1);
+      }
       const byUser = new Map(today.map((r) => [r.user_id as string, r]));
       const onCall = new Map(live.map((r) => [r.user_id as string, r]));
       const agents: MonitorAgent[] = staff.map((r) => {
@@ -48,6 +58,7 @@ export class MonitorService {
         const c = onCall.get(r.user_id as string);
         return {
           userId: r.user_id as string, displayName: r.display_name as string, teamName: (r.team_name as string) ?? null, state: r.state, since: r.since.toISOString(),
+          lastOutcome: lastOutcome.get(r.user_id as string) ?? null,
           callsToday: num(t?.calls), answeredToday: num(t?.answered), talkSecondsToday: num(t?.talk),
           onCall: c ? { direction: c.direction === 'inbound' ? 'inbound' : 'outbound', number: ((c.direction === 'inbound' ? c.from_number : c.to_number) as string) ?? '', since: (c.answered_at ?? c.started_at).toISOString() } : null,
         };
@@ -61,7 +72,7 @@ export class MonitorService {
         `SELECT d.name, COUNT(*) AS n FROM lead_history h JOIN dispositions d ON d.tenant_id = :tenantId AND d.id = h.disposition_id
           WHERE h.tenant_id = :tenantId AND h.kind = 'disposition' AND h.created_at >= :from GROUP BY d.id, d.name ORDER BY n DESC, d.name LIMIT 12`, { from }))
         .map((r) => ({ name: r.name as string, count: num(r.n) }));
-      const campaigns = await this.campaigns(tx);
+      const campaigns = (await this.campaigns(tx)).map((c) => ({ ...c, outcomesToday: campaignDone.get(c.id) ?? 0 }));
       const byState: Record<string, number> = {};
       for (const a of agents) byState[a.state] = (byState[a.state] ?? 0) + 1;
       return {
@@ -73,7 +84,7 @@ export class MonitorService {
   }
 
   /** One figure set for each running campaign, worked out in two queries however many campaigns there are. */
-  private async campaigns(tx: SqlRunner): Promise<MonitorOverview['campaigns']> {
+  private async campaigns(tx: SqlRunner): Promise<Omit<MonitorOverview['campaigns'][number], 'outcomesToday'>[]> {
     const rows = await tx.query(
       `SELECT c.id, c.name,
               COALESCE(SUM(l.status IN (${OPEN_SQL}) AND d.id IS NULL AND ${RULES_ALLOW}), 0) AS callable,

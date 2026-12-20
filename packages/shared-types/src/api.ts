@@ -283,6 +283,8 @@ export interface MonitorAgent extends AgentLiveView {
   talkSecondsToday: number;
   /** the call the agent is on or ringing for now */
   onCall: { direction: "inbound" | "outbound"; number: string; since: string } | null;
+  /** the outcome this agent chose last today */
+  lastOutcome: { name: string; at: string } | null;
 }
 export interface MonitorOverview {
   now: string;
@@ -291,7 +293,7 @@ export interface MonitorOverview {
   totals: { callsToday: number; answeredToday: number; missedToday: number; avgTalkSeconds: number; activeCalls: number };
   /** call outcomes recorded today, the most used first */
   outcomes: { name: string; count: number }[];
-  campaigns: { id: string; name: string; callable: number; waiting: number; unassigned: number; callbacksWaiting: number }[];
+  campaigns: { id: string; name: string; callable: number; waiting: number; unassigned: number; callbacksWaiting: number; outcomesToday: number }[];
   broadcast: BroadcastView | null;
 }
 export interface NextLead { lead: LeadDetail; campaign: { id: string; name: string; type: CampaignType; script: string | null } | null; dispositions: DispositionView[]; reason: string }

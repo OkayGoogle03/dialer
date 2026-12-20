@@ -79,6 +79,7 @@ export function SupervisorPage() {
             { key: 's', header: tr('State'), render: (a) => <span className={`mon-state lvl-${levelOf(a.state, since(a), limits)}`}>{STATE_LABEL[a.state] ?? a.state}</span> },
             { key: 't', header: tr('For'), render: (a) => <span className={`mon-time lvl-${levelOf(a.state, since(a), limits)}`}>{clock(since(a))}</span> },
             { key: 'c', header: tr('Call'), render: (a) => (a.onCall ? <span lang="mul">{a.onCall.direction === 'inbound' ? tr('From') : tr('To')} {a.onCall.number}</span> : <span className="hint">—</span>) },
+            { key: 'o', header: tr('Last outcome'), render: (a) => (a.lastOutcome ? <>{a.lastOutcome.name}<div className="hint">{clock(secondsSince(a.lastOutcome.at, now, skew))} {tr('ago')}</div></> : <span className="hint">—</span>) },
             { key: 'd', header: tr('Calls today'), render: (a) => `${a.callsToday} (${a.answeredToday} answered)` },
             { key: 'k', header: tr('Talk time'), render: (a) => clock(a.talkSecondsToday) },
           ]}
@@ -107,7 +108,7 @@ export function SupervisorPage() {
         <Card title={tr('Running campaigns')} className="stack">
           {!data ? <p className="hint">{tr('Loading…')}</p> : data.campaigns.length === 0 ? <p className="hint" style={{ margin: 0 }}>{tr('No campaign is running.')}</p> : (
             <ul className="mon-list">{data.campaigns.map((c) => (
-              <li key={c.id}><span>{c.name}<span className="hint">{tr('· {unassigned} not yet given out · {callbacksWaiting} callbacks · {waiting} waiting', { unassigned: c.unassigned, callbacksWaiting: c.callbacksWaiting, waiting: c.waiting })}</span></span><b>{c.callable}</b></li>
+              <li key={c.id}><span>{c.name}<span className="hint"> · {tr('{n} outcomes today', { n: c.outcomesToday })}</span><span className="hint">{tr('· {unassigned} not yet given out · {callbacksWaiting} callbacks · {waiting} waiting', { unassigned: c.unassigned, callbacksWaiting: c.callbacksWaiting, waiting: c.waiting })}</span></span><b>{c.callable}</b></li>
             ))}</ul>
           )}
           <p className="hint" style={{ marginBottom: 0 }}>{tr('The number is how many leads can be called now.')}</p>

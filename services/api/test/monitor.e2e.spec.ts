@@ -70,7 +70,8 @@ describe('Supervisor overview and broadcast messages (TiDB)', () => {
     await api(agent).post(`/leads/${lead.id}/disposition`, { dispositionId: noAnswer }).expect(200);
     const o = (await api(admin).get('/monitor/overview').expect(200)).body;
     expect(o.outcomes).toEqual([{ name: 'No Answer', count: 1 }]);
-    expect(o.campaigns).toEqual([{ id: campaign.id, name: 'Floor test', callable: 2, waiting: 0, unassigned: 1, callbacksWaiting: 0 }]);
+    expect(o.agents.map((a: { lastOutcome: { name: string } | null }) => a.lastOutcome?.name).filter(Boolean).every((n: string) => n === 'No Answer')).toBe(true);
+    expect(o.campaigns).toEqual([{ id: campaign.id, name: 'Floor test', callable: 2, waiting: 0, unassigned: 1, callbacksWaiting: 0, outcomesToday: 1 }]);
   });
 
   it('sends a message every agent can read, until it is cleared, and keeps companies apart', async () => {
