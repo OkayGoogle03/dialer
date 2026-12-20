@@ -1,12 +1,12 @@
 # Teckinfo "ID Cloud" brochure: what the Dialer has
 
-Checked on 18 December 2026 against the brochure "Teckinfo Omni Channel Presentation" and against the code and the live site. The brochure describes a full contact-centre product; this app is a smaller one built on a browser softphone and a company's own call server (PBX).
+Checked on 18 December 2026 against the brochure "Teckinfo Omni Channel Presentation" and against the code and the live site; rows brought up to date on 20 December 2026. The brochure describes a full contact-centre product; this app is a smaller one built on a browser softphone and a company's own call server (PBX).
 
 - **Built**: works in the app and is tested.
 - **Partly**: a smaller version exists; the note says what is missing.
 - **Not built**: and why. The reasons are one of four: it needs the call server configured (queues, IVR, recording); it needs an outside account or money (email, WhatsApp, social, SMS); it was ruled out (AI voice bots, AI replies); or it is infrastructure and certification, not software.
 
-For every item still missing, why, how it could be built and what it needs, see `docs/teckinfo-not-built.md` (updated 19 December 2026, after a second round of building).
+For every item still missing, why, how it could be built and what it needs, see `docs/teckinfo-not-built.md`.
 
 Where this document says "no AI", the feature is made from word lists and counting, so it can miss a way of saying something.
 
@@ -51,10 +51,10 @@ Where this document says "no AI", the feature is made from word lists and counti
 | SIP softphone, WebRTC | Built | In the browser and in the Windows app |
 | Secure RTP with TLS | Partly | Depends on the call server being set up for it |
 | G.729 codec | Not built | Licence |
-| Email, SMS, WhatsApp, social media | Not built | Outside accounts and cost |
+| Email, SMS, WhatsApp, social media | Partly | E-mail and SMS can be sent by call-outcome rules and reports can be e-mailed, both off until the accounts are added; no mailbox or two-way SMS; WhatsApp and social media not built |
 | Video on chat | Not built | |
 | Voice and screen recording, on-demand recording, formats | Not built | Needs the call server to record; none is set up |
-| Multi-language CRM designer | Not built | |
+| Multi-language CRM designer | Partly | A company's own lead fields (text, number, date, list) with a Hindi name; no screen or layout designer |
 | Active Directory integration | Not built | |
 | Redundancy and high availability | Not built | |
 
@@ -67,10 +67,10 @@ Not built: deterministic and Gen-AI voice bots; deterministic and LLM email resp
 | Item | Status | Note |
 |---|---|---|
 | Guidance in real time: ready answers on screen | Built | Suggested Replies, in English, Hindi or Hinglish, with the lines to say after checking; ready-made sets for bank, insurance and online shop |
-| Knowledge base integration | Partly | The company's own replies; no document library |
+| Knowledge base integration | Partly | The company's own replies and text articles agents can search; no PDF or file upload |
 | Sentiment analysis, alerts | Partly | Alert phrases during the call; customer mood after, from word lists |
 | Natural language understanding | Not built | Matches words, not meaning |
-| Automated workflow | Partly | Rules an administrator makes: when an outcome is saved on a lead, plan a callback, change the status, or tell the supervisors in the app. No messages to customers, no rules on other events, no chains of rules |
+| Automated workflow | Partly | Rules an administrator makes: when an outcome is saved on a lead, plan a callback, change the status, tell the supervisors, or e-mail or text the customer (not if they withdrew consent; off until the accounts are added). No rules on other events, no chains of rules |
 | Auto call summarization | Built | Customer summary and Agent summary, no AI |
 | Customer data insights | Built | On every lead: calls (any of its numbers), chats (by number or e-mail) and callbacks with figures and a recent list, last 365 days; plus caller lookup and lead history. Customers not yet leads are not covered |
 
@@ -94,7 +94,7 @@ Not built: deterministic and Gen-AI voice bots; deterministic and LLM email resp
 | Customer information pop-up | Built | Caller lookup when a call comes in |
 | Options for call back | Built | Callbacks with a time, due callbacks offered first, missed-call list with call back |
 | Dynamic or drag-and-drop IVR, menu options, dynamic call flows | Not built | Need the call server |
-| Multi-language support | Partly | Transcripts and replies in English and Hindi. Screens: each person can choose Hindi (My profile → Language). Translated: the menu, top bar, sign-in, dashboard, profile, Agent Console, Leads, Callbacks, Chats, Call History, Softphone, Supervisor, Wallboard, Quality, Live Calls, Do Not Call, Consent, Users, Teams and Caller ID. Not yet: Campaigns, Reports, Roles, Integrations, Call Servers, Call Lists, chat and security settings, and longer help paragraphs, which stay English. The Hindi is a first translation, not yet checked by a native speaker |
+| Multi-language support | Partly | Transcripts and replies in English and Hindi. Each person can choose Hindi for the signed-in screens (My profile → Language). Still English: some server messages, exported files, saved data and the public website chat. The Hindi is a first translation, not yet checked by a native speaker |
 | Voice recording, screen recording | Not built | See above |
 
 ## Voice features, outbound
@@ -168,8 +168,8 @@ Not built: mailboxes, routing, templates, SLA colours, auto ticket generation; W
 
 | Item | Status | Note |
 |---|---|---|
-| Templates, CC and BCC, attachments, auto-trigger | Not built | No mail sending |
-| Multichannel delivery: SMS, email, WhatsApp | Not built | Settings and a connection test exist; sending does not |
+| Templates, CC and BCC, attachments, auto-trigger | Partly | Rules send a written message by e-mail or SMS by themselves, and reports are e-mailed with the file, off until a mail account is added ([account setup](account-setup.md)). No template library, CC or BCC |
+| Multichannel delivery: SMS, email, WhatsApp | Partly | E-mail and SMS from rules, off until the accounts are added and tested with stand-ins only; no WhatsApp |
 | System, service and disk alerts | Partly | A strip for supervisors: agent stuck in after-call work, failing calls, late chats, overdue callbacks. No disk or service health, no e-mail or SMS |
 | Agent status alerts | Built | Colour limits on the Supervisor Console and Wallboard |
 | Message to agents | Built | A supervisor's message across every agent's screen |
@@ -179,7 +179,7 @@ Not built: mailboxes, routing, templates, SLA colours, auto ticket generation; W
 | Item | Status | Note |
 |---|---|---|
 | Real-time monitoring, agent view | Built | |
-| Agent disposition view | Partly | Outcomes today; per agent in the reports |
+| Agent disposition view | Built | Each agent's last outcome on the Supervisor Console; totals per agent in the reports |
 | Extension view | Partly | Call servers and SIP accounts with their registration state |
 | Batch activity view, dialer view | Partly | Campaign queue figures; call list results update live |
 | Trunk, IVR, service, call queue views | Not built | |
@@ -200,7 +200,7 @@ Built: a page for a TV with no menus, refreshing every 8 seconds, with figures, 
 | Predefined reports, filters, operational metrics, productivity | Built | 11 reports |
 | Export in multiple formats | Built | CSV, Excel, print to PDF |
 | Design your own dump reports | Partly | Choose a report, its columns, filters and period, keep it under a name; CSV of the columns shown. No free-form designer |
-| Scheduled and emailed reports | Not built | Needs a mail account |
+| Scheduled and emailed reports | Built, waiting for an account | Daily, weekly or monthly, off until a mail account is added ([account setup](account-setup.md)); tested with a stand-in only |
 | Customized dashboards | Built | Each person shows, hides and orders their dashboard cards, kept on the server for every device; Supervisor Console is fixed |
 
 ## Not software
@@ -210,7 +210,7 @@ High availability, on-premises and hybrid deployments, 24x7 support and certific
 ## What would unlock the rest
 
 - **The call server (Asterisk) configured**: queues and ACD, IVR, recording, barge, whisper, seize.
-- **Outside accounts**: a mail account (email, reports by email, password reset), a WhatsApp Business provider, Facebook and Twitter, an SMS gateway.
+- **Outside accounts**: a mail account (switches on e-mailed reports, rule e-mails and password reset links, and is needed for an e-mail channel), an SMS gateway, a WhatsApp Business provider, Facebook and Twitter.
 - **A decision on AI**: voice bots, written summaries, replies, tone of voice.
 - **A compliance review**: predictive and power dialing, blaster calls.
 

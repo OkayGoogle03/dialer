@@ -1,6 +1,6 @@
 # Teckinfo features that are not fully built: why, how, and what is needed
 
-Written on 19 December 2026, after the second round of building. It covers every row of `docs/teckinfo-feature-status.md` that is "Not built" or "Partly".
+Written on 19 December 2026, after the second round of building, and brought up to date on 20 December 2026. It covers every row of `docs/teckinfo-feature-status.md` that is "Not built" or "Partly".
 Each item says **why** it is not done, **how** it can be done, and **what is required** before anyone can start. "Required" means something this project does not have: an account, a server, money, a decision, or a licence.
 
 ## 1. Built in this round (no longer on the list)
@@ -54,13 +54,13 @@ The app is a softphone and a set of screens. Queues, IVR, recording and live con
 
 ## 4. Needs an outside account or money
 
-Sign in with Google or Microsoft, and password reset by e-mail, are now built and wait only for the account values: see
+Sign in with Google or Microsoft, password reset by e-mail, e-mailed reports, and e-mail or SMS from call-outcome rules are built and wait only for the account values: see
 [account-setup.md](account-setup.md).
 
 | Feature | Why not | How | Required |
 |---|---|---|---|
-| E-mail channel, auto e-mail responder, templates, CC and BCC, attachments, auto-trigger, mailboxes, routing, SLA colours, auto tickets | The app cannot send or read mail by itself. | Connect a mailbox over IMAP and SMTP (or a provider's API), turn each mail into a ticket, answer from the agent console. | A company mail account with credentials, kept as secrets; a sending domain with SPF and DKIM. |
-| SMS (alerts, OTP login, multichannel delivery) | Needs an SMS provider; in India, registered sender IDs and templates. | The Integrations page already has settings and a connection test. Add a sender for the provider and use it for alerts and OTP. | An SMS provider account, registered sender ID and templates (DLT), and money per message. |
+| E-mail channel, auto e-mail responder, templates, CC and BCC, attachments, auto-trigger, mailboxes, routing, SLA colours, auto tickets | The app can send report and rule e-mails once a mail account is added, but cannot read mail. | Connect a mailbox over IMAP and SMTP (or a provider's API), turn each mail into a ticket, answer from the agent console. | A company mail account with credentials, kept as secrets; a sending domain with SPF and DKIM. |
+| SMS (alerts, OTP login, multichannel delivery) | Call-outcome rules can send SMS once a provider is added; alerts and OTP login are not built. In India, sender IDs and templates must be registered. | Add the provider on the Integrations page, test it with real messages, then use it for alerts and OTP. | An SMS provider account, registered sender ID and templates (DLT), and money per message. |
 | WhatsApp Business | Needs Meta's approval and a provider. | Receive and send through the WhatsApp Business API and show them as chats. | A Meta business account, an approved number, a provider (or direct access), message charges. |
 | Facebook, Twitter (X) and other social channels | Needs each network's developer account and permission. | Read and reply through each network's API. | Developer accounts and app review for each network. |
 | Active Directory | Needs a directory to talk to. | LDAP or SAML sign-in and user sync. | The company's directory server reachable from the app, a service account, and a decision on single sign-on. |
