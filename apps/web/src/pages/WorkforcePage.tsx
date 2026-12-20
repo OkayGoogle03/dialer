@@ -95,7 +95,7 @@ function Shifts({ week }: { week: string }) {
     setBusy(true); setError(null); setDone(null);
     try {
       const r = await work();
-      setDone(r.skipped ? t('{added} shifts added. {skipped} left out because they run into a shift already there.', { added: r.added, skipped: r.skipped }) : t('{added} shifts added.', { added: r.added }));
+      setDone(r.skipped ? t('Shifts added: {added}. Left out because they run into a shift already there: {skipped}.', { added: r.added, skipped: r.skipped }) : t('Shifts added: {added}.', { added: r.added }));
       await load();
     } catch (e) { setError(errText(e, 'Could not add the shifts')); } finally { setBusy(false); }
   }

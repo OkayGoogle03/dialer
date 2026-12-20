@@ -1332,8 +1332,6 @@ export const hi: Record<string, string> = {
   '{n} min': '{n} मिनट',
   'Signed in without a shift now': 'अभी बिना शिफ्ट के साइन इन',
   'Could not load the shifts': 'शिफ्ट लोड नहीं हुईं',
-  '{added} shifts added. {skipped} left out because they run into a shift already there.': '{added} शिफ्ट जोड़ी गईं। {skipped} छोड़ी गईं क्योंकि वे पहले से मौजूद शिफ्ट से टकराती हैं।',
-  '{added} shifts added.': '{added} शिफ्ट जोड़ी गईं।',
   'Could not add the shifts': 'शिफ्ट नहीं जुड़ीं',
   'Remove this shift?': 'यह शिफ्ट हटाएँ?',
   'Could not remove the shift': 'शिफ्ट नहीं हटी',
@@ -1363,4 +1361,6 @@ export const hi: Record<string, string> = {
   'Download Excel': 'एक्सेल डाउनलोड करें',
   'My shifts': 'मेरी शिफ्ट',
   '{h} h {m} min': '{h} घं {m} मि',
+  'Shifts added: {added}. Left out because they run into a shift already there: {skipped}.': 'जोड़ी गई शिफ्ट: {added}। पहले से मौजूद शिफ्ट से टकराने के कारण छोड़ी गईं: {skipped}।',
+  'Shifts added: {added}.': 'जोड़ी गई शिफ्ट: {added}।',
 };

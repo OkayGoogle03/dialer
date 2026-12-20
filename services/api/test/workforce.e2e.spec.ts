@@ -67,6 +67,12 @@ describe('Workforce planning: shifts, forecast and who is at work (TiDB)', () =>
            SELECT UUID(), t.id, ?, 'inbound', 'completed', '+919000000000', '100', ?, ?, ? FROM tenants t WHERE t.slug = ?`,
           [agentId, started, started, new Date(started.getTime() + 120_000), A]);
       }
+      // left in after-call work for a day: not work, so it must not lengthen the calls
+      const left = new Date(Date.parse(`${istDay(-6)}T03:00:00Z`));
+      await db.query(
+        `INSERT INTO agent_state_log (id, tenant_id, user_id, state, started_at, ended_at)
+         SELECT UUID(), t.id, ?, 'after_call_work', ?, ? FROM tenants t WHERE t.slug = ?`,
+        [agentId, left, new Date(left.getTime() + 86_400_000), A]);
     } finally { await db.end(); }
     const plan = (await api(admin).get(`/workforce/forecast?from=${istDay()}&weeks=1&shrinkage=0`).expect(200)).body;
     expect(plan.callSeconds).toBe(120);

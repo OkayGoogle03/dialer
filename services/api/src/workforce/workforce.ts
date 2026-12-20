@@ -16,6 +16,9 @@ const DAY = 86_400_000;
 /** A call or chat with no history yet is assumed to take this long. */
 const DEFAULT_CALL_SECONDS = 240;
 const DEFAULT_CHAT_SECONDS = 420;
+/** Longer than this was forgotten, not worked: an agent left in after-call work, or a call or chat never closed. Such ones are left out of the averages. */
+const MAX_TALK_SECONDS = 4 * 3600;
+const MAX_WRAP_SECONDS = 30 * 60;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -154,13 +157,16 @@ export class WorkforceService {
         `SELECT ${slot('created_at')}, COUNT(*) AS n FROM chat_sessions WHERE tenant_id = :tenantId AND created_at >= :from AND created_at < :to GROUP BY wd, hr`, win);
       const [talk] = await tx.query(
         `SELECT AVG(TIMESTAMPDIFF(SECOND, answered_at, ended_at)) AS s FROM call_sessions
-          WHERE tenant_id = :tenantId AND answered_at IS NOT NULL AND ended_at IS NOT NULL AND started_at >= :from AND started_at < :to`, win);
+          WHERE tenant_id = :tenantId AND answered_at IS NOT NULL AND ended_at IS NOT NULL AND started_at >= :from AND started_at < :to
+            AND TIMESTAMPDIFF(SECOND, answered_at, ended_at) <= ${MAX_TALK_SECONDS}`, win);
       const [wrap] = await tx.query(
         `SELECT AVG(TIMESTAMPDIFF(SECOND, started_at, ended_at)) AS s FROM agent_state_log
-          WHERE tenant_id = :tenantId AND state = 'after_call_work' AND ended_at IS NOT NULL AND started_at >= :from AND started_at < :to`, win);
+          WHERE tenant_id = :tenantId AND state = 'after_call_work' AND ended_at IS NOT NULL AND started_at >= :from AND started_at < :to
+            AND TIMESTAMPDIFF(SECOND, started_at, ended_at) <= ${MAX_WRAP_SECONDS}`, win);
       const [chat] = await tx.query(
         `SELECT AVG(TIMESTAMPDIFF(SECOND, assigned_at, closed_at)) AS s FROM chat_sessions
-          WHERE tenant_id = :tenantId AND assigned_at IS NOT NULL AND closed_at IS NOT NULL AND created_at >= :from AND created_at < :to`, win);
+          WHERE tenant_id = :tenantId AND assigned_at IS NOT NULL AND closed_at IS NOT NULL AND created_at >= :from AND created_at < :to
+            AND TIMESTAMPDIFF(SECOND, assigned_at, closed_at) <= ${MAX_TALK_SECONDS}`, win);
       const [cs] = await tx.query(`SELECT max_chats_per_agent AS n FROM chat_settings WHERE tenant_id = :tenantId`);
 
       const callSeconds = talk.s === null ? DEFAULT_CALL_SECONDS : Math.round(num(talk.s) + num(wrap.s));
