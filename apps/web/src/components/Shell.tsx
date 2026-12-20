@@ -47,6 +47,63 @@ function CommandBar({ items }: { items: { to: string; label: string; icon: React
   );
 }
 
+type Place = ReturnType<typeof whereAmI>;
+
+/** A module's screens, used by the side bar and the phone menu. A long module has headings, and one is open at a time. */
+function ScreenList({ module, at, className, onPick }: { module: NavModule; at: Place; className: string; onPick?: () => void }) {
+  // the heading holding the screen being shown starts open
+  const [group, setGroup] = useState<string | null>(at.leaf?.group ?? null);
+  useEffect(() => { if (at.leaf?.group) setGroup(at.leaf.group); }, [at.leaf?.to]); // eslint-disable-line react-hooks/exhaustive-deps
+  const links = (items: NavLeaf[]) => items.map((i) => <li key={i.to}><Link to={i.to} className={at.leaf === i ? 'active' : ''} onClick={onPick}>{i.label}</Link></li>);
+  return (
+    <ul className={className}>
+      {links(module.items.filter((i) => !i.group))}
+      {[...new Set(module.items.flatMap((i) => i.group ?? []))].map((g) => (
+        <li key={g}>
+          <button type="button" className={`rail-grp${at.module === module && at.leaf?.group === g ? ' here' : ''}`} aria-expanded={group === g} onClick={() => setGroup(group === g ? null : g)}>
+            {g}<ChevronRight className={`rail-arrow${group === g ? ' open' : ''}`} size={13} aria-hidden />
+          </button>
+          {group === g && <ul>{links(module.items.filter((i) => i.group === g))}</ul>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The phone menu: the same modules along the bottom. Tapping one with several screens lists them above the bar. */
+function Dock({ modules, pathname, search }: { modules: NavModule[]; pathname: string; search: string }) {
+  const at = whereAmI(modules, pathname, search);
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => setOpen(null), [pathname, search]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  const shown = modules.find((m) => m.id === open);
+  return (
+    <>
+      {shown && (
+        <>
+          <div className="dock-shade" onClick={() => setOpen(null)} />
+          <div className="dock-sheet" role="group" aria-label={shown.label}>
+            <b>{shown.label}</b>
+            <ScreenList key={shown.id} module={shown} at={at} className="dock-list" onPick={() => setOpen(null)} />
+          </div>
+        </>
+      )}
+      <nav className="dock" aria-label={t('Main (mobile)')}>
+        {modules.map((m) => {
+          const here = at.module?.id === m.id ? 'active' : '';
+          if (m.items.length === 1) return <Link key={m.id} to={m.items[0].to} className={here} onClick={() => setOpen(null)}>{m.icon}{m.label}</Link>;
+          return <button key={m.id} type="button" className={open === m.id ? 'active' : here} aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>{m.icon}{m.label}</button>;
+        })}
+      </nav>
+    </>
+  );
+}
+
 /**
  * The side bar: one row per module. A module with one screen is a link; a module with several opens to list its screens.
  * It is icons only until the mouse is over it (or it has keyboard focus). It scrolls by itself, and the page behind it does not move.
@@ -55,10 +112,6 @@ function SideBar({ modules, pathname, search }: { modules: NavModule[]; pathname
   const at = whereAmI(modules, pathname, search);
   const [open, setOpen] = useState<string | null>(at.module?.id ?? null);
   useEffect(() => { if (at.module) setOpen(at.module.id); }, [at.module?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  // inside a long module, one heading is open at a time: the one holding the screen being shown
-  const [group, setGroup] = useState<string | null>(at.leaf?.group ?? null);
-  useEffect(() => { if (at.leaf?.group) setGroup(at.leaf.group); }, [at.leaf?.to]); // eslint-disable-line react-hooks/exhaustive-deps
-  const links = (items: NavLeaf[]) => items.map((i) => <li key={i.to}><Link to={i.to} className={at.leaf === i ? 'active' : ''}>{i.label}</Link></li>);
   // Closing to icons hides the screen lists, so the bar gets shorter and the browser moves it back up. Put it back where it was.
   const kept = useRef(0);
   return (
@@ -77,19 +130,7 @@ function SideBar({ modules, pathname, search }: { modules: NavModule[]; pathname
             <button type="button" className="rail-module" aria-expanded={expanded} aria-label={m.label} onClick={() => setOpen(expanded ? null : m.id)}>
               {m.icon}<span className="lbl" aria-hidden>{m.label}</span><ChevronRight className={`rail-arrow lbl${expanded ? ' open' : ''}`} size={14} aria-hidden />
             </button>
-            {expanded && (
-              <ul className="rail-sub">
-                {links(m.items.filter((i) => !i.group))}
-                {[...new Set(m.items.flatMap((i) => i.group ?? []))].map((g) => (
-                  <li key={g}>
-                    <button type="button" className={`rail-grp${at.leaf?.group === g && here ? ' here' : ''}`} aria-expanded={group === g} onClick={() => setGroup(group === g ? null : g)}>
-                      {g}<ChevronRight className={`rail-arrow${group === g ? ' open' : ''}`} size={13} aria-hidden />
-                    </button>
-                    {group === g && <ul>{links(m.items.filter((i) => i.group === g))}</ul>}
-                  </li>
-                ))}
-              </ul>
-            )}
+            {expanded && <ScreenList module={m} at={at} className="rail-sub" />}
           </div>
         );
       })}
@@ -104,7 +145,6 @@ export function Shell() {
   const [menu, setMenu] = useState<'bell' | 'profile' | null>(null);
   const modules = useMemo(() => (platform ? PLATFORM_MODULES : visibleModules(MODULES, can)).map((m) => ({ ...m, label: t(m.label), items: m.items.map((i) => ({ ...i, label: t(i.label), group: i.group && t(i.group) })) })), [platform, can]);
   const screens = useMemo(() => flatScreens(modules), [modules]);
-  const at = whereAmI(modules, loc.pathname, loc.search);
   const name = me?.user.displayName ?? '';
   const product = platform ? 'Platform Console' : me?.branding?.productName ?? 'Project Dialer';
   useEffect(() => setMenu(null), [loc.pathname]);
@@ -140,9 +180,7 @@ export function Shell() {
           <Outlet />
         </motion.div>
       </main>
-      <nav className="dock" aria-label={t('Main (mobile)')}>
-        {screens.map((s) => <Link key={s.to} to={s.to} className={at.leaf?.to === s.to ? 'active' : ''}>{s.icon}{s.label.split(' › ').pop()}</Link>)}
-      </nav>
+      <Dock modules={modules} pathname={loc.pathname} search={loc.search} />
     </div>
   );
   // people who make calls have one softphone running behind every screen
