@@ -11,6 +11,12 @@ export function readPrefixes(value: unknown): SavedPrefix[] {
   return Array.isArray(list) ? (list as SavedPrefix[]).filter((p) => SAVED_PREFIX_RE.test(p?.prefix ?? '')) : [];
 }
 
+/** The prefixes every company has. A company cannot change or remove them. */
+export async function sharedPrefixes(tx: SqlRunner): Promise<{ prefix: string; label: string | null }[]> {
+  const rows = await tx.query<{ prefix: string; label: string | null }>(`SELECT prefix, label FROM shared_dial_prefixes`);
+  return rows.map((r) => ({ prefix: r.prefix, label: r.label })).sort((a, b) => a.prefix.localeCompare(b.prefix, 'en', { numeric: true }));
+}
+
 /** Adds new prefixes. One already saved is left as it is (a label is only filled in if it had none). */
 export function mergePrefixes(saved: SavedPrefix[], additions: SavedPrefix[]): SavedPrefix[] {
   const byPrefix = new Map(saved.map((p) => [p.prefix, { ...p }]));

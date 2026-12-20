@@ -5,7 +5,7 @@ import type { CallServerView } from '../api/types';
 import { errText } from './kit';
 import { t } from '../i18n';
 
-interface Prefix { callServerId: string; callServerName: string; prefix: string; label: string | null; source: 'manual' | 'call_list' }
+interface Prefix { callServerId: string; callServerName: string; prefix: string; label: string | null; source: 'manual' | 'call_list' | 'shared' }
 
 /** The saved dial prefixes of each call server: added here, or taken automatically from imported call lists. */
 export function DialPrefixes({ servers }: { servers: CallServerView[] }) {
@@ -18,7 +18,11 @@ export function DialPrefixes({ servers }: { servers: CallServerView[] }) {
   const chosen = servers.some((s) => s.id === serverId) ? serverId : servers[0]?.id ?? '';
 
   const load = useCallback(async () => {
-    try { setItems((await api.get<{ items: Prefix[] }>('/dial-prefixes')).items); setError(null); } catch (e) { setError(errText(e, 'Failed to load prefixes')); }
+    try {
+      const r = await api.get<{ items: Prefix[]; shared?: { prefix: string; label: string | null }[] }>('/dial-prefixes');
+      setItems([...r.items, ...(r.shared ?? []).map((p) => ({ ...p, callServerId: '', callServerName: '', source: 'shared' as const }))]);
+      setError(null);
+    } catch (e) { setError(errText(e, 'Failed to load prefixes')); }
   }, []);
   useEffect(() => { void load(); }, [load, servers]);
 
@@ -53,9 +57,9 @@ export function DialPrefixes({ servers }: { servers: CallServerView[] }) {
         columns={[
           { key: 'p', header: t('Prefix'), render: (p) => <strong>{p.prefix}</strong> },
           { key: 'n', header: t('Name'), render: (p) => p.label ?? '—' },
-          { key: 's', header: t('Call server'), render: (p) => p.callServerName },
-          { key: 'f', header: t('Added from'), render: (p) => (p.source === 'call_list' ? 'Call list' : 'Added here') },
-          { key: 'a', header: '', render: (p) => <Button size="small" variant="danger" onClick={() => void remove(p)}>{t('Remove')}</Button> },
+          { key: 's', header: t('Call server'), render: (p) => (p.source === 'shared' ? t('All call servers') : p.callServerName) },
+          { key: 'f', header: t('Added from'), render: (p) => (p.source === 'shared' ? t('Shared list') : p.source === 'call_list' ? 'Call list' : 'Added here') },
+          { key: 'a', header: '', render: (p) => (p.source === 'shared' ? null : <Button size="small" variant="danger" onClick={() => void remove(p)}>{t('Remove')}</Button>) },
         ]} />
     </Card>
   );

@@ -1304,4 +1304,6 @@ export const hi: Record<string, string> = {
   'Slide': 'स्लाइड',
   'Zoom in': 'बड़ा करें',
   'Zoom out': 'छोटा करें',
+  'All call servers': 'सभी कॉल सर्वर',
+  'Shared list': 'साझा सूची',
 };

@@ -26,6 +26,7 @@ const API_GRANTS = {
   sip_providers: 'SELECT',
   subscriptions: 'SELECT',
   platform_admins: 'SELECT',
+  shared_dial_prefixes: 'SELECT',
   help_guide_parts: 'SELECT', // put there by the upload command, only read by the app
   transcription_settings: 'SELECT', // only the platform admin switches transcription on (it costs money)
   call_transcript_lines: 'SELECT, INSERT, DELETE', // stored text is never edited

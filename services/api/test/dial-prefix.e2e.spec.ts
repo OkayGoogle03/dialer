@@ -54,6 +54,22 @@ describe('Dial prefixes: saved per call server, taken from call lists, applied p
     expect(await saved(other)).toEqual([]);
   });
 
+  it('shows the shared prefixes to every company and dials with them, but lets none remove them', async () => {
+    await t.platformDb.withPlatform((tx) => tx.execute(`INSERT INTO shared_dial_prefixes (prefix, label) VALUES ('555', 'Shared one')`));
+    try {
+      for (const tok of [admin, other]) {
+        const body = (await t.http.get('/api/v1/dial-prefixes').set(bearer(tok)).expect(200)).body;
+        expect(body.shared).toEqual([{ prefix: '555', label: 'Shared one' }]);
+      }
+      const config = (await t.http.get('/api/v1/softphone/config').set(bearer(one)).set('X-Forwarded-For', nextIp()).expect(200)).body;
+      expect(config.dialPrefixes).toContainEqual({ callServerId: serverId, prefix: '555', label: 'Shared one' });
+      await place(one, acct.one!, { destination: '9876500009', prefix: '555' }).expect(201);
+      await post(t.http, admin, '/dial-prefixes/delete', { callServerId: serverId, prefix: '555' }, 404);
+    } finally {
+      await t.platformDb.withPlatform((tx) => tx.execute(`DELETE FROM shared_dial_prefixes WHERE prefix = '555'`));
+    }
+  });
+
   it('importing a call list saves its prefixes once, keeping what was already there', async () => {
     const first = await importList(ids.one!, [[HOST, '4001', 'sip-secret-123', '91', '9876500001', 'Sales'], [HOST, '4001', 'sip-secret-123', '91', '9876500002', 'Sales'], [HOST, '4001', 'sip-secret-123', '0', '9876500003', 'Other name'], [HOST, '4001', 'sip-secret-123', '', '9876500004', '']]);
     expect(first).toMatchObject({ valid: 4, savedPrefixes: 1 });

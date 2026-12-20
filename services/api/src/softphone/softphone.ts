@@ -23,7 +23,7 @@ import { webrtcUrl, connectionMode } from '../master-data/call-servers';
 import { DEFAULT_DIAL_PLAN } from '../master-data/processes';
 import { normalizeDestination } from '../routing/routing';
 import { classifyIncoming, classifyOutcome } from './call-outcome';
-import { changePrefixes, MAX_PREFIXES_PER_SERVER, mergePrefixes, readPrefixes, SAVED_PREFIX_RE } from './dial-prefixes';
+import { changePrefixes, MAX_PREFIXES_PER_SERVER, mergePrefixes, readPrefixes, SAVED_PREFIX_RE, sharedPrefixes } from './dial-prefixes';
 import { turnRestCredential } from './turn';
 import { autoScoreCall } from '../quality/score-call';
 import { numberMasker } from '../leads/mask-numbers';
@@ -176,7 +176,7 @@ export class SoftphoneService {
   listPrefixes(actor: AuthUser) {
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const servers = await tx.query<{ id: string; name: string; dial_prefixes: unknown }>(`SELECT id, name, dial_prefixes FROM call_servers WHERE tenant_id = :tenantId AND deleted_at IS NULL ORDER BY name`);
-      return { items: servers.flatMap((s) => readPrefixes(s.dial_prefixes).map((p) => ({ callServerId: s.id, callServerName: s.name, ...p }))) };
+      return { items: servers.flatMap((s) => readPrefixes(s.dial_prefixes).map((p) => ({ callServerId: s.id, callServerName: s.name, ...p }))), shared: await sharedPrefixes(tx) };
     });
   }
 
@@ -269,6 +269,7 @@ export class SoftphoneService {
       const dialOptions = options.filter((o) => { const k = `${o.process_id}|${o.prefix}|${o.call_server_id}`; if (seen.has(k)) return false; seen.add(k); return true; })
         .map((o) => ({ assignmentId: o.assignment_id, processId: o.process_id, processName: o.process_name, prefix: o.prefix, callServerId: o.call_server_id }));
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'softphone.config_read', entityType: 'softphone_account', metadata: { accounts: rows.length } }, ctx);
+      const shared = await sharedPrefixes(tx);
       return {
         accounts: rows.map((r) => ({
           id: r.id, sipId: r.sip_id, displayName: r.display_name, password: this.secrets.decrypt(r.sip_secret_encrypted),
@@ -281,7 +282,12 @@ export class SoftphoneService {
           },
         })),
         dialOptions,
-        dialPrefixes: [...new Map(rows.map((r) => [r.server_id as string, r])).values()].flatMap((r) => readPrefixes(r.dial_prefixes).map((p) => ({ callServerId: r.server_id as string, prefix: p.prefix, label: p.label }))),
+        // each server offers its own saved prefixes, then the shared ones it does not already have
+        dialPrefixes: [...new Map(rows.map((r) => [r.server_id as string, r])).values()].flatMap((r) => {
+          const own = readPrefixes(r.dial_prefixes);
+          const all = [...own, ...shared.filter((p) => !own.some((o) => o.prefix === p.prefix))];
+          return all.map((p) => ({ callServerId: r.server_id as string, prefix: p.prefix, label: p.label }));
+        }),
         fetchedAt: new Date().toISOString(),
         ringTimeoutSeconds: this.appConfig.ringTimeoutSeconds,
         iceServers: this.iceServers(actor.userId),
@@ -348,7 +354,7 @@ export class SoftphoneService {
         prefix = ca.prefix; plan = { ...DEFAULT_DIAL_PLAN, ...(ca.dial_plan ?? {}) }; process = { id: ca.pid, name: ca.pname };
       } else if (dto.prefix) {
         const [s] = await tx.query(`SELECT dial_prefixes FROM call_servers WHERE tenant_id = :tenantId AND id = :sid`, { sid: acct.server_id });
-        const saved = readPrefixes(s?.dial_prefixes).find((p) => p.prefix === dto.prefix);
+        const saved = readPrefixes(s?.dial_prefixes).find((p) => p.prefix === dto.prefix) ?? (await sharedPrefixes(tx)).find((p) => p.prefix === dto.prefix);
         if (!saved) throw new BadRequestException('This prefix is not saved for this call server');
         prefix = saved.prefix;
         if (saved.label) process = { id: null, name: saved.label };
