@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Building2, CircleHelp, Contact, Download, FileBarChart, Gauge, LayoutDashboard, Megaphone, PhoneCall, Server, UserCog } from 'lucide-react';
 
 /** A screen. A query in `to` (?tab=) is part of its address. */
-export interface NavLeaf { to: string; label: string; perm?: string; end?: boolean }
+export interface NavLeaf { to: string; label: string; perm?: string; end?: boolean; /** A heading inside a long module; screens with the same one sit together. */ group?: string }
 /** A module is one group in the side bar. A module with one screen is a plain link; with several, it opens to show them. */
 export interface NavModule { id: string; label: string; icon: ReactNode; items: NavLeaf[] }
 
@@ -36,17 +36,17 @@ export const MODULES: NavModule[] = [
     { to: '/campaigns?tab=skills', label: 'Skills', perm: 'campaigns:read' },
   ] },
   { id: 'reports', label: 'Reports', icon: <FileBarChart size={I} />, items: [
-    { to: '/reports?r=agent-performance', label: 'Agent Performance', perm: 'reports:read' },
-    { to: '/reports?r=team-performance', label: 'Team Performance', perm: 'reports:read' },
-    { to: '/reports?r=productivity', label: 'Productivity', perm: 'reports:read' },
-    { to: '/reports?r=login-logout', label: 'Login and Logout', perm: 'reports:read' },
-    { to: '/reports?r=breaks', label: 'Breaks', perm: 'reports:read' },
-    { to: '/reports?r=call-detail', label: 'Call Detail', perm: 'reports:read' },
-    { to: '/reports?r=hourly-calls', label: 'Calls by Hour', perm: 'reports:read' },
-    { to: '/reports?r=campaign-performance', label: 'Campaign Performance', perm: 'reports:read' },
-    { to: '/reports?r=disposition', label: 'Call Outcomes', perm: 'reports:read' },
-    { to: '/reports?r=callbacks', label: 'Callbacks', perm: 'reports:read' },
-    { to: '/reports?r=dnc', label: 'Do Not Call', perm: 'reports:read' },
+    { to: '/reports?r=agent-performance', label: 'Agent Performance', perm: 'reports:read', group: 'People' },
+    { to: '/reports?r=team-performance', label: 'Team Performance', perm: 'reports:read', group: 'People' },
+    { to: '/reports?r=productivity', label: 'Productivity', perm: 'reports:read', group: 'People' },
+    { to: '/reports?r=login-logout', label: 'Login and Logout', perm: 'reports:read', group: 'People' },
+    { to: '/reports?r=breaks', label: 'Breaks', perm: 'reports:read', group: 'People' },
+    { to: '/reports?r=call-detail', label: 'Call Detail', perm: 'reports:read', group: 'Calls' },
+    { to: '/reports?r=hourly-calls', label: 'Calls by Hour', perm: 'reports:read', group: 'Calls' },
+    { to: '/reports?r=disposition', label: 'Call Outcomes', perm: 'reports:read', group: 'Calls' },
+    { to: '/reports?r=campaign-performance', label: 'Campaign Performance', perm: 'reports:read', group: 'Campaigns' },
+    { to: '/reports?r=callbacks', label: 'Callbacks', perm: 'reports:read', group: 'Campaigns' },
+    { to: '/reports?r=dnc', label: 'Do Not Call', perm: 'reports:read', group: 'Campaigns' },
   ] },
   { id: 'telephony', label: 'Telephony', icon: <Server size={I} />, items: [
     { to: '/call-servers', label: 'Call Servers', perm: 'master_data:read' },

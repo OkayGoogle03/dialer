@@ -8,7 +8,7 @@ import { BroadcastBanner } from '../monitor/BroadcastBanner';
 import { SoftphoneProvider } from '../softphone/SoftphoneContext';
 import { IdleGuard } from './IdleGuard';
 import { t } from '../i18n';
-import { MODULES, NavModule, PLATFORM_MODULES, flatScreens, visibleModules, whereAmI } from './navModel';
+import { MODULES, NavLeaf, NavModule,PLATFORM_MODULES, flatScreens, visibleModules, whereAmI } from './navModel';
 
 /** Jump-to-screen command bar (Ctrl/Cmd+K). */
 function CommandBar({ items }: { items: { to: string; label: string; icon: ReactNode }[] }) {
@@ -55,6 +55,10 @@ function SideBar({ modules, pathname, search }: { modules: NavModule[]; pathname
   const at = whereAmI(modules, pathname, search);
   const [open, setOpen] = useState<string | null>(at.module?.id ?? null);
   useEffect(() => { if (at.module) setOpen(at.module.id); }, [at.module?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // inside a long module, one heading is open at a time: the one holding the screen being shown
+  const [group, setGroup] = useState<string | null>(at.leaf?.group ?? null);
+  useEffect(() => { if (at.leaf?.group) setGroup(at.leaf.group); }, [at.leaf?.to]); // eslint-disable-line react-hooks/exhaustive-deps
+  const links = (items: NavLeaf[]) => items.map((i) => <li key={i.to}><Link to={i.to} className={at.leaf === i ? 'active' : ''}>{i.label}</Link></li>);
   // Closing to icons hides the screen lists, so the bar gets shorter and the browser moves it back up. Put it back where it was.
   const kept = useRef(0);
   return (
@@ -75,7 +79,15 @@ function SideBar({ modules, pathname, search }: { modules: NavModule[]; pathname
             </button>
             {expanded && (
               <ul className="rail-sub">
-                {m.items.map((i) => <li key={i.to}><Link to={i.to} className={at.leaf === i ? 'active' : ''}>{i.label}</Link></li>)}
+                {links(m.items.filter((i) => !i.group))}
+                {[...new Set(m.items.flatMap((i) => i.group ?? []))].map((g) => (
+                  <li key={g}>
+                    <button type="button" className={`rail-grp${at.leaf?.group === g && here ? ' here' : ''}`} aria-expanded={group === g} onClick={() => setGroup(group === g ? null : g)}>
+                      {g}<ChevronRight className={`rail-arrow${group === g ? ' open' : ''}`} size={13} aria-hidden />
+                    </button>
+                    {group === g && <ul>{links(m.items.filter((i) => i.group === g))}</ul>}
+                  </li>
+                ))}
               </ul>
             )}
           </div>
@@ -90,7 +102,7 @@ export function Shell() {
   const platform = !!me?.isPlatformAdmin;
   const loc = useLocation();
   const [menu, setMenu] = useState<'bell' | 'profile' | null>(null);
-  const modules = useMemo(() => (platform ? PLATFORM_MODULES : visibleModules(MODULES, can)).map((m) => ({ ...m, label: t(m.label), items: m.items.map((i) => ({ ...i, label: t(i.label) })) })), [platform, can]);
+  const modules = useMemo(() => (platform ? PLATFORM_MODULES : visibleModules(MODULES, can)).map((m) => ({ ...m, label: t(m.label), items: m.items.map((i) => ({ ...i, label: t(i.label), group: i.group && t(i.group) })) })), [platform, can]);
   const screens = useMemo(() => flatScreens(modules), [modules]);
   const at = whereAmI(modules, loc.pathname, loc.search);
   const name = me?.user.displayName ?? '';

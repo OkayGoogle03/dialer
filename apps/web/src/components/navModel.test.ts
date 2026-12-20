@@ -7,6 +7,12 @@ describe('side bar modules', () => {
     expect(MODULES.find((m) => m.id === 'crm')!.items.map((i) => i.label)).toEqual(['Leads', 'Callbacks', 'Do Not Call', 'Consent', 'Knowledge Base']);
   });
 
+  it('splits the reports under headings, each kept together', () => {
+    const groups = MODULES.find((m) => m.id === 'reports')!.items.map((i) => i.group);
+    expect(groups.every(Boolean)).toBe(true);
+    expect(groups.filter((g, n) => g !== groups[n - 1])).toEqual(['People', 'Calls', 'Campaigns']);
+  });
+
   it('hides screens a person may not open, and modules left with none', () => {
     const agent = visibleModules(MODULES, (p) => ['calls:make', 'contacts:read', 'campaigns:read'].includes(p));
     expect(agent.map((m) => m.id)).toEqual(['dashboard', 'calling', 'crm', 'campaigns', 'download', 'help']);

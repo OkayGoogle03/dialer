@@ -460,6 +460,10 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .rail .rail-sub a { height: 34px; padding: 0 12px 0 20px; border-radius: 17px; font-size: 13px; font-weight: 500; }
 .rail .rail-sub a.active { color: #fff; background: rgba(0, 0, 0, .25); box-shadow: inset 2px 3px 6px rgba(0, 0, 0, .5); }
 .rail .rail-sub a.active::after { display: none; }
+.rail-sub ul { list-style: none; margin: 0; padding: 0 0 0 10px; }
+.rail-grp { width: 100%; min-height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 10px 4px 12px; border: 0; border-radius: 17px; background: transparent; font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; color: rgba(243, 233, 221, .9); }
+.rail-grp:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+.rail-grp.here { color: var(--brand-primary); }
 
 /* ---------- printing a report: only the report, no menus */
 @media print {
