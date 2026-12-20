@@ -89,5 +89,5 @@ export function ConfigForm({ title, fields, initial, submitLabel, onSubmit, onCa
 }
 
 export function Notice({ children }: { children: ReactNode }) {
-  return <p className="hint" style={{ margin: '0 0 16px', maxWidth: 760 }}>{children}</p>;
+  return <p className="hint notice" style={{ margin: '0 0 16px', maxWidth: 760 }}>{children}</p>;
 }

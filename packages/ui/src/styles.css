@@ -211,8 +211,8 @@ details summary { cursor: pointer; }
   .dock-shade { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(30, 20, 10, .35); }
   .dock-sheet { display: block; position: fixed; left: 10px; right: 10px; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); z-index: 30; max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; padding: 14px 10px 10px; border-radius: 26px; color: rgba(243, 233, 221, .72); background: linear-gradient(180deg, var(--nav-2), var(--nav)); box-shadow: var(--shadow-nav); }
   .dock-sheet > b { display: block; padding: 0 12px 8px; color: #fff; }
-  .dock-sheet ul { list-style: none; margin: 0; padding: 0; }
-  .dock-sheet ul ul { padding-left: 12px; }
+  .dock-sheet ul { list-style: none; margin: 0; padding: 0 0 0 14px; }
+  .dock-sheet ul ul { margin: 0 0 4px 14px; padding-left: 8px; border-left: 2px solid rgba(243, 233, 221, .22); }
   .dock-sheet a { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 20px; font-size: 14px; color: inherit; text-decoration: none; }
   .dock-sheet a.active { color: #fff; background: rgba(0, 0, 0, .3); box-shadow: inset 2px 3px 7px rgba(0, 0, 0, .55); }
   .dock-sheet .rail-grp { min-height: 40px; font-size: 14px; }
@@ -470,7 +470,9 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .rail .rail-sub a { height: 34px; padding: 0 12px 0 20px; border-radius: 17px; font-size: 13px; font-weight: 500; }
 .rail .rail-sub a.active { color: #fff; background: rgba(0, 0, 0, .25); box-shadow: inset 2px 3px 6px rgba(0, 0, 0, .5); }
 .rail .rail-sub a.active::after { display: none; }
-.rail-sub ul { list-style: none; margin: 0; padding: 0 0 0 10px; }
+.rail-sub ul { list-style: none; margin: 0 0 4px 14px; padding: 0 0 0 4px; border-left: 2px solid rgba(243, 233, 221, .22); }
+/* the note under a page title sits in from the edge, level with the text of the boxes below it */
+.notice { padding: 0 var(--space-3); }
 .rail-grp { width: 100%; min-height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 10px 4px 12px; border: 0; border-radius: 17px; background: transparent; font: inherit; font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; color: rgba(243, 233, 221, .9); }
 .rail-grp:hover { color: #fff; background: rgba(255, 255, 255, .08); }
 .rail-grp.here { color: var(--brand-primary); }
