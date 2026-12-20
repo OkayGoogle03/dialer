@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { t } from '../i18n';
 import { Link } from 'react-router-dom';
-import { Alert, Badge, Button, DataTable, PageHeader, SelectField, TextField } from '@dialer/ui';
+import { Alert, Badge, Button, DataTable, PageHeader, SelectField, TextField, PAGE_SIZES } from '@dialer/ui';
 import { api, CallbackView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
@@ -14,13 +14,15 @@ export function CallbacksPage() {
   const manage = can('contacts:manage');
   const [status, setStatus] = useState('pending');
   const [scope, setScope] = useState('mine');
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZES[0]);
   const [data, setData] = useState<{ items: CallbackView[]; total: number; due: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<{ id: string; when: string } | null>(null);
 
   const load = useCallback(async () => {
-    try { setData(await api.get(`/callbacks?status=${status}&scope=${scope}`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load callbacks')); }
-  }, [status, scope]);
+    try { setData(await api.get(`/callbacks?status=${status}&scope=${scope}&page=${page}&pageSize=${size}`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load callbacks')); }
+  }, [status, scope, page, size]);
   useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
 
   async function act(id: string, what: 'done' | 'cancel') {
@@ -38,8 +40,8 @@ export function CallbacksPage() {
       {data && data.due > 0 && status === 'pending' && <Alert>{data.due}{' '}{t('callback')}{data.due === 1 ? t(' is') : t('s are')}{' '}{t('due now or overdue.')}</Alert>}
       {error && <Alert>{error}</Alert>}
       <form className="inline-form" onSubmit={(e) => e.preventDefault()} style={{ marginBottom: 12 }}>
-        <SelectField label={t('Show')} value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS} />
-        {manage && <SelectField label={t('Whose')} value={scope} onChange={(e) => setScope(e.target.value)} options={[{ value: 'mine', label: t('Mine') }, { value: 'all', label: t('Everyone\'s') }]} />}
+        <SelectField label={t('Show')} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} options={STATUS} />
+        {manage && <SelectField label={t('Whose')} value={scope} onChange={(e) => { setScope(e.target.value); setPage(1); }} options={[{ value: 'mine', label: t('Mine') }, { value: 'all', label: t('Everyone\'s') }]} />}
       </form>
       {moving && (
         <div className="row" style={{ alignItems: 'flex-end', marginBottom: 12 }}>
@@ -49,6 +51,7 @@ export function CallbacksPage() {
         </div>
       )}
       <DataTable
+        paging={{ page, pageSize: size, total: data?.total ?? 0, onPage: setPage, onPageSize: setSize }}
         rows={data?.items ?? null}
         rowKey={(c) => c.id}
         empty={status === 'pending' ? t('No callbacks waiting.') : t('Nothing here.')}

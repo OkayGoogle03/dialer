@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { t } from '../i18n';
-import { Button, confirmDialog, PasswordInput, SelectField } from '@dialer/ui';
+import { Button, confirmDialog, PasswordInput, SelectField, PAGE_SIZES, Pager } from '@dialer/ui';
 import { api, ApiError, Page, RoleView, UserView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 
@@ -12,6 +12,8 @@ export function UsersPage() {
   const [showCreate, setShowCreate] = useState(false);
   // built-in and own roles, with the names given to them on the Roles screen
   const [roles, setRoles] = useState<RoleView[]>([]);
+  const [at, setAt] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZES[0]);
   const [rolesOf, setRolesOf] = useState<UserView | null>(null);
   const [passwordOf, setPasswordOf] = useState<UserView | null>(null);
   useEffect(() => { api.get<RoleView[]>('/roles').then(setRoles).catch(() => undefined); }, []);
@@ -20,11 +22,11 @@ export function UsersPage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      setPage(await api.get<Page<UserView>>(`/users?limit=100${search ? `&search=${encodeURIComponent(search)}` : ''}`));
+      setPage(await api.get<Page<UserView>>(`/users?limit=${size}&offset=${(at - 1) * size}${search ? `&search=${encodeURIComponent(search)}` : ''}`));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t('Failed to load users'));
     }
-  }, [search]);
+  }, [search, at, size]);
 
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
 
@@ -63,11 +65,11 @@ export function UsersPage() {
       {rolesOf && <UserRolesForm key={rolesOf.id} user={rolesOf} roles={roles} onClose={() => setRolesOf(null)} onSaved={() => { setRolesOf(null); load(); }} />}
       <div className="field" style={{ maxWidth: 320 }}>
         <label htmlFor="search">{t('Search')}</label>
-        <input id="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Name or email')} />
+        <input id="search" value={search} onChange={(e) => { setSearch(e.target.value); setAt(1); }} placeholder={t('Name or email')} />
       </div>
       {error && <div className="error" role="alert">{error}</div>}
-      {!page ? <div className="empty">{t('Loading…')}</div> : page.items.length === 0 ? <div className="empty">{t('No users found.')}</div> : (
-        <div className="table-wrap"><table>
+      {!page ? <div className="empty">{t('Loading…')}</div> : page.total === 0 ? <div className="empty">{t('No users found.')}</div> : (
+        <><div className={page.total > PAGE_SIZES[0] ? 'table-wrap tall' : 'table-wrap'}><table>
           <thead><tr><th>{t('Name')}</th><th>{t('Email')}</th><th>{t('Roles')}</th><th>{t('Status')}</th><th>{t('Last login')}</th>{can('users:manage') && <th />}</tr></thead>
           <tbody>
             {page.items.map((u) => (
@@ -84,6 +86,7 @@ export function UsersPage() {
             ))}
           </tbody>
         </table></div>
+        <Pager page={at} pageSize={size} total={page.total} onPage={setAt} onPageSize={setSize} /></>
       )}
     </>
   );

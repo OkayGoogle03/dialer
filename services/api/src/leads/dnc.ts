@@ -51,7 +51,7 @@ export class DncService {
 
   list(actor: AuthUser, f: DncQuery): Promise<DncPage> {
     const page = Math.max(1, Number(f.page) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number(f.pageSize) || 25));
+    const pageSize = Math.min(250, Math.max(1, Number(f.pageSize) || 25));
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const mask = await numberMasker(tx, actor);
       const { sql, p } = this.filter(f, !mask.active);
@@ -155,8 +155,9 @@ export class DncService {
     });
   }
 
-  history(actor: AuthUser, f: { phone?: string; page?: string }): Promise<{ items: DncHistoryEntry[]; total: number }> {
+  history(actor: AuthUser, f: { phone?: string; page?: string; pageSize?: string }): Promise<{ items: DncHistoryEntry[]; total: number }> {
     const page = Math.max(1, Number(f.page) || 1);
+    const size = Math.min(250, Math.max(1, Number(f.pageSize) || 50));
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const p: Record<string, unknown> = {};
       let sql = '';
@@ -164,7 +165,7 @@ export class DncService {
       const [{ n }] = await tx.query(`SELECT COUNT(*) AS n FROM dnc_history h WHERE h.tenant_id = :tenantId${sql}`, p);
       const rows = await tx.query(
         `SELECT h.*, u.display_name AS user_name FROM dnc_history h LEFT JOIN users u ON u.tenant_id = :tenantId AND u.id = h.user_id
-          WHERE h.tenant_id = :tenantId${sql} ORDER BY h.created_at DESC, h.id LIMIT 50 OFFSET ${(page - 1) * 50}`, p);
+          WHERE h.tenant_id = :tenantId${sql} ORDER BY h.created_at DESC, h.id LIMIT ${size} OFFSET ${(page - 1) * size}`, p);
       return { total: Number(n), items: rows.map((r) => ({ id: r.id, phone: r.phone, action: r.action, userName: r.user_name ?? null, detail: r.detail, createdAt: iso(r.created_at) })) };
     });
   }
@@ -186,8 +187,9 @@ export class DncService {
     });
   }
 
-  listConsents(actor: AuthUser, f: { phone?: string; page?: string }): Promise<{ items: ConsentView[]; total: number }> {
+  listConsents(actor: AuthUser, f: { phone?: string; page?: string; pageSize?: string }): Promise<{ items: ConsentView[]; total: number }> {
     const page = Math.max(1, Number(f.page) || 1);
+    const size = Math.min(250, Math.max(1, Number(f.pageSize) || 50));
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const p: Record<string, unknown> = {};
       let sql = '';
@@ -195,7 +197,7 @@ export class DncService {
       const [{ n }] = await tx.query(`SELECT COUNT(*) AS n FROM consents c WHERE c.tenant_id = :tenantId${sql}`, p);
       const rows = await tx.query(
         `SELECT c.*, u.display_name AS user_name FROM consents c LEFT JOIN users u ON u.tenant_id = :tenantId AND u.id = c.recorded_by
-          WHERE c.tenant_id = :tenantId${sql} ORDER BY c.created_at DESC, c.id LIMIT 50 OFFSET ${(page - 1) * 50}`, p);
+          WHERE c.tenant_id = :tenantId${sql} ORDER BY c.created_at DESC, c.id LIMIT ${size} OFFSET ${(page - 1) * size}`, p);
       const mask = await numberMasker(tx, actor);
       return { total: Number(n), items: rows.map((r) => this.consentView(r, mask)) };
     });
@@ -221,7 +223,7 @@ export class DncController {
   }
 
   @Get('history') @RequirePermissions('contacts:read')
-  history(@CurrentUser() u: AuthUser, @Query() q: { phone?: string; page?: string }) { return this.svc.history(u, q); }
+  history(@CurrentUser() u: AuthUser, @Query() q: { phone?: string; page?: string; pageSize?: string }) { return this.svc.history(u, q); }
 
   @Post('check') @HttpCode(200) @RequirePermissions('contacts:read')
   check(@CurrentUser() u: AuthUser, @Body() dto: CheckDto) { return this.svc.check(u, dto.phone); }
@@ -252,7 +254,7 @@ export class ConsentsController {
   constructor(private readonly svc: DncService) {}
 
   @Get() @RequirePermissions('contacts:read')
-  list(@CurrentUser() u: AuthUser, @Query() q: { phone?: string; page?: string }) { return this.svc.listConsents(u, q); }
+  list(@CurrentUser() u: AuthUser, @Query() q: { phone?: string; page?: string; pageSize?: string }) { return this.svc.listConsents(u, q); }
 
   @Post() @RequirePermissions('contacts:read')
   record(@CurrentUser() u: AuthUser, @Body() dto: ConsentDto, @ReqContext() ctx: RequestContext) { return this.svc.recordConsent(u, dto, ctx); }

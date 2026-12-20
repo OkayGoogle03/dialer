@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField, promptDialog } from '@dialer/ui';
+import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField, promptDialog, PAGE_SIZES } from '@dialer/ui';
 import { createTenantSchema, fieldErrors } from '@dialer/validation';
 import { api, ApiError, Page, TenantSummary } from '../api/client';
 import { t as tr } from '../i18n';
@@ -12,17 +12,19 @@ export function PlatformTenantsPage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const [at, setAt] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZES[0]);
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
-    const qs = new URLSearchParams({ limit: '100', ...(search ? { search } : {}), ...(status ? { status } : {}) });
+    const qs = new URLSearchParams({ limit: String(size), offset: String((at - 1) * size), ...(search ? { search } : {}), ...(status ? { status } : {}) });
     try {
       setPage(await api.get<Page<TenantSummary>>(`/platform/tenants?${qs}`));
     } catch (e) {
       setError(errText(e, 'Failed to load tenants'));
     }
-  }, [search, status]);
+  }, [search, status, at, size]);
 
   useEffect(() => {
     const t = setTimeout(load, 250);
@@ -56,7 +58,7 @@ export function PlatformTenantsPage() {
       <PageHeader title={tr('Tenants')} actions={<Button onClick={() => setCreating((c) => !c)}>{creating ? tr('Cancel') : tr('New tenant')}</Button>} />
       {creating && <CreateTenantForm onCreated={() => { setCreating(false); load(); }} />}
       <div className="row" style={{ marginBottom: 16 }}>
-        <div style={{ minWidth: 240 }}><TextField label={tr('Search')} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr('Name or slug')} /></div>
+        <div style={{ minWidth: 240 }}><TextField label={tr('Search')} value={search} onChange={(e) => { setSearch(e.target.value); setAt(1); }} placeholder={tr('Name or slug')} /></div>
         <div style={{ minWidth: 160 }}>
           <SelectField label={tr('Status')} value={status} onChange={(e) => setStatus(e.target.value)}
             options={[{ value: '', label: tr('All') }, { value: 'active', label: tr('Active') }, { value: 'suspended', label: tr('Suspended') }, { value: 'closed', label: tr('Closed') }]} />
@@ -64,6 +66,7 @@ export function PlatformTenantsPage() {
       </div>
       {speech && <TranscriptionSettings key={speech.id} tenant={speech} onClose={() => setSpeech(null)} />}
       <DataTable
+        paging={{ page: at, pageSize: size, total: page?.total ?? 0, onPage: setAt, onPageSize: setSize }}
         rows={page?.items ?? null}
         error={error}
         rowKey={(t) => t.id}

@@ -2,7 +2,7 @@ import { TranscriptPanel } from '../transcription/TranscriptPanel';
 import { t } from '../i18n';
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField, confirmDialog } from '@dialer/ui';
+import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField, confirmDialog, PAGE_SIZES } from '@dialer/ui';
 import { api } from '../api/client';
 import { Notice, errText } from '../components/kit';
 import type { CallListItem, CallListSummary } from '../api/types';
@@ -51,7 +51,10 @@ export function SoftphonePage() {
   const dialOption = options.find((o) => `a:${o.assignmentId}` === option);
   const fixedPrefix = option.startsWith('p:') ? option.slice(2) : dialOption?.prefix;
 
-  const loadLog = useCallback(() => { api.get<{ items: LogCall[] }>('/softphone/calls?limit=15').then((r) => setLog(r.items)).catch(() => setLog([])); }, []);
+  const [logPage, setLogPage] = useState(1);
+  const [logSize, setLogSize] = useState(PAGE_SIZES[0]);
+  const [logTotal, setLogTotal] = useState(0);
+  const loadLog = useCallback(() => { api.get<{ items: LogCall[]; total: number }>(`/softphone/calls?limit=${logSize}&offset=${(logPage - 1) * logSize}`).then((r) => { setLog(r.items); setLogTotal(r.total); }).catch(() => setLog([])); }, [logPage, logSize]);
   useEffect(() => { loadLog(); }, [loadLog]);
   // the status PATCH from the call's final event may land just after the call returns to idle: reload now and again shortly after
   useEffect(() => { if (sp.call.state !== 'idle') return; loadLog(); const t = setTimeout(loadLog, 1500); return () => clearTimeout(t); }, [sp.call.state, loadLog]);
@@ -158,7 +161,7 @@ export function SoftphonePage() {
         </Card>
         <TranscriptPanel />
         <Card title={t('Recent calls')} className="sp-calls">
-          <div className="sp-scroll"><DataTable rows={log} rowKey={(c) => c.id} empty={t('No calls yet.')}
+          <div className="sp-scroll"><DataTable paging={{ page: logPage, pageSize: logSize, total: logTotal, onPage: setLogPage, onPageSize: setLogSize }} rows={log} rowKey={(c) => c.id} empty={t('No calls yet.')}
             columns={[
               { key: 't', header: t('Started'), render: (c) => new Date(c.startedAt).toLocaleTimeString() },
               { key: 'd', header: t('Dialled'), render: (c) => <>{c.dialed}{c.prefix && <div className="hint">{t('typed {entered} + prefix {prefix}', { entered: c.entered!, prefix: c.prefix! })}</div>}{c.processName && <div className="hint">{t('Process: {processName}', { processName: c.processName! })}</div>}</> },

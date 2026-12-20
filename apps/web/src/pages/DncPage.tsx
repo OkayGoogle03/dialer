@@ -1,8 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { t } from '../i18n';
-import { plural } from '../i18n';
 import { useSearchParams } from 'react-router-dom';
-import { Alert, Badge, Button, Card, DataTable, PageHeader, TextField, confirmDialog } from '@dialer/ui';
+import { Alert, Badge, Button, Card, DataTable, PageHeader, TextField, confirmDialog, PAGE_SIZES } from '@dialer/ui';
 import { api, DncHistoryEntry, DncImportResult, DncPage as DncList, Eligibility, saveBlob } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
@@ -55,13 +54,14 @@ function CheckNumber() {
 function Numbers({ manage }: { manage: boolean }) {
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZES[0]);
   const [data, setData] = useState<DncList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<'add' | 'import' | null>(null);
 
   const load = useCallback(async () => {
-    try { setData(await api.get<DncList>(`/dnc?page=${page}&q=${encodeURIComponent(q.trim())}`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load the list')); }
-  }, [page, q]);
+    try { setData(await api.get<DncList>(`/dnc?page=${page}&pageSize=${size}&q=${encodeURIComponent(q.trim())}`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load the list')); }
+  }, [page, q, size]);
   useEffect(() => { load(); }, [load]);
 
   async function remove(id: string, phone: string) {
@@ -71,7 +71,6 @@ function Numbers({ manage }: { manage: boolean }) {
   async function exportCsv() {
     try { const { blob, filename } = await api.download('GET', `/dnc/export?q=${encodeURIComponent(q.trim())}`); saveBlob(blob, filename); } catch (e) { setError(errText(e, 'Export failed')); }
   }
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
     <>
@@ -87,6 +86,7 @@ function Numbers({ manage }: { manage: boolean }) {
         <TextField label={t('Search')} type="search" value={q} placeholder={t('Number or reason')} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
       </form>
       <DataTable
+        paging={{ page, pageSize: size, total: data?.total ?? 0, onPage: setPage, onPageSize: setSize }}
         rows={data?.items ?? null}
         rowKey={(d) => d.id}
         empty={q ? t('No number matches.') : t('The list is empty.')}
@@ -99,15 +99,6 @@ function Numbers({ manage }: { manage: boolean }) {
           { key: 'a', header: '', render: (d) => manage && <Button size="small" variant="danger" onClick={() => remove(d.id, d.phone)}>{t('Remove')}</Button> },
         ]}
       />
-      {data && data.total > 0 && (
-        <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
-          <span className="hint">{data.total}{' '}{t('number')}{plural(data.total)}{' '}{t('· page')}{' '}{page}{' '}{t('of')}{' '}{pages}</span>
-          <div className="row">
-            <Button size="small" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('Previous')}</Button>
-            <Button size="small" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>{t('Next')}</Button>
-          </div>
-        </div>
-      )}
     </>
   );
 }
@@ -164,18 +155,21 @@ function ImportList({ onDone }: { onDone: () => void }) {
 
 function History() {
   const [phone, setPhone] = useState('');
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZES[0]);
   const [data, setData] = useState<{ items: DncHistoryEntry[]; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api.get<{ items: DncHistoryEntry[]; total: number }>(`/dnc/history?phone=${encodeURIComponent(phone.trim())}`).then((d) => { setData(d); setError(null); }).catch((e) => setError(errText(e, 'Failed to load the history')));
-  }, [phone]);
+    api.get<{ items: DncHistoryEntry[]; total: number }>(`/dnc/history?page=${page}&pageSize=${size}&phone=${encodeURIComponent(phone.trim())}`).then((d) => { setData(d); setError(null); }).catch((e) => setError(errText(e, 'Failed to load the history')));
+  }, [phone, page, size]);
   return (
     <>
       <form className="inline-form" onSubmit={(e) => e.preventDefault()} style={{ margin: '12px 0' }}>
-        <TextField label={t('Show one number')} type="search" value={phone} placeholder={t('Leave empty for all')} onChange={(e) => setPhone(e.target.value)} />
+        <TextField label={t('Show one number')} type="search" value={phone} placeholder={t('Leave empty for all')} onChange={(e) => { setPhone(e.target.value); setPage(1); }} />
       </form>
       {error && <Alert>{error}</Alert>}
       <DataTable
+        paging={{ page, pageSize: size, total: data?.total ?? 0, onPage: setPage, onPageSize: setSize }}
         rows={data?.items ?? null}
         rowKey={(h) => h.id}
         empty={t('Nothing yet.')}
@@ -187,7 +181,6 @@ function History() {
           { key: 'd', header: t('Detail'), render: (h) => h.detail ?? '—' },
         ]}
       />
-      {data && data.total > 50 && <p className="hint">{t('Showing the latest 50 of {total}. Search a number to see its own history.', { total: data.total })}</p>}
     </>
   );
 }

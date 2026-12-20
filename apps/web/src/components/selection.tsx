@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '@dialer/ui';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Button, VisibleRows } from '@dialer/ui';
 import type { Column } from '@dialer/ui';
 import { t } from '../i18n';
 
@@ -14,7 +14,9 @@ export function useSelection(): Selection {
   return { selected, toggle, setMany, clear };
 }
 
-function HeaderBox({ ids, sel }: { ids: string[]; sel: Selection }) {
+function HeaderBox({ ids: all, sel }: { ids: string[]; sel: Selection }) {
+  const visible = useContext(VisibleRows);
+  const ids = visible ? all.filter((i) => visible.has(i)) : all;
   const ref = useRef<HTMLInputElement>(null);
   const n = ids.filter((i) => sel.selected.has(i)).length;
   useEffect(() => { if (ref.current) ref.current.indeterminate = n > 0 && n < ids.length; }, [n, ids.length]);

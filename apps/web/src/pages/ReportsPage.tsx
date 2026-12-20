@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { Alert, Button, Card, PageHeader, SelectField, TextField } from '@dialer/ui';
+import { Alert, Button, Card, PageHeader, SelectField, TextField, PAGE_SIZES, Pager } from '@dialer/ui';
 import { api, CampaignView, DispositionView, saveBlob, TeamView, UserView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
@@ -17,7 +17,6 @@ interface SavedDesign { id: string; name: string; design: Design; mine: boolean 
 const csvText = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 const csvCell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
-const PAGE = 25;
 const ALL = { value: '', label: tr('All') };
 const istToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 const daysAgo = (n: number) => new Date(Date.now() + 330 * 60_000 - n * 86_400_000).toISOString().slice(0, 10);
@@ -38,6 +37,7 @@ export function ReportsPage() {
   const [catalog, setCatalog] = useState<CatalogEntry[] | null>(null);
   const [f, setF] = useState({ from: daysAgo(6), to: istToday(), campaignId: '', userId: '', teamId: '', dispositionId: '', q: '' });
   const [page, setPage] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZES[0]);
   const [data, setData] = useState<ReportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -112,8 +112,7 @@ export function ReportsPage() {
 
   if (catalog && !entry) return <Navigate to={`/reports?r=${catalog[0]?.key ?? ''}`} replace />;
   const has = (k: string) => entry?.filters.includes(k);
-  const pages = data ? Math.max(1, Math.ceil(data.rows.length / PAGE)) : 1;
-  const rows = printing ? (data?.rows ?? []) : data?.rows.slice((page - 1) * PAGE, page * PAGE) ?? [];
+  const rows = printing ? (data?.rows ?? []) : data?.rows.slice((page - 1) * size, page * size) ?? [];
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   return (
@@ -179,7 +178,7 @@ export function ReportsPage() {
       {data && (
         <>
           <p className="hint">{serverText(data.title)}: {data.from}{' '}{tr('to')}{' '}{data.to} · {data.total}{' '}{tr('row')}{plural(data.total)}{data.truncated ? tr(' (the first 5000 are shown; narrow the dates)') : ''}</p>
-          <div className="table-wrap">
+          <div className={data.rows.length > PAGE_SIZES[0] ? 'table-wrap tall' : 'table-wrap'}>
             <table>
               <thead><tr>{data.columns.filter((c) => !shown || shown.includes(c.key)).map((c) => <th key={c.key} style={{ textAlign: c.type === 'text' || !c.type || c.type === 'datetime' ? 'left' : 'right' }}>{serverText(c.label)}</th>)}</tr></thead>
               <tbody>
@@ -189,15 +188,7 @@ export function ReportsPage() {
               </tbody>
             </table>
           </div>
-          {data.rows.length > PAGE && (
-            <div className="row no-print" style={{ marginTop: 12, justifyContent: 'space-between' }}>
-              <span className="hint">{tr('Page {page} of {pages}', { page, pages })}</span>
-              <div className="row">
-                <Button size="small" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{tr('Previous')}</Button>
-                <Button size="small" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>{tr('Next')}</Button>
-              </div>
-            </div>
-          )}
+          <Pager page={page} pageSize={size} total={data.rows.length} onPage={setPage} onPageSize={setSize} />
         </>
       )}
     </>

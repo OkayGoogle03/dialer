@@ -80,7 +80,7 @@ export function ResultsOverview({ admin }: { admin: boolean }) {
         <Card title={t('By service provider')}><StackedBars empty={t('No data in this period yet.')} rows={data.byProvider.map((p) => ({ name: p.name, a: p.success, b: p.notSuccess }))} aLabel={t('Success')} bLabel={t('Not success')} aColor={GREEN} bColor={RED} /></Card>
       </div>
       <Card title={t('Recent activity')}>
-        <DataTable rows={data.recent} rowKey={(r) => r.id} empty={t('No calls placed from a call list yet.')}
+        <DataTable paging={false} rows={data.recent} rowKey={(r) => r.id} empty={t('No calls placed from a call list yet.')}
           columns={[
             { key: 't', header: t('Called'), render: (r) => (r.calledAt ? new Date(r.calledAt).toLocaleString() : '') },
             { key: 'p', header: t('Phone'), render: (r) => r.phone ?? '' },

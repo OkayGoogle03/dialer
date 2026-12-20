@@ -37,7 +37,7 @@ export function PlatformOverviewPage() {
         )}
       </Card>
       <Card title={tr('Newest companies')} className="stack">
-        <DataTable rows={tenants ? clients.slice(0, 5) : null} rowKey={(t) => t.id} empty={tr('Nothing here yet.')}
+        <DataTable paging={false} rows={tenants ? clients.slice(0, 5) : null} rowKey={(t) => t.id} empty={tr('Nothing here yet.')}
           columns={[
             { key: 'n', header: tr('Company'), render: (t) => <><strong>{t.name}</strong><div className="hint">{t.slug}</div></> },
             { key: 'p', header: tr('Plan'), render: (t) => t.planKey ?? '—' },

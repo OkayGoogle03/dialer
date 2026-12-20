@@ -1,4 +1,6 @@
 import { StrictMode, ReactNode } from 'react';
+import { pagerText } from '@dialer/ui';
+import { t } from './i18n';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth/AuthContext';
@@ -42,6 +44,8 @@ import { SupervisorPage } from './pages/SupervisorPage';
 import { WallboardPage } from './pages/WallboardPage';
 import { DialogHost } from '@dialer/ui';
 import '@dialer/ui/styles.css';
+
+Object.assign(pagerText, { size: t('Rows per page'), previous: t('Previous'), next: t('Next'), page: t('Page {page} of {pages}'), count: t('{from}–{to} of {total} records') });
 
 function RequireAuth({ children, perm }: { children: ReactNode; perm?: string }) {
   const { me, loading, can } = useAuth();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Alert, Badge, Button, Card, DataTable, PageHeader, TextField } from '@dialer/ui';
+import { Alert, Badge, Button, Card, DataTable, PageHeader, TextField, PAGE_SIZES } from '@dialer/ui';
 import { api } from '../api/client';
 import { errText } from '../components/kit';
 import { PhraseBadge } from '../transcription/TalkLines';
@@ -10,7 +10,6 @@ import { HistoryCall, RESULT, span, when } from './callHistory';
 type Tab = 'all' | 'received' | 'dialled';
 interface History { everyone: boolean; counts: Record<Tab, number>; total: number; items: HistoryCall[] }
 
-const PAGE = 25;
 const TABS: { key: Tab; label: string }[] = [{ key: 'all', label: t('All calls') }, { key: 'received', label: t('Received calls') }, { key: 'dialled', label: t('Dialled calls') }];
 /** The chosen day in the viewer's own time zone. */
 const dayBound = (d: string, end: boolean) => new Date(`${d}T${end ? '23:59:59.999' : '00:00:00'}`).toISOString();
@@ -28,6 +27,7 @@ export function CallHistoryPage() {
   const [from, setFrom] = useState(kept?.from ?? '');
   const [to, setTo] = useState(kept?.to ?? '');
   const [page, setPage] = useState(kept?.page ?? 0);
+  const [size, setSize] = useState(PAGE_SIZES[0]);
   const [data, setData] = useState<History | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
@@ -44,16 +44,15 @@ export function CallHistoryPage() {
   }
 
   const load = useCallback(async () => {
-    const q = new URLSearchParams({ tab, limit: String(PAGE), offset: String(page * PAGE), ...(term ? { search: term } : {}), ...(from ? { from: dayBound(from, false) } : {}), ...(to ? { to: dayBound(to, true) } : {}) });
+    const q = new URLSearchParams({ tab, limit: String(size), offset: String(page * size), ...(term ? { search: term } : {}), ...(from ? { from: dayBound(from, false) } : {}), ...(to ? { to: dayBound(to, true) } : {}) });
     const mine = ++latest.current;
     try {
       const r = await api.get<History>(`/call-history?${q}`);
       if (mine === latest.current) { setData(r); setError(null); } // an older, slower answer never replaces a newer one
     } catch (e) { if (mine === latest.current) setError(errText(e, 'Could not load the call history')); }
-  }, [tab, term, from, to, page]);
+  }, [tab, term, from, to, page, size]);
   useEffect(() => { void load(); const t = setInterval(() => void load(), 15_000); return () => clearInterval(t); }, [load]);
 
-  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE));
   return (
     <>
       <PageHeader title={t('Call History')} actions={<Button variant="secondary" onClick={() => void load()}>{t('Refresh')}</Button>} />
@@ -68,7 +67,7 @@ export function CallHistoryPage() {
           <TextField label={t('To date')} type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(0); }} />
           {(search || from || to) && <div className="row inline-actions"><Button size="small" variant="secondary" onClick={() => { setSearch(''); setFrom(''); setTo(''); setPage(0); }}>{t('Clear filters')}</Button></div>}
         </div>
-        <DataTable rows={data?.items ?? null} rowKey={(c) => c.id} empty={term || from || to ? t('No calls match these filters.') : tab === 'received' ? t('No received calls yet.') : tab === 'dialled' ? t('No dialled calls yet.') : t('No calls yet.')}
+        <DataTable paging={{ page: page + 1, pageSize: size, total: data?.total ?? 0, onPage: (n) => setPage(n - 1), onPageSize: setSize }} rows={data?.items ?? null} rowKey={(c) => c.id} empty={term || from || to ? t('No calls match these filters.') : tab === 'received' ? t('No received calls yet.') : tab === 'dialled' ? t('No dialled calls yet.') : t('No calls yet.')}
           columns={[
             { key: 't', header: t('Date and time'), render: (c) => when(c.startedAt) },
             { key: 'd', header: t('Type'), render: (c) => <Badge>{c.direction === 'received' ? t('Received') : t('Dialled')}</Badge> },
@@ -79,11 +78,6 @@ export function CallHistoryPage() {
             { key: 'p', header: t('Alerts'), render: (c) => (c.alerts.length ? <div className="row">{c.alerts.map((p) => <PhraseBadge key={p.phrase} flag={p} />)}</div> : '—') },
             { key: 'a', header: '', render: (c) => <Button size="small" variant="secondary" onClick={() => openCall(c.id)}>{t('Details')}</Button> },
           ]} />
-        <div className="row">
-          <Button size="small" variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>{t('Previous')}</Button>
-          <span className="hint">{t('Page')}{' '}{page + 1}{' '}{t('of')}{' '}{pages} · {data?.total ?? 0}{' '}{t('calls')}</span>
-          <Button size="small" variant="secondary" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>{t('Next')}</Button>
-        </div>
       </Card>
     </>
   );

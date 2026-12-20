@@ -110,7 +110,7 @@ function MyCallsCard() {
     <Card title={can('calls:read_all') ? t('Latest calls') : t('My recent calls')} className="stack">
       <div><Link to="/softphone"><Button>{t('Open softphone')}</Button></Link></div>
       {error ? <Alert>{error}</Alert> : (
-        <DataTable rows={calls} rowKey={(c) => c.id} empty={t('No calls yet.')}
+        <DataTable paging={false} rows={calls} rowKey={(c) => c.id} empty={t('No calls yet.')}
           columns={[
             { key: 't', header: t('Started'), render: (c) => new Date(c.startedAt).toLocaleString() },
             { key: 'd', header: t('Dialled'), render: (c) => c.dialed },
@@ -137,7 +137,7 @@ function TodayCard() {
         <StatsCard title={t('Failed or uncertain')} value={stats ? failed : '…'} tone={failed ? 'off' : undefined} />
       </div>
       {stats && stats.byProcess.length > 0 && (
-        <DataTable rows={stats.byProcess} rowKey={(p) => p.id} columns={[{ key: 'n', header: t('Process'), render: (p) => p.name }, { key: 't', header: t('Calls'), render: (p) => p.total }]} />
+        <DataTable paging={false} rows={stats.byProcess} rowKey={(p) => p.id} columns={[{ key: 'n', header: t('Process'), render: (p) => p.name }, { key: 't', header: t('Calls'), render: (p) => p.total }]} />
       )}
     </Card>
   );

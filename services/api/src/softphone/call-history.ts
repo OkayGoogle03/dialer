@@ -14,7 +14,7 @@ export const historyQuerySchema = z.object({
   search: z.string().trim().max(60).optional(),
   from: day.optional(), // the page sends the start / end of the chosen days in the viewer's own time zone
   to: day.optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(25),
+  limit: z.coerce.number().int().min(1).max(250).default(25),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 }).strict();
 type HistoryQuery = z.infer<typeof historyQuerySchema>;

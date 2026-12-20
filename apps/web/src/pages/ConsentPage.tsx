@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { t } from '../i18n';
-import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField } from '@dialer/ui';
+import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField, PAGE_SIZES } from '@dialer/ui';
 import { api, ConsentView } from '../api/client';
 import { errText, Notice } from '../components/kit';
 
@@ -9,11 +9,13 @@ const STATUS = [{ value: 'granted', label: t('Agreed') }, { value: 'withdrawn', 
 
 export function ConsentPage() {
   const [phone, setPhone] = useState('');
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZES[0]);
   const [data, setData] = useState<{ items: ConsentView[]; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
-    try { setData(await api.get<{ items: ConsentView[]; total: number }>(`/consents?phone=${encodeURIComponent(phone.trim())}`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load the consent records')); }
-  }, [phone]);
+    try { setData(await api.get<{ items: ConsentView[]; total: number }>(`/consents?page=${page}&pageSize=${size}&phone=${encodeURIComponent(phone.trim())}`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load the consent records')); }
+  }, [phone, page, size]);
   useEffect(() => { load(); }, [load]);
 
   return (
@@ -22,10 +24,11 @@ export function ConsentPage() {
       <Notice>{t('A record of what each customer agreed to. Records are only added, never changed: the newest one for a number and a kind of contact is what counts. If a customer withdraws consent to be called, the number goes on the Do Not Call list at once.')}</Notice>
       <RecordConsent onSaved={load} />
       <form className="inline-form" onSubmit={(e) => e.preventDefault()} style={{ margin: '12px 0' }}>
-        <TextField label={t('Show one number')} type="search" value={phone} placeholder={t('Leave empty for the latest')} onChange={(e) => setPhone(e.target.value)} />
+        <TextField label={t('Show one number')} type="search" value={phone} placeholder={t('Leave empty for the latest')} onChange={(e) => { setPhone(e.target.value); setPage(1); }} />
       </form>
       {error && <Alert>{error}</Alert>}
       <DataTable
+        paging={{ page, pageSize: size, total: data?.total ?? 0, onPage: setPage, onPageSize: setSize }}
         rows={data?.items ?? null}
         rowKey={(c) => c.id}
         empty={t('No consent records yet.')}
@@ -39,7 +42,6 @@ export function ConsentPage() {
           { key: 'u', header: t('Recorded by'), render: (c) => c.recordedByName ?? '—' },
         ]}
       />
-      {data && data.total > 50 && <p className="hint">{t('Showing the latest 50 of {total}. Search a number to see all of its records.', { total: data.total })}</p>}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, DataTable, DonutChart } from '@dialer/ui';
+import { Alert, Badge, DataTable, DonutChart, type Paging } from '@dialer/ui';
 import { api, saveBlob } from '../api/client';
 import type { CallListItem } from '../api/types';
 import { errText } from './kit';
@@ -11,14 +11,14 @@ const LIVE = ['calling', 'ringing', 'answered'];
 export const statusBadge = (s: string) => <Badge tone={s === 'success' || s === 'completed' ? 'ok' : s === 'not_success' || s === 'failed' || s === 'invalid' || s === 'not_answered' ? 'off' : undefined}>{STATUS_LABEL[s] ?? s}</Badge>;
 
 /** Live view of a list's rows: refreshes every 2 s while a call is in progress, every 8 s otherwise, and immediately when `kick` changes. */
-export function useListItems(listId: string | null, kick = 0) {
+export function useListItems(listId: string | null, kick = 0, limit = 500, offset = 0) {
   const [data, setData] = useState<{ items: CallListItem[]; counts: Record<string, number> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     if (!listId) return;
-    try { setData(await api.get(`/call-lists/${listId}/items?limit=500`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load the list')); }
-  }, [listId]);
-  const live = !!data?.items.some((i) => LIVE.includes(i.status));
+    try { setData(await api.get(`/call-lists/${listId}/items?limit=${limit}&offset=${offset}`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load the list')); }
+  }, [listId, limit, offset]);
+  const live = LIVE.some((s) => (data?.counts[s] ?? 0) > 0);
   useEffect(() => { setData(null); }, [listId]);
   useEffect(() => { void load(); }, [kick, load]);
   useEffect(() => { const t = setInterval(() => void load(), live ? 2000 : 8000); return () => clearInterval(t); }, [load, live]);
@@ -32,11 +32,11 @@ export async function exportList(listId: string, onError: (m: string) => void) {
 /** Rows that are being called right now cannot be selected for deletion. */
 export const isLive = (i: CallListItem) => LIVE.includes(i.status);
 
-export function CallListRows({ items, error, action, selection }: { items: CallListItem[] | null; error: string | null; action?: (i: CallListItem) => ReactNode; selection?: Selection }) {
+export function CallListRows({ items, error, action, selection, paging }: { items: CallListItem[] | null; error: string | null; action?: (i: CallListItem) => ReactNode; selection?: Selection; paging?: Paging }) {
   return (
     <>
       {error && <Alert>{error}</Alert>}
-      <DataTable rows={items} rowKey={(i) => i.id} empty={tr('No rows.')}
+      <DataTable paging={paging} rows={items} rowKey={(i) => i.id} empty={tr('No rows.')}
         columns={[
           ...(selection ? [selectColumn(items, (i: CallListItem) => i.id, selection, (i) => !isLive(i))] : []),
           { key: 'r', header: '#', render: (i) => i.row },

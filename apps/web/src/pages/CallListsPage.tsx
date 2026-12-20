@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Card, DataTable, PageHeader, SelectField, TextField, confirmDialog } from '@dialer/ui';
+import { Alert, Button, Card, DataTable, PageHeader, SelectField, TextField, confirmDialog, PAGE_SIZES } from '@dialer/ui';
 import { api, saveBlob } from '../api/client';
 import type { UserView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -97,11 +97,14 @@ export function CallListsPage() {
 
 function Rows({ id }: { id: string }) {
   const [kick, setKick] = useState(0);
-  const { data, error } = useListItems(id, kick);
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZES[0]);
+  const { data, error } = useListItems(id, kick, size, (page - 1) * size);
+  const total = Object.values(data?.counts ?? {}).reduce((n, c) => n + c, 0);
   const sel = useSelection();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  useEffect(() => { sel.clear(); setMsg(null); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { sel.clear(); setMsg(null); setPage(1); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   async function deleteSelected() {
     const ids = [...sel.selected];
     if (!(await confirmDialog({ title: tr('Delete {length} row(s)?', { length: ids.length }), message: tr('They are removed from this list. This cannot be undone.'), confirmLabel: tr('Delete'), danger: true }))) return;
@@ -116,7 +119,7 @@ function Rows({ id }: { id: string }) {
     <Card title={tr('Rows (live)')} className="stack">
       <BulkBar count={sel.selected.size} noun="row" busy={busy} onDelete={deleteSelected} onClear={sel.clear} />
       {msg && <Alert tone="success">{msg}</Alert>}
-      <CallListRows items={data?.items ?? null} error={error} selection={sel} />
+      <CallListRows items={data?.items ?? null} error={error} selection={sel} paging={{ page, pageSize: size, total, onPage: setPage, onPageSize: setSize }} />
     </Card>
   );
 }

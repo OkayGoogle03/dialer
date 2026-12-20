@@ -22,7 +22,7 @@ export const intRange = (min: number, max: number) => z.number().int().min(min).
 
 export const listQuerySchema = z
   .object({
-    limit: z.coerce.number().int().min(1).max(200).default(50),
+    limit: z.coerce.number().int().min(1).max(250).default(50),
     offset: z.coerce.number().int().min(0).default(0),
     search: z.string().trim().max(100).optional(),
     status: z.string().trim().max(24).optional(),

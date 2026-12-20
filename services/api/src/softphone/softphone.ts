@@ -49,7 +49,7 @@ const callUpdateSchema = z.object({
 const callerSchema = z.object({ accountId: uuidSchema, number: sipId }).strict();
 // a call arriving at the agent's softphone, reported so it appears in the call history
 const incomingSchema = z.object({ accountId: uuidSchema, from: z.string().trim().min(1).max(32).regex(/^[A-Za-z0-9._@+*#-]+$/, 'not a caller number'), callerName: z.string().trim().max(100).optional() }).strict();
-const callListSchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(25), offset: z.coerce.number().int().min(0).default(0) }).strict();
+const callListSchema = z.object({ limit: z.coerce.number().int().min(1).max(250).default(25), offset: z.coerce.number().int().min(0).default(0) }).strict();
 const importQuerySchema = z.object({ dryRun: z.enum(['true', 'false']).default('true') }).strict();
 const accountListSchema = z.object({ userId: uuidSchema.optional(), callServerId: uuidSchema.optional() }).strict();
 
@@ -479,8 +479,9 @@ export class SoftphoneService {
                 JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.outcome.status')) AS outcome_status, JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.outcome.note')) AS outcome_note
            FROM call_sessions WHERE tenant_id = :tenantId AND user_id = :me AND direction = 'outbound' AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.source')) = 'softphone'
           ORDER BY started_at DESC LIMIT ${q.limit} OFFSET ${q.offset}`, { me: actor.userId });
+      const [{ n }] = await tx.query(`SELECT COUNT(*) AS n FROM call_sessions WHERE tenant_id = :tenantId AND user_id = :me AND direction = 'outbound' AND JSON_UNQUOTE(JSON_EXTRACT(metadata, '$.source')) = 'softphone'`, { me: actor.userId });
       const mask = await numberMasker(tx, actor);
-      return { items: rows.map((r) => ({ id: r.id, status: r.status, from: mask(r.from_number), dialed: mask(r.to_number), entered: r.entered ? mask(String(r.entered)) : r.entered, prefix: r.prefix, processName: r.process_name, startedAt: iso(r.started_at), answeredAt: iso(r.answered_at), endedAt: iso(r.ended_at), durationSeconds: r.duration_seconds, hangupCause: r.hangup_cause, outcome: r.outcome_status ? { status: r.outcome_status, note: r.outcome_note ?? '' } : null })) };
+      return { total: Number(n), items: rows.map((r) => ({ id: r.id, status: r.status, from: mask(r.from_number), dialed: mask(r.to_number), entered: r.entered ? mask(String(r.entered)) : r.entered, prefix: r.prefix, processName: r.process_name, startedAt: iso(r.started_at), answeredAt: iso(r.answered_at), endedAt: iso(r.ended_at), durationSeconds: r.duration_seconds, hangupCause: r.hangup_cause, outcome: r.outcome_status ? { status: r.outcome_status, note: r.outcome_note ?? '' } : null })) };
     });
   }
 

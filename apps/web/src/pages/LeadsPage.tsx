@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { t } from '../i18n';
-import { plural } from '../i18n';
-import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField } from '@dialer/ui';
+import { Alert, Badge, Button, Card, DataTable, PageHeader, SelectField, TextField, PAGE_SIZES } from '@dialer/ui';
 import { api, CampaignView, LEAD_STATUSES, LeadImportResult, LeadPage, LeadView, saveBlob, UserView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
@@ -9,7 +8,6 @@ import { selectColumn, useSelection } from '../components/selection';
 import { LeadDetailPanel, LeadForm, statusLabel } from './LeadDetail';
 import { SavedViews } from './SavedViews';
 
-const PAGE_SIZE = 25;
 const ALL = { value: '', label: t('All') };
 const tone = (s: string) => (s === 'converted' || s === 'interested' ? 'ok' : s === 'invalid_number' || s === 'not_interested' ? 'off' : undefined);
 
@@ -18,6 +16,7 @@ export function LeadsPage() {
   const manage = can('contacts:manage');
   const [filters, setFilters] = useState({ q: '', status: '', campaignId: '', archived: 'no' });
   const [page, setPage] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZES[0]);
   const [data, setData] = useState<LeadPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [campaigns, setCampaigns] = useState<CampaignView[]>([]);
@@ -27,12 +26,12 @@ export function LeadsPage() {
   const sel = useSelection();
 
   const query = useMemo(() => {
-    const p = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE), archived: filters.archived });
+    const p = new URLSearchParams({ page: String(page), pageSize: String(size), archived: filters.archived });
     if (filters.q.trim()) p.set('q', filters.q.trim());
     if (filters.status) p.set('status', filters.status);
     if (filters.campaignId) p.set('campaignId', filters.campaignId);
     return p.toString();
-  }, [filters, page]);
+  }, [filters, page, size]);
 
   const load = useCallback(async () => {
     try { setData(await api.get<LeadPage>(`/leads?${query}`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load leads')); }
@@ -44,7 +43,6 @@ export function LeadsPage() {
   }, [can, manage]);
 
   const change = (patch: Partial<typeof filters>) => { setFilters({ ...filters, ...patch }); setPage(1); sel.clear(); };
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const campaignOptions = [ALL, ...campaigns.map((c) => ({ value: c.id, label: c.name }))];
 
   async function exportCsv() {
@@ -80,6 +78,7 @@ export function LeadsPage() {
       </form>
       {manage && sel.selected.size > 0 && <Allocate ids={[...sel.selected]} campaigns={campaigns} agents={agents} onDone={done} onClear={sel.clear} />}
       <DataTable
+        paging={{ page, pageSize: size, total: data?.total ?? 0, onPage: setPage, onPageSize: setSize }}
         rows={data?.items ?? null}
         rowKey={(l) => l.id}
         empty={filters.q || filters.status || filters.campaignId ? t('No lead matches these filters.') : t('No leads yet. Add one or import a file.')}
@@ -93,15 +92,6 @@ export function LeadsPage() {
           { key: 'follow', header: t('Follow-up'), render: (l) => (l.nextFollowUpAt ? new Date(l.nextFollowUpAt).toLocaleString() : '—') },
         ]}
       />
-      {data && data.total > 0 && (
-        <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
-          <span className="hint">{data.total}{' '}{t('lead')}{plural(data.total)}{' '}{t('· page')}{' '}{page}{' '}{t('of')}{' '}{pages}</span>
-          <div className="row">
-            <Button size="small" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('Previous')}</Button>
-            <Button size="small" variant="secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>{t('Next')}</Button>
-          </div>
-        </div>
-      )}
     </>
   );
 }

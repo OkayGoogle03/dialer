@@ -111,7 +111,7 @@ export class LeadsService {
 
   list(actor: AuthUser, f: LeadFilter): Promise<LeadPage> {
     const page = Math.max(1, Number(f.page) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number(f.pageSize) || 25));
+    const pageSize = Math.min(250, Math.max(1, Number(f.pageSize) || 25));
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const mask = await numberMasker(tx, actor);
       const { sql, p } = this.where(actor, f, !mask.active);

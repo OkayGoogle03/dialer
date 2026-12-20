@@ -20,7 +20,7 @@ export class UpdateCallbackDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) note?: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID() userId?: string;
 }
-export interface CallbackQuery { status?: string; scope?: string; page?: string }
+export interface CallbackQuery { status?: string; scope?: string; page?: string; pageSize?: string }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 const SQL = `
@@ -53,13 +53,14 @@ export class CallbacksService {
     const status = f.status ?? 'pending';
     if (status !== 'all' && !(CALLBACK_STATUSES as readonly string[]).includes(status)) throw new BadRequestException('Unknown status');
     const page = Math.max(1, Number(f.page) || 1);
+    const size = Math.min(250, Math.max(1, Number(f.pageSize) || 50));
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const p: Record<string, unknown> = {};
       let sql = '';
       if (status !== 'all') { sql += ' AND b.status = :st'; p.st = status; }
       if (!this.seesAll(actor) || f.scope !== 'all') { sql += ' AND b.user_id = :me'; p.me = actor.userId; }
       const [{ n, due }] = await tx.query(`SELECT COUNT(*) AS n, COALESCE(SUM(b.status = 'pending' AND b.scheduled_at <= UTC_TIMESTAMP(3)), 0) AS due FROM callbacks b WHERE b.tenant_id = :tenantId${sql}`, p);
-      const rows = await tx.query(`${SQL}${sql} ORDER BY b.status = 'pending' DESC, b.scheduled_at ${status === 'pending' ? 'ASC' : 'DESC'}, b.id LIMIT 50 OFFSET ${(page - 1) * 50}`, p);
+      const rows = await tx.query(`${SQL}${sql} ORDER BY b.status = 'pending' DESC, b.scheduled_at ${status === 'pending' ? 'ASC' : 'DESC'}, b.id LIMIT ${size} OFFSET ${(page - 1) * size}`, p);
       const mask = await numberMasker(tx, actor);
       return { items: rows.map((r) => toView(r, mask)), total: Number(n), due: Number(due) };
     });

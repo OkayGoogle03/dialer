@@ -1,4 +1,5 @@
-import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useId, useState } from 'react';
+import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useId, useState, createContext, useEffect } from 'react';
+import { SelectField } from './select';
 
 export * from './charts';
 export * from './select';
@@ -89,27 +90,76 @@ export interface Column<T> {
   render: (row: T) => ReactNode;
 }
 
-/** Table with built-in loading / error / empty states. */
-export function DataTable<T>({ rows, columns, rowKey, loading, error, empty = 'Nothing here yet.' }: {
+export const PAGE_SIZES = [25, 50, 100, 150, 200, 250];
+
+/** The words under a table. The app replaces them with translated ones when it starts. */
+export const pagerText = { size: 'Rows per page', previous: 'Previous', next: 'Next', page: 'Page {page} of {pages}', count: '{from}–{to} of {total} records' };
+
+export interface Paging { page: number; pageSize: number; total: number; onPage: (page: number) => void; onPageSize: (size: number) => void }
+
+/** The ids of the rows on screen, so that "select all" in a header ticks only what can be seen. */
+export const VisibleRows = createContext<Set<string> | null>(null);
+
+/** Record count, rows per page and Previous / Next. Pages are counted from 1. */
+export function Pager({ page, pageSize, total, onPage, onPageSize }: Paging) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  // rows can disappear (deleted, filtered) and leave the page past the end
+  useEffect(() => { if (total > 0 && page > pages) onPage(pages); }, [total, page, pages, onPage]);
+  if (total === 0) return null;
+  const say = (text: string, vars: Record<string, number>) => text.replace(/\{(\w+)\}/g, (m, k: string) => String(vars[k] ?? m));
+  return (
+    <div className="pager no-print">
+      <span className="hint">{say(pagerText.count, { from: Math.min((page - 1) * pageSize + 1, total), to: Math.min(page * pageSize, total), total })}</span>
+      <div className="pager-controls">
+        <SelectField label={pagerText.size} value={String(pageSize)} onChange={(e) => { onPageSize(Number(e.target.value)); onPage(1); }} options={PAGE_SIZES.map((n) => ({ value: String(n), label: String(n) }))} />
+        <Button type="button" size="small" variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>{pagerText.previous}</Button>
+        <span className="hint">{say(pagerText.page, { page: Math.min(page, pages), pages })}</span>
+        <Button type="button" size="small" variant="secondary" disabled={page >= pages} onClick={() => onPage(page + 1)}>{pagerText.next}</Button>
+      </div>
+    </div>
+  );
+}
+
+/** Pages rows that are already loaded. */
+export function usePaged<T>(rows: T[] | null) {
+  const [page, onPage] = useState(1);
+  const [pageSize, onPageSize] = useState(PAGE_SIZES[0]);
+  const total = rows?.length ?? 0;
+  const at = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
+  return { rows: rows && rows.slice((at - 1) * pageSize, at * pageSize), paging: { page: at, pageSize, total, onPage, onPageSize } satisfies Paging };
+}
+
+/**
+ * Table with built-in loading / error / empty states and paging. Rows are paged here unless `paging` is given (the server
+ * sends one page at a time) or is false (a short preview). Past 25 records the table scrolls inside itself.
+ */
+export function DataTable<T>({ rows, columns, rowKey, loading, error, empty = 'Nothing here yet.', paging }: {
   rows: T[] | null;
   columns: Column<T>[];
   rowKey: (row: T) => string;
   loading?: boolean;
   error?: string | null;
   empty?: ReactNode;
+  paging?: Paging | false;
 }) {
+  const own = usePaged(paging === undefined ? rows : null);
+  const shown = paging === undefined ? own.rows : rows;
+  const bar = paging === undefined ? own.paging : paging;
   if (error) return <Alert>{error}</Alert>;
-  if (loading || rows === null) return <EmptyState><Spinner /> Loading…</EmptyState>;
-  if (rows.length === 0) return <EmptyState>{empty}</EmptyState>;
+  if (loading || shown === null) return <EmptyState><Spinner /> Loading…</EmptyState>;
+  if (shown.length === 0 && !(bar && bar.total > 0)) return <EmptyState>{empty}</EmptyState>;
   return (
-    <div className="table-wrap">
-      <table>
-        <thead><tr>{columns.map((c) => <th key={c.key} scope="col">{c.header}</th>)}</tr></thead>
-        <tbody>
-          {rows.map((r) => <tr key={rowKey(r)}>{columns.map((c) => <td key={c.key}>{c.render(r)}</td>)}</tr>)}
-        </tbody>
-      </table>
-    </div>
+    <VisibleRows.Provider value={new Set(shown.map(rowKey))}>
+      <div className={bar && bar.total > PAGE_SIZES[0] ? 'table-wrap tall' : 'table-wrap'}>
+        <table>
+          <thead><tr>{columns.map((c) => <th key={c.key} scope="col">{c.header}</th>)}</tr></thead>
+          <tbody>
+            {shown.map((r) => <tr key={rowKey(r)}>{columns.map((c) => <td key={c.key}>{c.render(r)}</td>)}</tr>)}
+          </tbody>
+        </table>
+      </div>
+      {bar && <Pager {...bar} />}
+    </VisibleRows.Provider>
   );
 }
 
