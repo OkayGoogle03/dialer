@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, Card } from '@dialer/ui';
 import { api, saveBlob } from '../api/client';
 import { language, t } from '../i18n';
@@ -25,16 +26,61 @@ export function HelpGuide() {
   const [busy, setBusy] = useState('');
   const [zoom, setZoom] = useState(false);
   const [error, setError] = useState('');
+  const [full, setFull] = useState(false);
+  const screen = useRef<HTMLDivElement>(null);
 
   useEffect(() => { api.get<Guide[]>('/help/guides').then((g) => setGuides(Array.isArray(g) ? g : [])).catch(() => setGuides([])); }, []);
   useEffect(() => {
     if (!reading) return;
     let current = true;
-    setImage('');
     setError('');
     part(reading, slide).then(asDataUrl).then((u) => { if (current) setImage(u); }).catch(() => { if (current) setError(t('The guide could not be loaded. Try again.')); });
     return () => { current = false; };
   }, [reading, slide]);
+
+  const go = useCallback((by: number) => { if (reading) setSlide((n) => Math.min(reading.parts, Math.max(1, n + by))); }, [reading]);
+
+  // full screen covers the page on every device; where the browser can also hide its own bars, it does
+  useEffect(() => {
+    if (!full) return;
+    void screen.current?.requestFullscreen?.().catch(() => undefined);
+    const left = () => { if (!document.fullscreenElement) setFull(false); };
+    document.addEventListener('fullscreenchange', left);
+    return () => {
+      document.removeEventListener('fullscreenchange', left);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    };
+  }, [full]);
+
+  useEffect(() => {
+    if (!reading) return;
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') go(1);
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1);
+      else if (e.key === 'Escape') setFull(false);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [reading, go]);
+
+  const controls = reading && (
+    <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' }}>
+      <Button disabled={slide <= 1} onClick={() => go(-1)}>{t('Previous')}</Button>
+      <span>{slide} / {reading.parts}</span>
+      <Button disabled={slide >= reading.parts} onClick={() => go(1)}>{t('Next')}</Button>
+      <Button onClick={() => setZoom(!zoom)}>{zoom ? t('Zoom out') : t('Zoom in')}</Button>
+      <Button onClick={() => setFull(!full)}>{full ? t('Exit full screen') : t('Full screen')}</Button>
+    </div>
+  );
+  // a tap makes the slide larger; then it is moved by scrolling inside the frame
+  const picture = image ? (
+    <div style={full ? { flex: 1, minHeight: 0, overflow: 'auto', display: 'flex' } : { overflow: 'auto', maxHeight: '80vh' }}>
+      <img src={image} alt={`${t('Slide')} ${slide}`} onClick={() => setZoom(!zoom)}
+        style={{ display: 'block', margin: 'auto', maxWidth: 'none', cursor: zoom ? 'zoom-out' : 'zoom-in', flexShrink: 0,
+          ...(zoom ? { width: '250%', height: 'auto' } : full ? { width: '100%', height: '100%', objectFit: 'contain' as const } : { width: '100%', height: 'auto' }) }} />
+    </div>
+  ) : <p className="hint">{t('Loading…')}</p>;
 
   async function download(g: Guide) {
     setBusy(g.lang);
@@ -62,27 +108,25 @@ export function HelpGuide() {
           return (
             <div key={lang} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
               <b style={{ minWidth: 72 }}>{NAMES[lang]}</b>
-              {read && <Button onClick={() => { setSlide(1); setReading(reading?.lang === lang ? null : read); }}>{reading?.lang === lang ? t('Close') : t('Read')}</Button>}
+              {read && <Button onClick={() => { setSlide(1); setImage(''); setZoom(false); setFull(false); setReading(reading?.lang === lang ? null : read); }}>{reading?.lang === lang ? t('Close') : t('Read')}</Button>}
               {file && <Button disabled={busy !== ''} onClick={() => void download(file)}>{busy === lang ? t('Downloading…') : t('Download PowerPoint')}</Button>}
             </div>
           );
         })}
         {error && <p className="hint" role="alert">{error}</p>}
-        {reading && (
+        {reading && !full && (
           <>
-            {image ? (
-              // a tap makes the slide larger; then it is moved by scrolling inside the frame
-              <div style={{ overflow: 'auto', maxHeight: '80vh' }}>
-                <img src={image} alt={`${t('Slide')} ${slide}`} onClick={() => setZoom(!zoom)} style={{ display: 'block', width: zoom ? '250%' : '100%', maxWidth: 'none', height: 'auto', cursor: zoom ? 'zoom-out' : 'zoom-in' }} />
-              </div>
-            ) : <p className="hint">{t('Loading…')}</p>}
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <Button disabled={slide <= 1} onClick={() => setSlide(slide - 1)}>{t('Previous')}</Button>
-              <span>{slide} / {reading.parts}</span>
-              <Button disabled={slide >= reading.parts} onClick={() => setSlide(slide + 1)}>{t('Next')}</Button>
-              <Button onClick={() => setZoom(!zoom)}>{zoom ? t('Zoom out') : t('Zoom in')}</Button>
-            </div>
+            {picture}
+            {controls}
           </>
+        )}
+        {reading && full && createPortal(
+          <div ref={screen} role="dialog" aria-label={t('User guide')}
+            style={{ position: 'fixed', inset: 0, zIndex: 2000, display: 'flex', flexDirection: 'column', gap: 8, padding: 8, background: 'var(--bg, #f4efe9)' }}>
+            {picture}
+            {controls}
+          </div>,
+          document.body,
         )}
       </div>
     </Card>
