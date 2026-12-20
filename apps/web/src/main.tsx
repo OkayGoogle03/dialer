@@ -21,6 +21,7 @@ import { CallListsPage } from './pages/CallListsPage';
 import { CallHistoryPage } from './pages/CallHistoryPage';
 import { CallDetailsPage } from './pages/CallDetailsPage';
 import { DownloadPage } from './pages/DownloadPage';
+import { HelpPage } from './pages/HelpPage';
 import { SoftphonePage } from './pages/SoftphonePage';
 import { LeadsPage } from './pages/LeadsPage';
 import { CampaignsPage } from './pages/CampaignsPage';
@@ -112,6 +113,7 @@ const app = (
             <Route path="alert-phrases" element={<RequireAuth perm="tenant:manage"><AlertPhrasesPage /></RequireAuth>} />
             <Route path="suggested-replies" element={<RequireAuth perm="tenant:manage"><SuggestedRepliesPage /></RequireAuth>} />
             <Route path="download" element={<DownloadPage />} />
+            <Route path="help" element={<HelpPage />} />
             <Route path="dialer" element={<Navigate to="/softphone" replace />} />
             <Route path="settings/branding" element={<RequireAuth perm="branding:manage"><BrandingPage /></RequireAuth>} />
             </Route>

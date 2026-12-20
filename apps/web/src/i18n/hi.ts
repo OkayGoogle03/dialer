@@ -1293,4 +1293,7 @@ export const hi: Record<string, string> = {
   'Could not load the fields': 'फ़ील्ड लोड नहीं हो सके',
   'Could not save the field': 'फ़ील्ड सेव नहीं हो सका',
   'Your extra fields can be columns too, headed: {names}. Write dates as day-month-year.': 'आपके अतिरिक्त फ़ील्ड भी कॉलम हो सकते हैं, इन शीर्षकों के साथ: {names}। तारीख़ दिन-महीना-साल के क्रम में लिखें।',
+  'Help': 'सहायता',
+  'Search the help': 'सहायता में खोजें',
+  'Open this screen': 'यह स्क्रीन खोलें',
 };

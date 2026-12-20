@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Building2, Contact, Download, FileBarChart, Gauge, LayoutDashboard, Megaphone, PhoneCall, Server, UserCog } from 'lucide-react';
+import { Building2, CircleHelp, Contact, Download, FileBarChart, Gauge, LayoutDashboard, Megaphone, PhoneCall, Server, UserCog } from 'lucide-react';
 
 /** A screen. A query in `to` (?tab=) is part of its address. */
 export interface NavLeaf { to: string; label: string; perm?: string; end?: boolean }
@@ -66,6 +66,7 @@ export const MODULES: NavModule[] = [
     { to: '/settings/branding', label: 'Branding', perm: 'branding:manage' },
   ] },
   { id: 'download', label: 'Download App', icon: <Download size={I} />, items: [{ to: '/download', label: 'Download App' }] },
+  { id: 'help', label: 'Help', icon: <CircleHelp size={I} />, items: [{ to: '/help', label: 'Help' }] },
 ];
 
 export const PLATFORM_MODULES: NavModule[] = [
