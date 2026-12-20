@@ -1363,4 +1363,6 @@ export const hi: Record<string, string> = {
   '{h} h {m} min': '{h} घं {m} मि',
   'Shifts added: {added}. Left out because they run into a shift already there: {skipped}.': 'जोड़ी गई शिफ्ट: {added}। पहले से मौजूद शिफ्ट से टकराने के कारण छोड़ी गईं: {skipped}।',
   'Shifts added: {added}.': 'जोड़ी गई शिफ्ट: {added}।',
+  'People and access': 'लोग और पहुँच',
+  'Calls and chat': 'कॉल और चैट',
 };
