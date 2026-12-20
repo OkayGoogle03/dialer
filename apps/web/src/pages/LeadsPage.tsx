@@ -67,7 +67,7 @@ export function LeadsPage() {
         </div>
       )} />
       <Notice>{t('People you call, with the full history of every contact. A phone number can be in the list once. Archive a lead to hide it; only archived leads can be deleted.')}</Notice>
-      {editingFields && <LeadFieldsAdmin />}
+      {editingFields && <div style={{ marginBottom: 14 }}><LeadFieldsAdmin /></div>}
       {importing && <ImportCard campaigns={campaigns} onDone={() => { load(); }} />}
       {open === 'new' && <Card title={t('New lead')}><LeadForm canMove campaigns={campaigns} agents={agents} onSaved={done} onCancel={() => setOpen(null)} /></Card>}
       {open && open !== 'new' && <LeadDetailPanel id={open} manage={manage} campaigns={campaigns} agents={agents} onChanged={load} onClose={() => setOpen(null)} />}

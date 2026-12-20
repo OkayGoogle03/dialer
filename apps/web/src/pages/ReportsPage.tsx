@@ -166,7 +166,6 @@ export function ReportsPage() {
           </details>
         </Card>
       )}
-      {can('reports:export') && <ReportSchedules reportKey={key} filters={{ campaignId: f.campaignId, userId: f.userId, teamId: f.teamId }} titles={Object.fromEntries((catalog ?? []).map((c) => [c.key, c.title]))} />}
       {designs.length > 0 && (
         <Card title={tr('Designed reports')} className="no-print">
           <ul className="mon-list">
@@ -193,6 +192,7 @@ export function ReportsPage() {
           <Pager page={page} pageSize={size} total={data.rows.length} onPage={setPage} onPageSize={setSize} />
         </>
       )}
+      {can('reports:export') && <ReportSchedules reportKey={key} filters={{ campaignId: f.campaignId, userId: f.userId, teamId: f.teamId }} titles={Object.fromEntries((catalog ?? []).map((c) => [c.key, c.title]))} />}
     </>
   );
 }

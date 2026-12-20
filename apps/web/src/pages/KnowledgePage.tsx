@@ -54,20 +54,18 @@ export function KnowledgePage() {
           </form>
         </Card>
       )}
-      <Card>
+      <Card className="stack">
         <TextField label={t('Search the articles')} value={q} onChange={(e) => setQ(e.target.value)} />
-      </Card>
-      {data && data.items.length === 0 && <EmptyState>{q ? t('Nothing matches. Try fewer or other words.') : t('No articles yet.')}</EmptyState>}
-      {data?.items.map((a) => (
-        <Card key={a.id}>
-          <details>
+        {data && data.items.length === 0 && <EmptyState>{q ? t('Nothing matches. Try fewer or other words.') : t('No articles yet.')}</EmptyState>}
+        {data?.items.map((a) => (
+          <details key={a.id}>
             <summary><strong>{a.title}</strong>{a.tags && <span className="hint"> · {a.tags}</span>} {!a.active && <Badge tone="off">{t('Hidden')}</Badge>}</summary>
             <p style={{ whiteSpace: 'pre-wrap' }}>{a.body}</p>
             {writer && <div className="row"><Button size="small" variant="secondary" onClick={() => { setForm({ id: a.id, title: a.title, tags: a.tags ?? '', body: a.body, active: a.active }); window.scrollTo(0, 0); }}>{t('Edit')}</Button><Button size="small" variant="danger" onClick={() => void remove(a)}>{t('Delete')}</Button></div>}
           </details>
-        </Card>
-      ))}
-      {data && data.total > data.items.length && <p className="hint">{t('Showing the first {n} of {total}. Search to narrow them down.', { n: data.items.length, total: data.total })}</p>}
+        ))}
+        {data && data.total > data.items.length && <p className="hint">{t('Showing the first {n} of {total}. Search to narrow them down.', { n: data.items.length, total: data.total })}</p>}
+      </Card>
     </div>
   );
 }
