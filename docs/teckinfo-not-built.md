@@ -14,13 +14,13 @@ Each item says **why** it is not done, **how** it can be done, and **what is req
 | Context passed from the website | Page address, page title, where the visitor came from, language, and values the website chooses (`data-context-*`). | Logged-in customer details (the website would have to send them securely). |
 | Phone order rule | Up to four other numbers per lead with a Call button each; after the outcome No Answer, Busy or Invalid Number is saved, the Agent Console offers the next number not yet dialled, in order. The agent presses Call; the real number is still revealed only to call, and DNC applies. | Dialling the next number by itself (it needs the campaign's progressive mode to understand several numbers), a set of results other than those three (custom outcomes are not included), and remembering which numbers were tried after the agent leaves the lead. |
 | Customer data insights | A "With this customer" card on each lead: calls on any of its numbers, chats by number or e-mail, callbacks, figures and the 15 most recent items. | Customers who are not leads; calls placed with a dial prefix stored in the number; sentiment and trends. |
-| Automated workflow (partly) | Rules on Call Outcomes: when an outcome is saved, plan a callback after N hours, change the lead's status, or tell the supervisors (a note in the Needs attention strip until marked done). Up to 30 rules; they never start each other; a callback rule steps aside when the agent chose a time. | Rules on other events (a lead created, a chat ended, a missed call), messages to customers (needs SMS or e-mail accounts), conditions beyond the outcome. |
+| Automated workflow (partly) | Rules on Call Outcomes: when an outcome is saved, plan a callback after N hours, change the lead's status, or tell the supervisors (a note in the Needs attention strip until marked done). Up to 30 rules; they never start each other; a callback rule steps aside when the agent chose a time. | Rules on other events (a lead created, a chat ended, a missed call), alerts to staff by SMS or e-mail, conditions beyond the outcome. |
 | QR code for two-step setup | The setup screen shows a QR code to scan, drawn by a small encoder in the app (no library; a test reads it back with an independent decoder). The key and link are still shown. | Nothing. |
 | Customised dashboards | A "Customise" button on the dashboard: show or hide each card, move it up or down, back to standard. Kept per person on the server, so it follows them to another device. | The Supervisor Console and Wallboard stay fixed; widgets other than the existing cards (charts of the person's choice). |
 | Dynamic or sticky caller ID (app side) | Caller ID page: a list of the company's numbers, and "same customer, same number" (the number last shown to that customer, else a stable pick) or "take turns". Chosen when the call is created, saved with the call, and sent as a P-Preferred-Identity header. | Showing it to the customer: needs a call server and carrier that accept it, and numbers the company owns. Not tested against any call server, and this project makes no claim that it works until it is. Choosing by area or campaign. |
 | Pass filter, advanced lead selection | Named, saved selections of the Leads filters, private or shared. | Rules that pick leads automatically for a campaign. |
 | Entity detection | Phone numbers, amounts, dates, e-mail addresses and reference numbers found in transcripts, by patterns. | Names and places (needs a language model). |
-| Design your own reports (partly) | Choose a report, its columns, the filters and the period, and keep it under a name; CSV of the columns shown. | A free-form designer across tables, charts, scheduling. |
+| Design your own reports (partly) | Choose a report, its columns, the filters and the period, and keep it under a name; CSV of the columns shown. | A free-form designer across tables, charts. |
 | Flow designer (partly) | A tree editor for the chat bot's menu. | Drag and drop, and flows for IVR or e-mail. |
 | System alerts (partly) | A strip for supervisors: an agent stuck in after-call work, failing calls, late chats, overdue callbacks. | Disk, server and service health; alerts by e-mail or SMS. |
 | Mobile (partly) | The web app can be installed from Chrome or Edge as an app with its own icon. | A real Android or iOS app (section 6). |
@@ -31,10 +31,7 @@ These need only time, and for some a decision. None needs an account, a server o
 
 | Feature | Why it is not done yet | How | Required |
 |---|---|---|---|
-| Multi-language CRM designer | Lead fields are fixed. | Custom fields per company with labels in several languages, shown on Leads and in imports. | A decision on field types and where they appear. |
 | Screens in Hindi (the rest of them) | Done: a language choice per person and Hindi for the signed-in screens, including campaigns, reports, call lists and servers, roles, integrations, settings and dialogs. Report names, column names and attention alerts are translated on screen. Left in English: other server messages (errors, call results), exported files, saved data and the public website chat widget. The Hindi has not been reviewed by a native speaker. | Wrap the text of each remaining screen in `t('...')` and add its Hindi to `apps/web/src/i18n/hi.ts`; a test fails if a `t('...')` has no Hindi. | A native Hindi speaker to review what is there, and a decision on which screens come next (the Agent Console and Leads are the longest). |
-| Agent disposition view, dialer view | The numbers exist in reports but not as a live screen. | A live screen on the existing monitor data. | Nothing. |
-| Knowledge base library | Only the company's own replies. | Documents (text or PDF) per company, searched by the agent and offered as suggestions. | Storage choice; PDF text extraction needs a library (a new dependency, so approval first). |
 
 ## 3. Needs the call server (PBX)
 
@@ -67,7 +64,6 @@ Sign in with Google or Microsoft, and password reset by e-mail, are now built an
 | WhatsApp Business | Needs Meta's approval and a provider. | Receive and send through the WhatsApp Business API and show them as chats. | A Meta business account, an approved number, a provider (or direct access), message charges. |
 | Facebook, Twitter (X) and other social channels | Needs each network's developer account and permission. | Read and reply through each network's API. | Developer accounts and app review for each network. |
 | Active Directory | Needs a directory to talk to. | LDAP or SAML sign-in and user sync. | The company's directory server reachable from the app, a service account, and a decision on single sign-on. |
-| Scheduled and e-mailed reports | Needs mail. | Run a saved report on a schedule and mail the file. | The e-mail account above, plus a scheduler (Vercel cron or similar). |
 | Pre-built connectors for CRMs | Each CRM has its own API and each needs an account to test. | One connector at a time (for example Salesforce, Zoho, HubSpot). The signed webhooks and a delivery log exist today. | An account in each CRM and its API credentials, and the list of fields to map. |
 | Speech-to-text volume, text-to-speech, speech recognition in IVR | Pay-per-minute services. | Transcription already uses a provider key held as a secret. TTS and IVR recognition would use similar providers. | A provider account and a budget. |
 
@@ -95,5 +91,5 @@ Sign in with Google or Microsoft, and password reset by e-mail, are now built an
 ## 7. What to do first
 
 1. Decide whether a **call server for the project** will be set up. Many of the missing items wait on that (section 3). The earlier trial server must be deleted by 25 December 2026, and nothing here should be set up on any existing call server.
-2. Supply an **outside account** only when one of its features is wanted: a mail account unlocks the most (e-mail channel, e-mailed reports, escalation).
+2. Supply an **outside account** only when one of its features is wanted: a mail account unlocks the most (e-mail channel, escalation).
 3. Choose from section 2 what to build next. They need no accounts.

@@ -213,3 +213,13 @@ High availability, on-premises and hybrid deployments, 24x7 support and certific
 - **Outside accounts**: a mail account (email, reports by email, password reset), a WhatsApp Business provider, Facebook and Twitter, an SMS gateway.
 - **A decision on AI**: voice bots, written summaries, replies, tone of voice.
 - **A compliance review**: predictive and power dialing, blaster calls.
+
+## Added 2026-12-20
+
+Needs migration 0038. E-mail and SMS parts stay off until the accounts in [account-setup.md](account-setup.md) are added, and were tested with stand-ins only.
+
+- Reports e-mailed daily, weekly or monthly.
+- Call-outcome rules that e-mail or text the customer, respecting withdrawn consent.
+- Knowledge base: text articles, searched by agents. No PDF upload.
+- Supervisor Console: each agent's last outcome, each campaign's outcomes today.
+- A company's own lead fields (text, number, date, list), with a Hindi name; in the lead form, lead details and CSV export. Not in imports.
