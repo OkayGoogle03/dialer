@@ -584,3 +584,10 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .bot-node { padding: 10px 12px; border: 1px solid var(--border, #e2d9cd); border-radius: 8px; }
 .bot-node .bot-tree { margin-left: 14px; padding-left: 12px; border-left: 2px solid var(--border, #e2d9cd); }
 .chats-ctx { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 8px; font-size: 12.5px; }
+
+/* ---------- controls in one row line up: same height, and buttons sit level with the boxes, not with the labels above them */
+.field input:not([type='checkbox']):not([type='radio']):not([type='color']), .field .select, .field select { min-height: 42px; }
+.row:has(> .field) { align-items: flex-start; }
+.row:has(> .field):has(> button, > .btn, > label) { align-items: flex-end; }
+.row:has(> .field):has(> button, > .btn, > label) > .field { margin-bottom: 0; }
+.row:has(> .field) > button, .row:has(> .field) > .btn, .row:has(> .field) > label:not(.field), .inline-form > button, .inline-form > .btn, .inline-form > label:not(.field) { min-height: 42px; margin-bottom: 0; }
