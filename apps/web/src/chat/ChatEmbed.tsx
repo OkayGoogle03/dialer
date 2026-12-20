@@ -47,7 +47,7 @@ export function ChatEmbed() {
   const [config, setConfig] = useState<PublicChatConfig | null | 'unavailable'>(null);
   const [saved, setSaved] = useState<Saved | null>(() => readSaved(company));
   const [messages, setMessages] = useState<ChatMessageView[]>([]);
-  const [thread, setThread] = useState<Pick<ChatThread, 'status' | 'agentName' | 'rated' | 'options' | 'typing' | 'queue' | 'endsInSeconds'> | null>(null);
+  const [thread, setThread] = useState<Pick<ChatThread, 'status' | 'agentName' | 'rated' | 'options' | 'typing' | 'queue' | 'endsInSeconds' | 'cobrowse'> | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,7 +72,7 @@ export function ChatEmbed() {
     if (!saved || document.hidden) return;
     try {
       const t = await call<ChatThread>('GET', `/${saved.id}/messages?c=${encodeURIComponent(company)}&after=${last.current}`, undefined, saved.token);
-      setThread({ status: t.status, agentName: t.agentName, rated: t.rated, options: t.options, typing: t.typing, queue: t.queue, endsInSeconds: t.endsInSeconds });
+      setThread({ status: t.status, agentName: t.agentName, rated: t.rated, options: t.options, typing: t.typing, queue: t.queue, endsInSeconds: t.endsInSeconds, cobrowse: t.cobrowse });
       if (t.messages.length) { last.current = Math.max(last.current, t.messages[t.messages.length - 1].seq); setMessages((m) => addNew(m, t.messages)); }
     } catch (e) {
       if ((e as { status?: number }).status === 404) { writeSaved(company, null); setSaved(null); setMessages([]); last.current = 0; setThread(null); } // an old chat that no longer exists
@@ -96,6 +96,30 @@ export function ChatEmbed() {
     if (shown) seen.current = last.current;
     if (window.parent !== window) window.parent.postMessage({ type: 'dialer-chat:unread', count: shown ? 0 : messages.filter((m) => m.seq > seen.current && m.sender !== 'visitor').length }, '*');
   }, [shown, messages]);
+
+  // co-browsing works only inside a company's website: the page to show is the one around this window
+  const framed = window.parent !== window;
+  const sharing = !!saved && thread?.cobrowse === 'on';
+  useEffect(() => { if (framed && thread) window.parent.postMessage({ type: 'dialer-chat:share', on: sharing }, '*'); }, [framed, sharing, !thread]); // eslint-disable-line react-hooks/exhaustive-deps
+  const answer = useCallback((allow: boolean) => {
+    if (!saved) return;
+    setThread((t) => t && { ...t, cobrowse: allow ? 'on' : undefined });
+    call('POST', `/${saved.id}/cobrowse?c=${encodeURIComponent(company)}`, { allow }, saved.token).then(() => poll()).catch((e) => { setError((e as Error).message); void poll(); });
+  }, [saved, company, poll]);
+  useEffect(() => {
+    if (!sharing || !saved) return;
+    const hear = (e: MessageEvent) => {
+      if (e.source !== window.parent || e.data?.type !== 'dialer-chat:page' || typeof e.data.page !== 'string') return;
+      const body = new FormData();
+      for (const k of ['url', 'width', 'height', 'x', 'y']) body.append(k, String(e.data[k] ?? ''));
+      body.append('page', new Blob([e.data.page], { type: 'text/plain' }), 'page.html');
+      call('POST', `/${saved.id}/cobrowse/page?c=${encodeURIComponent(company)}`, body, saved.token).catch((err) => { if ((err as { status?: number }).status === 400) setError((err as Error).message); });
+    };
+    window.addEventListener('message', hear);
+    window.parent.postMessage({ type: 'dialer-chat:share', on: false }, '*');
+    window.parent.postMessage({ type: 'dialer-chat:share', on: true }, '*');
+    return () => window.removeEventListener('message', hear);
+  }, [sharing, saved, company]);
 
   // suggest help articles while the first message is being written
   useEffect(() => {
@@ -236,6 +260,19 @@ export function ChatEmbed() {
             )}
           </div>
           {error && <p className="chatw-error" role="alert">{error}</p>}
+          {!closed && framed && thread?.cobrowse === 'asked' && (
+            <div className="chatw-share" role="alertdialog" aria-label="Page sharing">
+              <p>{thread.agentName ?? 'The agent'} asks to see the page you are on. They can only look, and what you type in boxes is hidden.</p>
+              <button type="button" className="chatw-btn" onClick={() => answer(true)}>Allow</button>
+              <button type="button" className="chatw-link" onClick={() => answer(false)}>No</button>
+            </div>
+          )}
+          {!closed && sharing && (
+            <div className="chatw-share" role="status">
+              <p>You are sharing this page.</p>
+              <button type="button" className="chatw-link" onClick={() => answer(false)}>Stop sharing</button>
+            </div>
+          )}
           {closed ? (
             <div className="chatw-end">
               <p className="chatw-note">{thread?.rated ? 'Thank you for your feedback.' : 'This chat has ended. How was it?'}</p>

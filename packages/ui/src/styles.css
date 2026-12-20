@@ -503,6 +503,11 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .mon-list.journey li { justify-content: flex-start; gap: 6px; }
 .mon-list.journey li strong { min-width: 64px; }
 .chats-customer { margin-bottom: 10px; }
+.cobrowse { margin-bottom: 10px; }
+.cobrowse-box { overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+.cobrowse-box iframe { border: 0; transform-origin: 0 0; pointer-events: none; }
+.chatw-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--border); }
+.chatw-share p { margin: 0; flex: 1 1 100%; }
 .chats-customer[open] { max-height: 40vh; overflow-y: auto; }
 .mon-sent { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-left: 3px solid var(--brand-primary); background: var(--surface); border-radius: 6px; margin-bottom: 8px; overflow-wrap: anywhere; }
 .mon-limits { margin-top: 12px; padding: 8px 0 0; background: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--border); }

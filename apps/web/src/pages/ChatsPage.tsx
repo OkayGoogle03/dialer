@@ -6,6 +6,7 @@ import { api, saveBlob } from '../api/client';
 import { errText } from '../components/kit';
 import type { ChatCustomer } from '@dialer/shared-types';
 import { CustomerTimeline } from './CustomerOverview';
+import { CoBrowse } from '../components/CoBrowse';
 
 /** Messages not shown yet. Two requests can overlap and bring the same messages twice. */
 export const addNew = (shown: ChatMessageView[], got: ChatMessageView[]) => { const seen = new Set(shown.map((m) => m.seq)); return [...shown, ...got.filter((m) => !seen.has(m.seq))]; };
@@ -140,6 +141,7 @@ function Conversation({ id, box, onEnded }: { id: string; box: ChatInbox; onEnde
         </p>
       )}
       <VisitorHistory id={id} />
+      {thread?.status === 'active' && <CoBrowse id={id} />}
       {thread?.escalated && <Alert tone="success">{t('This chat was passed back to the queue once because it was not answered in time.')}</Alert>}
       {error && <Alert>{error}</Alert>}
       <div className="chats-log" ref={log} role="log" aria-live="polite">

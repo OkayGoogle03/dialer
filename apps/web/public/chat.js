@@ -5,6 +5,9 @@
  * It shows a button; pressing it opens the chat window (a page of the dialer, in a frame). It passes the agent: the page address (without
  * the part after the question mark), the page title, the address of the page the visitor came from (also without the question mark), the
  * browser language, and the values of any data-context-* attributes on the script tag, for example data-context-plan="gold".
+ *
+ * Co-browsing: only after the visitor agrees in the chat window, a copy of the page is passed to that window every few seconds, so the
+ * agent can look at it. What is typed in boxes is never copied. Put data-dialer-hide on anything else the agent must not see.
  */
 (function () {
   var me = document.currentScript;
@@ -33,19 +36,90 @@
       + '&t=' + encodeURIComponent((document.title || '').slice(0, 200)) + '&r=' + encodeURIComponent(document.referrer ? plain(document.referrer) : '')
       + '&l=' + encodeURIComponent((navigator.language || '').slice(0, 20)) + (Object.keys(context).length ? '&x=' + encodeURIComponent(JSON.stringify(context)) : '');
     frame.style.display = open ? 'block' : 'none';
-    button.textContent = open ? 'Close' : 'Chat';
+    if (open) unread = 0;
+    label();
     tell();
   });
+
+  // ---- co-browsing: a copy of this page, made only while the chat window asks for it
+  var sharing = null, sent = '', KEEP = 'dialer-cobrowse';
+  var remember = function (on) { try { if (on) sessionStorage.setItem(KEEP, '1'); else sessionStorage.removeItem(KEEP); } catch { /* sharing then stops with the page */ } };
+  var absolute = function (u, base) { try { return new URL(u, base).href; } catch { return ''; } };
+
+  function styles() {
+    var out = '';
+    Array.prototype.forEach.call(document.styleSheets, function (sheet) {
+      var rules;
+      try { rules = sheet.cssRules; } catch { return; } // a style sheet from another site cannot be read
+      var base = sheet.href || location.href;
+      Array.prototype.forEach.call(rules, function (r) {
+        out += r.cssText.replace(/url\((['"]?)(?!data:)([^'")]+)\1\)/g, function (m, q, u) { return 'url("' + absolute(u, base) + '")'; }) + '\n';
+      });
+    });
+    return out;
+  }
+
+  function copy() {
+    var live = document.body.querySelectorAll('*');
+    var body = document.body.cloneNode(true);
+    var twin = body.querySelectorAll('*');
+    var drop = [];
+    for (var i = 0; i < twin.length; i++) {
+      var from = live[i], to = twin[i], tag = to.tagName;
+      if (from === frame || from === button || /^(SCRIPT|NOSCRIPT|IFRAME|OBJECT|EMBED|TEMPLATE|STYLE|LINK)$/.test(tag)) { drop.push(to); continue; }
+      Array.prototype.slice.call(to.attributes).forEach(function (a) { if (/^on/i.test(a.name) || /^(href|action|formaction|srcset|srcdoc)$/i.test(a.name)) to.removeAttribute(a.name); });
+      if (from.hasAttribute('data-dialer-hide')) {
+        var box = from.getBoundingClientRect();
+        to.textContent = '';
+        to.removeAttribute('src');
+        to.setAttribute('style', 'display:inline-block;background:#999;width:' + Math.round(box.width) + 'px;height:' + Math.round(box.height) + 'px');
+        continue;
+      }
+      // what a person typed or picked stays with them: only that something is there is shown
+      if (tag === 'INPUT' && !/^(button|submit|reset|image)$/i.test(from.type)) { to.removeAttribute('checked'); if (from.value && !/^(checkbox|radio)$/i.test(from.type)) to.setAttribute('value', '\u2022\u2022\u2022\u2022'); else to.removeAttribute('value'); }
+      else if (tag === 'TEXTAREA') to.textContent = from.value ? '\u2022\u2022\u2022\u2022' : '';
+      else if (tag === 'SELECT') to.innerHTML = '<option>\u2022\u2022\u2022\u2022</option>';
+      else if (from.isContentEditable) to.textContent = '\u2022\u2022\u2022\u2022';
+      else if (tag === 'IMG' && from.getAttribute('src')) to.setAttribute('src', absolute(from.currentSrc || from.getAttribute('src'), location.href));
+    }
+    drop.forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
+    var root = document.documentElement;
+    var cls = function (e) { return (e.getAttribute('class') || '').replace(/["<>&]/g, ''); };
+    return '<html class="' + cls(root) + '"><head><style>' + styles().replace(/<\//g, '<\\/') + '</style></head>' + body.outerHTML + '</html>';
+  }
+
+  function send() {
+    var msg = { type: 'dialer-chat:page', page: copy(), url: page, width: window.innerWidth, height: window.innerHeight, x: Math.round(window.scrollX), y: Math.round(window.scrollY) };
+    var mark = msg.page.length + ':' + msg.width + ':' + msg.height + ':' + msg.x + ':' + msg.y + ':' + msg.page;
+    if (mark === sent || !frame.contentWindow) return;
+    sent = mark;
+    frame.contentWindow.postMessage(msg, origin);
+  }
+  function share(on) {
+    remember(on);
+    if (on && !sharing) { sent = ''; sharing = setInterval(send, 3000); send(); }
+    if (!on && sharing) { clearInterval(sharing); sharing = null; }
+    label();
+  }
+  var unread = 0;
+  function label() {
+    if (frame.style.display !== 'none') button.textContent = 'Close';
+    else button.textContent = (unread > 0 ? 'Chat (' + unread + ')' : 'Chat') + (sharing ? ' \u2022 sharing' : '');
+  }
 
   // the chat window is told whether it is on screen, and tells back how many messages arrived while it was not
   function tell() { if (frame.contentWindow) frame.contentWindow.postMessage({ type: 'dialer-chat:shown', shown: frame.style.display !== 'none' }, origin); }
   frame.addEventListener('load', tell);
   window.addEventListener('message', function (e) {
-    if (e.origin !== origin || e.source !== frame.contentWindow || !e.data || e.data.type !== 'dialer-chat:unread') return;
-    var n = Number(e.data.count) || 0;
-    if (frame.style.display === 'none') button.textContent = n > 0 ? 'Chat (' + n + ')' : 'Chat';
+    if (e.origin !== origin || e.source !== frame.contentWindow || !e.data) return;
+    if (e.data.type === 'dialer-chat:share') share(!!e.data.on);
+    if (e.data.type !== 'dialer-chat:unread') return;
+    unread = Number(e.data.count) || 0;
+    label();
   });
 
   document.body.appendChild(frame);
   document.body.appendChild(button);
+  // sharing goes on to the next page of the same website: the chat window opens again there, with its Stop button in view
+  try { if (sessionStorage.getItem(KEEP)) button.click(); } catch { /* nothing kept */ }
 })();

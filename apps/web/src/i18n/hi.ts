@@ -1388,4 +1388,10 @@ export const hi: Record<string, string> = {
   'Today\'s answer rate is {rate}%, below your limit of {limit}%': 'आज का आंसर रेट {rate}% है, आपकी {limit}% सीमा से कम',
   'Agents available now: {n}, below your limit of {limit}': 'अभी उपलब्ध एजेंट: {n}, आपकी सीमा {limit} से कम',
   'Chats waiting: {n}, above your limit of {limit}': 'इंतज़ार करती चैट: {n}, आपकी सीमा {limit} से ज़्यादा',
+  'Ask to see their page': 'उनका पेज देखने के लिए पूछें',
+  'Waiting for the visitor to agree.': 'विज़िटर की सहमति का इंतज़ार है।',
+  'Seeing the visitor\'s page. You cannot click or type on it.': 'विज़िटर का पेज दिख रहा है। आप इस पर क्लिक या टाइप नहीं कर सकते।',
+  'The visitor\'s page': 'विज़िटर का पेज',
+  'Waiting for the page…': 'पेज का इंतज़ार है…',
+  'Could not change page sharing': 'पेज साझा करना बदला नहीं जा सका',
 };

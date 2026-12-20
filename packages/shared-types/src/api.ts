@@ -249,8 +249,13 @@ export interface ChatBotNode { label: string; reply: string; handoff: boolean; c
 export interface ChatCanned { id: string; title: string; body: string }
 export type PublicChatConfig = { enabled: false } | { enabled: true; online: boolean; company: string; welcome: string; offlineMessage: string; callback: boolean };
 export interface ChatMessageView { seq: number; sender: "visitor" | "agent" | "system" | "bot"; body: string; at: string; file?: { id: string; name: string; size: number } }
+/** The visitor's page as their agent sees it, while the visitor agrees to share it. */
+export interface CobrowseView { status: "off" | "asked" | "on"; url?: string | null; width?: number; height?: number; scrollX?: number; scrollY?: number; version?: number; page?: string }
+
 export interface ChatThread {
   status: "bot" | "waiting" | "active" | "closed";
+  /** the visitor's side: the agent asked to see the page, or is seeing it */
+  cobrowse?: "asked" | "on";
   agentName: string | null;
   /** while the bot is answering: what the visitor can pick */
   options?: { id: string; label: string }[];

@@ -256,7 +256,7 @@ export class ChatService {
     return num(r.n) > 0;
   }
 
-  private async tenantOf(slug: string) {
+  async tenantOf(slug: string) {
     const t = await this.db.resolveTenant({ slug });
     if (!t || t.status !== 'active') throw new NotFoundException('Chat is not available');
     return t;
@@ -322,7 +322,7 @@ export class ChatService {
   }
 
   /** The visitor's own chat, found by its id and secret token. Anything else looks the same as "no such chat". */
-  private async mine(tx: SqlRunner, id: string, token: string | undefined): Promise<Row> {
+  async mine(tx: SqlRunner, id: string, token: string | undefined): Promise<Row> {
     const [s] = await tx.query(`SELECT s.*, u.display_name AS agent_name FROM chat_sessions s LEFT JOIN users u ON u.tenant_id = :tenantId AND u.id = s.agent_id WHERE s.tenant_id = :tenantId AND s.id = :id`, { id });
     if (!s || !sameToken(token, s.token_hash as string)) throw new NotFoundException('Chat not found');
     return s;
@@ -332,7 +332,9 @@ export class ChatService {
     const t = await this.tenantOf(slug);
     return this.db.withTenant(t.id, async (tx) => {
       const s = await this.mine(tx, id, token);
+      const [co] = s.status === 'active' ? await tx.query(`SELECT status FROM chat_cobrowse WHERE tenant_id = :tenantId AND session_id = :id`, { id }) : [];
       return { status: s.status, agentName: s.agent_name ?? null, rated: s.rating !== null, messages: await this.messages(tx, id, after),
+        ...(co ? { cobrowse: co.status as 'asked' | 'on' } : {}),
         ...(s.status === 'active' ? { typing: await this.typingNow(tx, id, 'agent'), ...(await this.endsSoon(tx, s)) } : {}),
         ...(s.status === 'waiting' ? { queue: await this.queue(tx, s) } : {}),
         ...(s.status === 'bot' ? { options: (await this.options(tx, (s.bot_node as string) ?? null)).map((o) => ({ id: o.id, label: o.label })) } : {}) };
@@ -448,6 +450,7 @@ export class ChatService {
       const s = await this.mine(tx, id, token);
       if (s.status !== 'closed') {
         await tx.execute(`UPDATE chat_sessions SET status = 'closed', closed_at = UTC_TIMESTAMP(3), closed_by = 'visitor' WHERE tenant_id = :tenantId AND id = :id AND status <> 'closed'`, { id });
+        await tx.execute(`DELETE FROM chat_cobrowse WHERE tenant_id = :tenantId AND session_id = :id`, { id });
         await this.add(tx, id, 'system', null, 'The visitor ended the chat');
       }
       if (dto.rating && s.rating === null) {
@@ -469,6 +472,7 @@ export class ChatService {
       await tx.execute(`UPDATE chat_sessions SET status = 'closed', closed_at = UTC_TIMESTAMP(3), closed_by = 'timeout' WHERE tenant_id = :tenantId AND status IN ('waiting', 'bot') AND created_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${WAITING_TIMEOUT_HOURS} HOUR)`);
       await tx.execute(`UPDATE chat_sessions SET status = 'closed', closed_at = UTC_TIMESTAMP(3), closed_by = 'timeout'
         WHERE tenant_id = :tenantId AND status = 'active' AND GREATEST(COALESCE(last_visitor_at, created_at), COALESCE(last_agent_at, created_at)) < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${Number(s.idleMinutes) || 60} MINUTE)`);
+      await tx.execute(`DELETE FROM chat_cobrowse WHERE tenant_id = :tenantId AND session_id IN (SELECT id FROM chat_sessions WHERE tenant_id = :tenantId AND status = 'closed')`);
       if (s.enabled && s.escalateSeconds > 0) await this.escalate(tx, s.escalateSeconds);
       if (s.enabled) await this.autoAssign(tx, actor.userId, s.maxChatsPerAgent);
 
@@ -516,6 +520,8 @@ export class ChatService {
   private async claim(tx: SqlRunner, id: string, me: string): Promise<boolean> {
     const r = await tx.execute(`UPDATE chat_sessions SET status = 'active', agent_id = :u, assigned_at = UTC_TIMESTAMP(3) WHERE tenant_id = :tenantId AND id = :id AND status = 'waiting'`, { id, u: me });
     if (r.affectedRows !== 1) return false;
+    // whoever takes the chat now has to ask to see the page themselves
+    await tx.execute(`DELETE FROM chat_cobrowse WHERE tenant_id = :tenantId AND session_id = :id`, { id });
     const [a] = await tx.query(`SELECT display_name FROM users WHERE tenant_id = :tenantId AND id = :u`, { u: me });
     await this.add(tx, id, 'system', null, `${(a?.display_name as string) ?? 'An agent'} joined the chat`);
     return true;
@@ -531,7 +537,7 @@ export class ChatService {
   }
 
   /** A chat is the agent's own, or a supervisor's to read. */
-  private async owned(tx: SqlRunner, actor: AuthUser, id: string, forWriting: boolean): Promise<Row> {
+  async owned(tx: SqlRunner, actor: AuthUser, id: string, forWriting: boolean): Promise<Row> {
     const [s] = await tx.query(`SELECT s.*, u.display_name AS agent_name FROM chat_sessions s LEFT JOIN users u ON u.tenant_id = :tenantId AND u.id = s.agent_id WHERE s.tenant_id = :tenantId AND s.id = :id`, { id });
     if (!s) throw new NotFoundException('Chat not found');
     const own = s.agent_id === actor.userId;
@@ -561,6 +567,7 @@ export class ChatService {
       const s = await this.owned(tx, actor, id, true);
       if (s.status === 'closed') return;
       await tx.execute(`UPDATE chat_sessions SET status = 'closed', closed_at = UTC_TIMESTAMP(3), closed_by = 'agent' WHERE tenant_id = :tenantId AND id = :id`, { id });
+      await tx.execute(`DELETE FROM chat_cobrowse WHERE tenant_id = :tenantId AND session_id = :id`, { id });
       await this.add(tx, id, 'system', null, 'The chat was ended by the agent');
     });
   }
