@@ -3,6 +3,7 @@ import { t as tr } from '../i18n';
 import { Link } from 'react-router-dom';
 import { Alert, Button, Card, DataTable, PageHeader, SelectField } from '@dialer/ui';
 import { AttentionStrip } from '../components/AttentionStrip';
+import { AlarmLimitsForm } from '../components/ReportSettingsForms';
 import type { ChatStats, MonitorAgent } from '@dialer/shared-types';
 import { api } from '../api/client';
 import { errText } from '../components/kit';
@@ -54,6 +55,7 @@ export function SupervisorPage() {
     <>
       <PageHeader title={tr('Supervisor Console')} actions={<Link className="btn secondary" to="/wallboard" target="_blank" rel="noopener">{tr('Open wallboard')}</Link>} />
       <AttentionStrip />
+      <Card className="stack"><AlarmLimitsForm /></Card>
       {(error || problem) && <Alert>{error ?? problem}</Alert>}
       <div className="stats">
         <div className="stat"><div className="hint">{tr('Agents working')}</div><div className="stat-value">{data ? working : '…'}</div></div>

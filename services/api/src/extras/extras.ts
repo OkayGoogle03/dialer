@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import type { AuthUser, RequestContext } from '../common/auth/auth.types';
 import { CurrentUser, ReqContext, RequirePermissions } from '../common/auth/decorators';
 import { Database, newId, SqlRunner } from '../database/database';
+import { istDay } from '../leads/dialing-rules';
 import { REPORTS } from '../reports/reports';
 
 const num = (v: unknown) => Number(v ?? 0);
@@ -18,6 +19,24 @@ export class CsatDto {
 }
 export interface AlertItem { level: 'warning' | 'info'; text: string; link: string; noticeId?: string }
 export interface CsatView { score: number; comment: string | null; recordedAt: string; recordedBy: string | null }
+
+// ---------------------------------------------------------------- what calls cost and when to raise an alarm
+
+export class CallRateDto {
+  @ApiProperty({ description: 'paise per minute of an outgoing call' }) @IsInt() @Min(0) @Max(100000) paise: number;
+}
+export class AlarmLimitsDto {
+  @ApiProperty() @IsInt() @Min(1) @Max(1440) acwMinutes: number;
+  @ApiProperty({ description: '0 is off' }) @IsInt() @Min(0) @Max(10000) chatsWaiting: number;
+  @ApiProperty({ description: 'percent of today\'s calls, 0 is off' }) @IsInt() @Min(0) @Max(100) answerRateMin: number;
+  @ApiProperty({ description: '0 is off' }) @IsInt() @Min(0) @Max(10000) availableMin: number;
+}
+export interface ReportSettings extends AlarmLimitsDto { paise: number }
+
+async function reportSettings(tx: SqlRunner): Promise<ReportSettings> {
+  const [r] = await tx.query(`SELECT rate_paise, acw_minutes, chats_waiting, answer_rate_min, available_min FROM report_settings WHERE tenant_id = :tenantId`);
+  return { paise: num(r?.rate_paise), acwMinutes: r ? num(r.acw_minutes) : 10, chatsWaiting: num(r?.chats_waiting), answerRateMin: num(r?.answer_rate_min), availableMin: num(r?.available_min) };
+}
 
 // ---------------------------------------------------------------- saved views and report designs
 
@@ -93,20 +112,57 @@ export class ExtrasService {
     });
   }
 
+  // ---------------------------------------------------------------- rate and alarm limits
+
+  settings(actor: AuthUser): Promise<ReportSettings> {
+    return this.db.withTenant(actor.tenantId, reportSettings);
+  }
+
+  saveSettings(actor: AuthUser, change: Partial<ReportSettings>, ctx: RequestContext): Promise<ReportSettings> {
+    return this.db.withTenant(actor.tenantId, async (tx) => {
+      const s = { ...(await reportSettings(tx)), ...change };
+      await tx.execute(
+        `INSERT INTO report_settings (tenant_id, rate_paise, acw_minutes, chats_waiting, answer_rate_min, available_min, updated_by) VALUES (:tenantId, :p, :a, :c, :r, :v, :u)
+         ON DUPLICATE KEY UPDATE rate_paise = VALUES(rate_paise), acw_minutes = VALUES(acw_minutes), chats_waiting = VALUES(chats_waiting), answer_rate_min = VALUES(answer_rate_min),
+           available_min = VALUES(available_min), updated_by = VALUES(updated_by), updated_at = UTC_TIMESTAMP(3)`,
+        { p: s.paise, a: s.acwMinutes, c: s.chatsWaiting, r: s.answerRateMin, v: s.availableMin, u: actor.userId });
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'report.settings_saved', entityType: 'report_settings', entityId: actor.tenantId, metadata: { ...change } }, ctx);
+      return s;
+    });
+  }
+
   // ---------------------------------------------------------------- what needs attention now
 
   /** Things a supervisor would want to know now, worked out from the live figures. Nothing is stored. */
   alerts(actor: AuthUser): Promise<AlertItem[]> {
     return this.db.withTenant(actor.tenantId, async (tx) => {
       const out: AlertItem[] = [];
+      const limits = await reportSettings(tx);
       const stuck = await tx.query(
         `SELECT u.display_name, TIMESTAMPDIFF(MINUTE, s.since, UTC_TIMESTAMP(3)) AS mins FROM agent_states s JOIN users u ON u.tenant_id = :tenantId AND u.id = s.user_id
-          WHERE s.tenant_id = :tenantId AND s.state = 'after_call_work' AND s.since < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 10 MINUTE) ORDER BY s.since LIMIT 10`);
+          WHERE s.tenant_id = :tenantId AND s.state = 'after_call_work' AND s.since < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL :m MINUTE) ORDER BY s.since LIMIT 10`, { m: limits.acwMinutes });
       for (const r of stuck) out.push({ level: 'warning', text: `${r.display_name} has been in after-call work for ${num(r.mins)} minutes`, link: '/supervisor' });
 
       const [c] = await tx.query(
         `SELECT COUNT(*) AS total, COALESCE(SUM(status = 'failed'), 0) AS failed FROM call_sessions WHERE tenant_id = :tenantId AND direction = 'outbound' AND started_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 60 MINUTE)`);
       if (num(c.total) >= 5 && num(c.failed) / num(c.total) >= 0.5) out.push({ level: 'warning', text: `${num(c.failed)} of the last ${num(c.total)} calls placed in the past hour failed. Check the call server and the SIP accounts.`, link: '/call-servers' });
+
+      if (limits.answerRateMin > 0) {
+        // the day as India sees it; a handful of calls says nothing yet, so it starts at ten
+        const from = new Date(Date.parse(`${istDay()}T00:00:00Z`) - 330 * 60_000);
+        const [d] = await tx.query(`SELECT COUNT(*) AS total, COALESCE(SUM(answered_at IS NOT NULL), 0) AS answered FROM call_sessions WHERE tenant_id = :tenantId AND started_at >= :from`, { from });
+        const rate = num(d.total) ? Math.round((num(d.answered) / num(d.total)) * 100) : 0;
+        if (num(d.total) >= 10 && rate < limits.answerRateMin) out.push({ level: 'warning', text: `Today's answer rate is ${rate}%, below your limit of ${limits.answerRateMin}%`, link: '/supervisor' });
+      }
+      if (limits.availableMin > 0) {
+        // quiet when nobody is signed in at all, so a closed office raises nothing
+        const [a] = await tx.query(`SELECT COUNT(*) AS signed_in, COALESCE(SUM(state = 'available'), 0) AS free FROM agent_states WHERE tenant_id = :tenantId AND state <> 'logged_out'`);
+        if (num(a.signed_in) > 0 && num(a.free) < limits.availableMin) out.push({ level: 'warning', text: `Agents available now: ${num(a.free)}, below your limit of ${limits.availableMin}`, link: '/supervisor' });
+      }
+      if (limits.chatsWaiting > 0) {
+        const [q] = await tx.query(`SELECT COUNT(*) AS n FROM chat_sessions WHERE tenant_id = :tenantId AND status = 'waiting'`);
+        if (num(q.n) > limits.chatsWaiting) out.push({ level: 'warning', text: `Chats waiting: ${num(q.n)}, above your limit of ${limits.chatsWaiting}`, link: '/chats' });
+      }
 
       const [chat] = await tx.query(`SELECT enabled, first_reply_seconds FROM chat_settings WHERE tenant_id = :tenantId`);
       if (chat?.enabled) {
@@ -217,6 +273,15 @@ export class ExtrasController {
 
   @Put('call-history/:id/csat') @RequirePermissions('calls:make')
   saveCsat(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CsatDto, @ReqContext() ctx: RequestContext) { return this.svc.csatPut(u, id, dto, ctx); }
+
+  @Get('report-settings') @RequirePermissions('reports:read')
+  settings(@CurrentUser() u: AuthUser) { return this.svc.settings(u); }
+
+  @Put('report-settings/call-rate') @RequirePermissions('tenant:manage')
+  saveRate(@CurrentUser() u: AuthUser, @Body() dto: CallRateDto, @ReqContext() ctx: RequestContext) { return this.svc.saveSettings(u, { paise: dto.paise }, ctx); }
+
+  @Put('report-settings/alarms') @RequirePermissions('calls:monitor')
+  saveAlarms(@CurrentUser() u: AuthUser, @Body() dto: AlarmLimitsDto, @ReqContext() ctx: RequestContext) { return this.svc.saveSettings(u, { ...dto }, ctx); }
 
   @Get('alerts') @RequirePermissions('calls:monitor')
   alerts(@CurrentUser() u: AuthUser) { return this.svc.alerts(u); }

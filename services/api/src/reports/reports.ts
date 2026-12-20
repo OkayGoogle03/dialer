@@ -165,6 +165,27 @@ const callDetail: Run = async (tx, f, r) => {
   };
 };
 
+/** What outgoing calls cost at the company's own rate: every started minute of an answered call is charged, as telephone bills do. */
+const callCost: Run = async (tx, f, r) => {
+  const uf = userFilter(f, 's.user_id');
+  const p: Record<string, unknown> = { ...win(r), ...uf.p };
+  const [set] = await tx.query(`SELECT rate_paise FROM report_settings WHERE tenant_id = :tenantId`);
+  const paise = num(set?.rate_paise);
+  const rows = await tx.query(
+    `SELECT u.display_name AS agent, COUNT(*) AS calls,
+            SUM(GREATEST(TIMESTAMPDIFF(SECOND, s.answered_at, s.ended_at), 0)) AS talk,
+            SUM(CEIL(GREATEST(TIMESTAMPDIFF(SECOND, s.answered_at, s.ended_at), 0) / 60)) AS minutes
+       FROM call_sessions s LEFT JOIN users u ON u.tenant_id = :tenantId AND u.id = s.user_id
+      WHERE s.tenant_id = :tenantId AND s.direction = 'outbound' AND s.answered_at IS NOT NULL AND s.ended_at IS NOT NULL AND s.started_at BETWEEN :from AND :to${uf.sql}
+      GROUP BY s.user_id, u.display_name ORDER BY minutes DESC, u.display_name`, p);
+  const rupees = (v: number) => Math.round(v) / 100;
+  return {
+    columns: [{ key: 'agent', label: 'Agent' }, { key: 'calls', label: 'Answered calls', type: 'number' }, { key: 'talk', label: 'Talk time', type: 'duration' },
+      { key: 'minutes', label: 'Billed minutes', type: 'number' }, { key: 'cost', label: 'Cost (₹)', type: 'number' }, { key: 'perCall', label: 'Cost per call (₹)', type: 'number' }],
+    rows: rows.map((x) => ({ agent: x.agent ?? '—', calls: num(x.calls), talk: num(x.talk), minutes: num(x.minutes), cost: rupees(num(x.minutes) * paise), perCall: rupees((num(x.minutes) * paise) / num(x.calls)) })),
+  };
+};
+
 /** Customers' own ratings of calls (1 to 5), as the agent or a supervisor wrote them down. */
 const csat: Run = async (tx, f, r) => {
   const uf = userFilter(f, 'c.user_id');
@@ -268,6 +289,7 @@ export const REPORTS: { key: string; title: string; description: string; filters
   { key: 'team-performance', title: 'Team performance', description: 'The same figures added up for each team.', filters: ['teamId', 'campaignId'], run: teamPerformance },
   { key: 'campaign-performance', title: 'Campaign performance', description: 'How each campaign\'s leads stand and how many were converted.', filters: ['campaignId'], run: campaignPerformance },
   { key: 'call-detail', title: 'Call detail', description: 'Every call, one row each.', filters: ['userId', 'teamId'], run: callDetail },
+  { key: 'call-cost', title: 'Call costs', description: 'What outgoing calls cost at your rate per minute, for each agent.', filters: ['userId', 'teamId'], run: callCost },
   { key: 'disposition', title: 'Call outcomes', description: 'How often each call outcome was chosen.', filters: ['campaignId', 'userId', 'teamId', 'dispositionId'], run: dispositionReport },
   { key: 'callbacks', title: 'Callbacks', description: 'Callbacks that were set, done, cancelled or missed.', filters: ['userId', 'teamId', 'campaignId'], run: callbackReport },
   { key: 'dnc', title: 'Do Not Call', description: 'Numbers added and removed, and calls that were refused.', filters: [], run: dncReport },

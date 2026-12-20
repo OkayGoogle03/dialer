@@ -18,7 +18,7 @@ describe('side bar modules', () => {
     expect(agent.map((m) => m.id)).toEqual(['dashboard', 'calling', 'crm', 'campaigns', 'download', 'help']);
     expect(agent.find((m) => m.id === 'calling')!.items.map((i) => i.label)).toEqual(['Agent Console', 'Softphone', 'Call History', 'Chats']);
     expect(visibleModules(MODULES, () => true)).toHaveLength(10);
-    expect(MODULES.find((m) => m.id === 'reports')!.items).toHaveLength(11);
+    expect(MODULES.find((m) => m.id === 'reports')!.items).toHaveLength(12);
   });
 
   it('finds the module and screen for an address, a query winning over the plain path', () => {

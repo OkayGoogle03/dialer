@@ -43,6 +43,7 @@ export const MODULES: NavModule[] = [
     { to: '/reports?r=login-logout', label: 'Login and Logout', perm: 'reports:read', group: 'People' },
     { to: '/reports?r=breaks', label: 'Breaks', perm: 'reports:read', group: 'People' },
     { to: '/reports?r=call-detail', label: 'Call Detail', perm: 'reports:read', group: 'Calls' },
+    { to: '/reports?r=call-cost', label: 'Call Costs', perm: 'reports:read', group: 'Calls' },
     { to: '/reports?r=hourly-calls', label: 'Calls by Hour', perm: 'reports:read', group: 'Calls' },
     { to: '/reports?r=disposition', label: 'Call Outcomes', perm: 'reports:read', group: 'Calls' },
     { to: '/reports?r=campaign-performance', label: 'Campaign Performance', perm: 'reports:read', group: 'Campaigns' },

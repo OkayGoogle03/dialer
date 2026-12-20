@@ -8,6 +8,7 @@ import { t as tr } from '../i18n';
 import { plural } from '../i18n';
 import { serverText } from '../i18n/serverText';
 import { ReportSchedules } from '../components/ReportSchedules';
+import { CallRateForm } from '../components/ReportSettingsForms';
 
 interface Col { key: string; label: string; type?: 'text' | 'number' | 'duration' | 'datetime' | 'percent' }
 interface ReportResult { key: string; title: string; from: string; to: string; columns: Col[]; rows: Record<string, unknown>[]; total: number; truncated: boolean }
@@ -140,6 +141,7 @@ export function ReportsPage() {
           {[[tr('Today'), 0], [tr('Last 7 days'), 6], [tr('Last 30 days'), 29]].map(([label, n]) => <Button key={label as string} size="small" variant="secondary" onClick={() => setF({ ...f, from: daysAgo(n as number), to: istToday() })}>{label}</Button>)}
         </div>
       </Card>
+      {key === 'call-cost' && can('tenant:manage') && <Card className="no-print"><CallRateForm onSaved={() => void run()} /></Card>}
       {data && (
         <Card className="no-print stack">
           <details>

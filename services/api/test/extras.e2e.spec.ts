@@ -132,4 +132,31 @@ describe('Customer rating, saved selections, designed reports and alerts (TiDB)'
     } finally { await owner.end(); }
     expect((await api(adminB).get('/alerts').expect(200)).body).toEqual([]); // another company's figures are not mixed in
   });
+
+  it('costs calls at the company\'s own rate, and only an administrator sets it', async () => {
+    await api(ag1).put('/report-settings/call-rate', { paise: 150 }).expect(403);
+    await api(admin).put('/report-settings/call-rate', { paise: -1 }).expect(400);
+    await api(admin).put('/report-settings/call-rate', { paise: 150 }).expect(200);
+    const r = (await api(admin).get('/reports/call-cost').expect(200)).body;
+    const one = r.rows.find((x: { agent: string }) => x.agent === 'Agent One');
+    // one answered call of three minutes; the one still open is not charged yet
+    expect(one).toMatchObject({ calls: 1, minutes: 3, cost: 4.5, perCall: 4.5 });
+    const other = (await api(adminB).get('/reports/call-cost').expect(200)).body;
+    expect(other.rows).toEqual([]);
+    expect((await api(adminB).get('/report-settings').expect(200)).body.paise).toBe(0);
+  });
+
+  it('raises the alarms at the limits the company chose', async () => {
+    const texts = async () => (await api(admin).get('/alerts').expect(200)).body.map((a: { text: string }) => a.text).join(' | ');
+    await api(ag1).put('/report-settings/alarms', { acwMinutes: 10, chatsWaiting: 0, answerRateMin: 0, availableMin: 0 }).expect(403);
+    expect(await texts()).not.toMatch(/below your limit|above your limit/);
+    await api(admin).put('/report-settings/alarms', { acwMinutes: 10, chatsWaiting: 0, answerRateMin: 0, availableMin: 5 }).expect(200);
+    const owner = await ownerConnection();
+    try {
+      await owner.query(`INSERT INTO agent_states (tenant_id, user_id, state, since) VALUES (?, ?, 'available', UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE state = 'available'`, [tenantId, ag1Id]);
+    } finally { await owner.end(); }
+    expect(await texts()).toContain('Agents available now: 1, below your limit of 5');
+    // the rate set before is still there
+    expect((await api(admin).get('/report-settings').expect(200)).body).toMatchObject({ paise: 150, availableMin: 5 });
+  });
 });
