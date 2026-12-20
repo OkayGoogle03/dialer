@@ -1242,4 +1242,6 @@ export const hi: Record<string, string> = {
   "Platform administrator": "प्लेटफ़ॉर्म प्रशासक",
   'Rows per page': 'प्रति पृष्ठ पंक्तियाँ',
   '{from}–{to} of {total} records': '{total} में से {from}–{to} रिकॉर्ड',
+  '+{n} more': '+{n} और',
+  'Show less': 'कम दिखाएँ',
 };

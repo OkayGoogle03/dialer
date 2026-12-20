@@ -45,8 +45,8 @@ export function RolesPage() {
         rows={roles}
         rowKey={(r) => r.id}
         columns={[
-          { key: 'name', header: t('Role'), render: (r) => <><strong>{r.name}</strong><div className="hint">{r.key}{r.isSystem ? t(' · system') : ''}</div></> },
-          { key: 'perms', header: t('Permissions'), render: (r) => r.permissions.length === catalogue.length && catalogue.length ? <Badge>all</Badge> : r.permissions.map((p) => <Badge key={p}>{p}</Badge>) },
+          { key: 'name', header: t('Role'), render: (r) => <><strong className="nowrap">{r.name}</strong><div className="hint">{r.key}{r.isSystem ? t(' · system') : ''}</div></> },
+          { key: 'perms', header: t('Permissions'), render: (r) => r.permissions.length === catalogue.length && catalogue.length ? <Badge>all</Badge> : <PermissionList permissions={r.permissions} /> },
           { key: 'users', header: t('Users'), render: (r) => r.userCount },
           {
             key: 'actions', header: '', render: (r) => r.isSystem && r.key === 'tenant_admin' ? <span className="hint">{t('Always has full access')}</span> : (
@@ -59,6 +59,22 @@ export function RolesPage() {
         ]}
       />
     </>
+  );
+}
+
+const SHOWN = 4;
+
+/** A role can hold twenty permissions; the row shows a few and opens the rest on request. */
+function PermissionList({ permissions }: { permissions: string[] }) {
+  const [all, setAll] = useState(false);
+  const more = permissions.length - SHOWN;
+  // one hidden permission takes as much room as the button would
+  const short = more > 1 && !all;
+  return (
+    <div className="perm-list">
+      {(short ? permissions.slice(0, SHOWN) : permissions).map((p) => <Badge key={p}>{p}</Badge>)}
+      {more > 1 && <button type="button" className="link-btn perm-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t('Show less') : t('+{n} more', { n: more })}</button>}
+    </div>
   );
 }
 
