@@ -29,6 +29,7 @@ import { ReportsPage } from './pages/ReportsPage';
 import { IntegrationsPage } from './pages/IntegrationsPage';
 import { AgentConsolePage } from './pages/AgentConsolePage';
 import { ConsentPage } from './pages/ConsentPage';
+import { KnowledgePage } from './pages/KnowledgePage';
 import { CallbacksPage } from './pages/CallbacksPage';
 import { LiveCallsPage } from './pages/LiveCallsPage';
 import { AlertPhrasesPage } from './pages/AlertPhrasesPage';
@@ -90,6 +91,7 @@ const app = (
             <Route path="reports" element={<RequireAuth perm="reports:read"><ReportsPage /></RequireAuth>} />
             <Route path="dnc" element={<RequireAuth perm="contacts:read"><DncPage /></RequireAuth>} />
             <Route path="consent" element={<RequireAuth perm="contacts:read"><ConsentPage /></RequireAuth>} />
+            <Route path="knowledge" element={<RequireAuth perm="contacts:read"><KnowledgePage /></RequireAuth>} />
             <Route path="callbacks" element={<RequireAuth perm="contacts:read"><CallbacksPage /></RequireAuth>} />
             <Route path="campaigns" element={<RequireAuth perm="campaigns:read"><CampaignsPage /></RequireAuth>} />
             <Route path="call-servers" element={<RequireAuth perm="master_data:read"><CallServersPage /></RequireAuth>} />

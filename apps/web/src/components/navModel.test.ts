@@ -4,7 +4,7 @@ import { MODULES, flatScreens, visibleModules, whereAmI } from './navModel';
 describe('side bar modules', () => {
   it('groups screens into modules in a fixed order', () => {
     expect(MODULES.map((m) => m.label)).toEqual(['Dashboard', 'Calling', 'Monitoring', 'CRM', 'Campaigns', 'Reports', 'Telephony', 'Administration', 'Download App']);
-    expect(MODULES.find((m) => m.id === 'crm')!.items.map((i) => i.label)).toEqual(['Leads', 'Callbacks', 'Do Not Call', 'Consent']);
+    expect(MODULES.find((m) => m.id === 'crm')!.items.map((i) => i.label)).toEqual(['Leads', 'Callbacks', 'Do Not Call', 'Consent', 'Knowledge Base']);
   });
 
   it('hides screens a person may not open, and modules left with none', () => {

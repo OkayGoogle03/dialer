@@ -154,7 +154,7 @@ export interface CallerIdSettings { mode: "off" | "sticky" | "rotate"; numbers: 
 export interface Preferences { dashboard: { hidden: string[]; order: string[] } | null; language: "en" | "hi" }
 export interface WorkflowRuleView {
   id: string; name: string; dispositionId: string; dispositionName: string | null;
-  action: "callback" | "status" | "notice"; callbackHours: number | null; status: string | null; message: string | null; active: boolean;
+  action: "callback" | "status" | "notice" | "email" | "sms"; callbackHours: number | null; status: string | null; message: string | null; active: boolean;
 }
 export interface CustomerViewItem { kind: "call" | "chat" | "callback"; id: string; at: string; summary: string }
 /** Calls, chats and callbacks with one customer, gathered for the lead screen. */

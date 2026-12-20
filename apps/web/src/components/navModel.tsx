@@ -28,6 +28,7 @@ export const MODULES: NavModule[] = [
     { to: '/callbacks', label: 'Callbacks', perm: 'contacts:read' },
     { to: '/dnc', label: 'Do Not Call', perm: 'contacts:read' },
     { to: '/consent', label: 'Consent', perm: 'contacts:read' },
+    { to: '/knowledge', label: 'Knowledge Base', perm: 'contacts:read' },
   ] },
   { id: 'campaigns', label: 'Campaigns', icon: <Megaphone size={I} />, items: [
     { to: '/campaigns', label: 'Campaigns', perm: 'campaigns:read' },
