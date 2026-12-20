@@ -273,7 +273,7 @@ input[type='file']::file-selector-button { font: inherit; font-weight: 600; marg
 .page > :last-child, .page > .stack:last-child > :last-child { flex: 1 0 auto; }
 .page > .stack:last-child { display: flex; flex-direction: column; }
 .page > .btn, .page > button, .page > a.btn { align-self: flex-start; }
-.page > .empty:last-child { display: grid; place-content: center; margin: 0; background: var(--surface); border-radius: 18px; box-shadow: var(--shadow-inset); }
+.page > .empty:last-child { display: grid; place-content: center; margin: var(--space-4) 0 0; background: var(--surface); border-radius: 18px; box-shadow: var(--shadow-inset); }
 .page > button:last-child { flex: none; }
 
 /* ---------- forms that span the page lay their fields out in columns */
@@ -283,6 +283,7 @@ input[type='file']::file-selector-button { font: inherit; font-weight: 600; marg
 
 input[type='color'] { flex: none; width: 52px; height: 42px; padding: 4px; cursor: pointer; }
 .row-actions { min-width: 340px; }
+@media (max-width: 760px) { .row-actions { flex-wrap: nowrap; min-width: 0; } .row-actions .btn { white-space: nowrap; } }
 .card.sp-list { margin-top: var(--space-6); }
 * + .dash { margin-top: var(--space-4); }
 .list-bar > .inline-form { flex: 1 1 600px; flex-wrap: nowrap; } .list-chart { flex: none; } @media (max-width: 760px) { .list-bar > .inline-form { flex-wrap: wrap; } }
