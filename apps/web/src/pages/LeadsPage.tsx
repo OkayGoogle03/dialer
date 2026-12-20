@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 import { selectColumn, useSelection } from '../components/selection';
 import { LeadDetailPanel, LeadForm, statusLabel } from './LeadDetail';
+import { LeadFieldsAdmin } from '../components/LeadFields';
 import { SavedViews } from './SavedViews';
 
 const ALL = { value: '', label: t('All') };
@@ -23,6 +24,7 @@ export function LeadsPage() {
   const [agents, setAgents] = useState<UserView[]>([]);
   const [open, setOpen] = useState<string | 'new' | null>(null);
   const [importing, setImporting] = useState(false);
+  const [editingFields, setEditingFields] = useState(false);
   const sel = useSelection();
 
   const query = useMemo(() => {
@@ -59,11 +61,13 @@ export function LeadsPage() {
     <>
       <PageHeader title={t('Leads')} actions={manage && (
         <div className="row">
+          {can('tenant:manage') && <Button variant="secondary" onClick={() => setEditingFields((v) => !v)}>{editingFields ? t('Close fields') : t('Extra fields')}</Button>}
           <Button variant="secondary" onClick={() => setImporting((v) => !v)}>{importing ? t('Close import') : t('Import')}</Button>
           <Button onClick={() => setOpen(open === 'new' ? null : 'new')}>{open === 'new' ? t('Cancel') : t('New lead')}</Button>
         </div>
       )} />
       <Notice>{t('People you call, with the full history of every contact. A phone number can be in the list once. Archive a lead to hide it; only archived leads can be deleted.')}</Notice>
+      {editingFields && <LeadFieldsAdmin />}
       {importing && <ImportCard campaigns={campaigns} onDone={() => { load(); }} />}
       {open === 'new' && <Card title={t('New lead')}><LeadForm canMove campaigns={campaigns} agents={agents} onSaved={done} onCancel={() => setOpen(null)} /></Card>}
       {open && open !== 'new' && <LeadDetailPanel id={open} manage={manage} campaigns={campaigns} agents={agents} onChanged={load} onClose={() => setOpen(null)} />}

@@ -5,6 +5,7 @@ import { api, CampaignView, DispositionView, LEAD_STATUSES, LeadDetail, LeadView
 import { errText } from '../components/kit';
 import { LeadNumbers } from './LeadNumbers';
 import { CustomerOverview } from './CustomerOverview';
+import { fieldLabel, LeadFieldInput, useLeadFields } from '../components/LeadFields';
 
 export const statusLabel = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
@@ -21,6 +22,9 @@ export function LeadForm({ lead, canMove, campaigns, agents, onSaved, onCancel }
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const fields = useLeadFields().filter((x) => x.active);
+  const [extra, setExtra] = useState<Record<string, string>>({});
+  const extraValue = (key: string) => extra[key] ?? lead?.customValues?.[key] ?? '';
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   async function submit(e: FormEvent) {
@@ -32,10 +36,13 @@ export function LeadForm({ lead, canMove, campaigns, agents, onSaved, onCancel }
       if (lead) {
         await api.patch(`/leads/${lead.id}`, {
           name: f.name, phone: f.phone, email: f.email.trim() || null, company: f.company.trim() || null, source: f.source.trim() || null, remarks: f.remarks.trim() || null, status: f.status,
+          ...(Object.keys(extra).length ? { customValues: extra } : {}),
           ...(canMove ? { campaignId: f.campaignId || null, assignedUserId: f.assignedUserId || null } : {}),
         });
       } else {
-        const body: Record<string, string> = { name: f.name, phone: f.phone };
+        const body: Record<string, unknown> = { name: f.name, phone: f.phone };
+        const filled = Object.fromEntries(Object.entries(extra).filter(([, v]) => v.trim()));
+        if (Object.keys(filled).length) body.customValues = filled;
         for (const k of ['email', 'company', 'source', 'remarks', 'campaignId', 'assignedUserId'] as const) if (f[k].trim()) body[k] = f[k].trim();
         await api.post('/leads', body);
       }
@@ -54,6 +61,7 @@ export function LeadForm({ lead, canMove, campaigns, agents, onSaved, onCancel }
       {canMove && campaigns.length > 0 && <SelectField label={t('Campaign')} value={f.campaignId} onChange={set('campaignId')} options={[{ value: '', label: t('No campaign') }, ...campaigns.filter((c) => c.status !== 'stopped' || c.id === f.campaignId).map((c) => ({ value: c.id, label: c.name }))]} />}
       {canMove && agents.length > 0 && <SelectField label={t('Agent')} value={f.assignedUserId} onChange={set('assignedUserId')} options={[{ value: '', label: t('Not given to anyone') }, ...agents.map((u) => ({ value: u.id, label: u.displayName }))]} />}
       {lead && <SelectField label={t('Status')} value={f.status} onChange={set('status')} options={LEAD_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />}
+      {fields.map((x) => <LeadFieldInput key={x.id} field={x} value={extraValue(x.key)} onChange={(v) => setExtra((e) => ({ ...e, [x.key]: v }))} />)}
       <div className="field"><label htmlFor="lead-remarks">{t('Remarks')}</label><textarea id="lead-remarks" rows={3} maxLength={1000} value={f.remarks} onChange={(e) => setF({ ...f, remarks: e.target.value })} /></div>
       <div className="row"><Button busy={busy}>{lead ? t('Save lead') : t('Add lead')}</Button><Button type="button" variant="secondary" onClick={onCancel}>{t('Cancel')}</Button></div>
     </form>
@@ -67,6 +75,7 @@ export function LeadDetailPanel({ id, manage, campaigns, agents, onChanged, onCl
   const [lead, setLead] = useState<LeadDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const fields = useLeadFields().filter((x) => x.active);
   const reload = useCallback(async () => {
     try { setLead(await api.get<LeadDetail>(`/leads/${id}`)); setError(null); } catch (e) { setError(errText(e, 'Failed to load the lead')); }
   }, [id]);
@@ -101,6 +110,7 @@ export function LeadDetailPanel({ id, manage, campaigns, agents, onChanged, onCl
             <div><dt>{t('Agent')}</dt><dd>{lead.assignedUserName ?? '—'}</dd></div>
             <div><dt>{t('Follow-up')}</dt><dd>{lead.nextFollowUpAt ? new Date(lead.nextFollowUpAt).toLocaleString() : '—'}</dd></div>
             <div><dt>{t('Remarks')}</dt><dd>{lead.remarks ?? '—'}</dd></div>
+            {fields.map((x) => <div key={x.id}><dt>{fieldLabel(x)}</dt><dd>{lead.customValues?.[x.key] ?? '—'}</dd></div>)}
           </dl>
           <div className="row" style={{ margin: '12px 0' }}>
             {!archived && <Button size="small" onClick={() => setEditing(true)}>{t('Edit')}</Button>}

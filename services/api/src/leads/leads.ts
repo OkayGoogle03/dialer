@@ -3,7 +3,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { LEAD_STATUSES, type LeadDetail, type LeadImportResult, type LeadPage, type LeadStatus, type LeadView } from '@dialer/shared-types';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength, ValidateIf, IsObject } from 'class-validator';
 import type { Response } from 'express';
 import { memoryStorage } from 'multer';
 import { AuditService } from '../audit/audit.service';
@@ -18,6 +18,7 @@ import { IntegrationsService } from '../integrations/integrations';
 import { csvCell, LeadFileError, LeadRow, MAX_LEAD_FILE_BYTES, readLeadFile } from './lead-file';
 import { normalizeMobile } from './phone';
 import { customerView } from './customer-view';
+import { customValues, loadFields, mergeValues } from './fields';
 import { Outgoing, runWorkflowRules, WorkflowRulesService } from './workflow-rules';
 
 const XLSX_CSV_NOTE = 'Columns: Name, Phone (required); Email, Company, Source, Remarks (optional). .xlsx or .csv, up to 5000 rows.';
@@ -32,6 +33,7 @@ export class CreateLeadDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) remarks?: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID() campaignId?: string;
   @ApiPropertyOptional() @IsOptional() @IsUUID() assignedUserId?: string;
+  @ApiPropertyOptional({ description: 'the company\'s own fields, by key' }) @IsOptional() @IsObject() customValues?: Record<string, unknown>;
 }
 
 export class UpdateLeadDto {
@@ -44,6 +46,7 @@ export class UpdateLeadDto {
   @ApiPropertyOptional({ enum: LEAD_STATUSES }) @IsOptional() @IsIn([...LEAD_STATUSES]) status?: LeadStatus;
   @ApiPropertyOptional({ nullable: true }) @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() campaignId?: string | null;
   @ApiPropertyOptional({ nullable: true }) @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() assignedUserId?: string | null;
+  @ApiPropertyOptional({ description: 'the company\'s own fields, by key' }) @IsOptional() @IsObject() customValues?: Record<string, unknown>;
 }
 
 export const MAX_EXTRA_NUMBERS = 4;
@@ -71,7 +74,7 @@ export interface LeadFilter { q?: string; status?: string; campaignId?: string; 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 const toView = (r: Row, mask?: Masker): LeadView => ({
   id: r.id, name: r.name, phone: mask ? mask(r.phone) ?? '' : r.phone, email: r.email, company: r.company, source: r.source, status: r.status, campaignId: r.campaign_id, campaignName: r.campaign_name ?? null,
-  assignedUserId: r.assigned_user_id, assignedUserName: r.user_name ?? null, remarks: r.remarks, nextFollowUpAt: iso(r.next_follow_up_at), archivedAt: iso(r.archived_at), createdAt: r.created_at.toISOString(),
+  assignedUserId: r.assigned_user_id, assignedUserName: r.user_name ?? null, remarks: r.remarks, nextFollowUpAt: iso(r.next_follow_up_at), customValues: customValues(r.custom_values), archivedAt: iso(r.archived_at), createdAt: r.created_at.toISOString(),
 });
 
 const LEAD_SQL = `
@@ -123,15 +126,17 @@ export class LeadsService {
 
   async exportCsv(actor: AuthUser, f: LeadFilter): Promise<{ csv: string; filename: string }> {
     let mask!: Masker;
+    let extra: Awaited<ReturnType<typeof loadFields>> = [];
     const rows = await this.db.withTenant(actor.tenantId, async (tx) => {
       mask = await numberMasker(tx, actor);
+      extra = (await loadFields(tx)).filter((f) => f.active);
       const { sql, p } = this.where(actor, f, !mask.active);
       return tx.query(`${LEAD_SQL}${sql} ORDER BY l.created_at DESC, l.id LIMIT 20000`, p);
     });
-    const head = ['Name', 'Phone', 'Email', 'Company', 'Source', 'Status', 'Campaign', 'Agent', 'Remarks', 'Created'];
+    const head = ['Name', 'Phone', 'Email', 'Company', 'Source', 'Status', 'Campaign', 'Agent', 'Remarks', 'Created', ...extra.map((f) => csvCell(f.label))];
     const lines = [head.join(',')];
     for (const r of rows) {
-      lines.push([csvCell(r.name), mask(r.phone), csvCell(r.email), csvCell(r.company), csvCell(r.source), r.status, csvCell(r.campaign_name), csvCell(r.user_name), csvCell(r.remarks), r.created_at.toISOString()].join(','));
+      lines.push([csvCell(r.name), mask(r.phone), csvCell(r.email), csvCell(r.company), csvCell(r.source), r.status, csvCell(r.campaign_name), csvCell(r.user_name), csvCell(r.remarks), r.created_at.toISOString(), ...extra.map((f) => csvCell(customValues(r.custom_values)[f.key] ?? ''))].join(','));
     }
     return { csv: `\uFEFF${lines.join('\r\n')}\r\n`, filename: `leads_${new Date().toISOString().slice(0, 10)}.csv` };
   }
@@ -154,11 +159,12 @@ export class LeadsService {
       await this.assertLinks(tx, dto.campaignId, dto.assignedUserId);
       if (await this.isExtra(tx, phone)) throw new ConflictException(`A lead with the number ${phone} already exists`);
       const id = newId();
+      const extra = dto.customValues ? await mergeValues(tx, null, dto.customValues) : null;
       try {
         await tx.execute(
-          `INSERT INTO leads (id, tenant_id, name, phone, email, company, source, status, campaign_id, assigned_user_id, remarks, created_by)
-           VALUES (:id, :tenantId, :n, :p, :e, :c, :s, :st, :cid, :uid, :r, :by)`,
-          { id, n: dto.name.trim(), p: phone, e: clean(dto.email), c: clean(dto.company), s: clean(dto.source), st: dto.assignedUserId ? 'assigned' : 'new', cid: dto.campaignId ?? null, uid: dto.assignedUserId ?? null, r: clean(dto.remarks), by: actor.userId });
+          `INSERT INTO leads (id, tenant_id, name, phone, email, company, source, status, campaign_id, assigned_user_id, remarks, created_by, custom_values)
+           VALUES (:id, :tenantId, :n, :p, :e, :c, :s, :st, :cid, :uid, :r, :by, :x)`,
+          { x: extra, id, n: dto.name.trim(), p: phone, e: clean(dto.email), c: clean(dto.company), s: clean(dto.source), st: dto.assignedUserId ? 'assigned' : 'new', cid: dto.campaignId ?? null, uid: dto.assignedUserId ?? null, r: clean(dto.remarks), by: actor.userId });
       } catch (e) { throw dupe(e) ? new ConflictException(`A lead with the number ${phone} already exists`) : e; }
       await this.note(tx, id, 'created', actor.userId, 'Lead created');
       await this.audit.log(tx, { actorUserId: actor.userId, action: 'lead.created', entityType: 'lead', entityId: id }, ctx);
@@ -188,6 +194,7 @@ export class LeadsService {
       if (dto.company !== undefined) { put('company', 'c', clean(dto.company)); changes.push('company'); }
       if (dto.source !== undefined) { put('source', 's', clean(dto.source)); changes.push('source'); }
       if (dto.remarks !== undefined) { put('remarks', 'r', clean(dto.remarks)); changes.push('remarks'); }
+      if (dto.customValues) { put('custom_values', 'x', await mergeValues(tx, now.custom_values, dto.customValues)); changes.push('extra fields'); }
       if (dto.campaignId !== undefined && dto.campaignId !== now.campaign_id) { put('campaign_id', 'cid', dto.campaignId); await this.note(tx, id, 'campaign', actor.userId, dto.campaignId ? 'Moved to another campaign' : 'Removed from its campaign'); }
       if (dto.assignedUserId !== undefined && dto.assignedUserId !== now.assigned_user_id) {
         put('assigned_user_id', 'uid', dto.assignedUserId);

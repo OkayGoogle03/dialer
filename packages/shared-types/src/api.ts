@@ -131,6 +131,8 @@ export interface CampaignDetail extends CampaignView {
 }
 
 export interface LeadView {
+  /** the company's own fields, by their key */
+  customValues?: Record<string, string>;
   id: string;
   name: string;
   phone: string;
@@ -155,6 +157,9 @@ export interface Preferences { dashboard: { hidden: string[]; order: string[] } 
 export interface WorkflowRuleView {
   id: string; name: string; dispositionId: string; dispositionName: string | null;
   action: "callback" | "status" | "notice" | "email" | "sms"; callbackHours: number | null; status: string | null; message: string | null; active: boolean;
+}
+export interface LeadFieldView {
+  id: string; key: string; label: string; labelHi: string | null; type: "text" | "number" | "date" | "choice"; choices: string[]; sortOrder: number; active: boolean;
 }
 export interface CustomerViewItem { kind: "call" | "chat" | "callback"; id: string; at: string; summary: string }
 /** Calls, chats and callbacks with one customer, gathered for the lead screen. */
