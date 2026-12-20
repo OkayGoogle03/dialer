@@ -222,4 +222,4 @@ Needs migration 0038. E-mail and SMS parts stay off until the accounts in [accou
 - Call-outcome rules that e-mail or text the customer, respecting withdrawn consent.
 - Knowledge base: text articles, searched by agents. No PDF upload.
 - Supervisor Console: each agent's last outcome, each campaign's outcomes today.
-- A company's own lead fields (text, number, date, list), with a Hindi name; in the lead form, lead details and CSV export. Not in imports.
+- A company's own lead fields (text, number, date, list), with a Hindi name; in the lead form, lead details, CSV export and file import.

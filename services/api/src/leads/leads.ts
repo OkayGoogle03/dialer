@@ -18,7 +18,7 @@ import { IntegrationsService } from '../integrations/integrations';
 import { csvCell, LeadFileError, LeadRow, MAX_LEAD_FILE_BYTES, readLeadFile } from './lead-file';
 import { normalizeMobile } from './phone';
 import { customerView } from './customer-view';
-import { customValues, loadFields, mergeValues } from './fields';
+import { customValues, fromFile, loadFields, mergeValues } from './fields';
 import { Outgoing, runWorkflowRules, WorkflowRulesService } from './workflow-rules';
 
 const XLSX_CSV_NOTE = 'Columns: Name, Phone (required); Email, Company, Source, Remarks (optional). .xlsx or .csv, up to 5000 rows.';
@@ -292,21 +292,24 @@ export class LeadsService {
   /** CSV / Excel import. Bad rows and repeated numbers are reported, the rest are saved; nothing is half-saved when something fails. */
   async importFile(actor: AuthUser, file: Express.Multer.File, campaignId: string | undefined, ctx: RequestContext): Promise<LeadImportResult> {
     let rows: LeadRow[];
-    try { rows = await readLeadFile(file.originalname ?? '', file.buffer); } catch (e) { if (e instanceof LeadFileError) throw new BadRequestException(e.message); throw e; }
+    const fields = (await this.db.withTenant(actor.tenantId, (tx) => loadFields(tx))).filter((f) => f.active);
+    try { rows = await readLeadFile(file.originalname ?? '', file.buffer, fields); } catch (e) { if (e instanceof LeadFileError) throw new BadRequestException(e.message); throw e; }
     return this.db.withTenant(actor.tenantId, async (tx) => {
       await this.assertLinks(tx, campaignId, undefined);
       const result: LeadImportResult = { total: rows.length, created: 0, duplicates: 0, invalid: 0, errors: [] };
       const fail = (row: number, reason: string, kind: 'invalid' | 'duplicates') => { result[kind]++; if (result.errors.length < 100) result.errors.push({ row, reason }); };
       const seen = new Set<string>();
-      const good: { row: LeadRow; phone: string }[] = [];
+      const good: { row: LeadRow; phone: string; extra: string | null }[] = [];
       for (const r of rows) {
         if (!r.name?.trim()) { fail(r.row, 'The name is missing', 'invalid'); continue; }
         const phone = normalizeMobile(r.phone ?? '');
         if (!phone) { fail(r.row, 'Not a valid mobile number', 'invalid'); continue; }
         if (r.email && !EMAIL_RE.test(r.email)) { fail(r.row, 'The email address is not valid', 'invalid'); continue; }
         if (seen.has(phone)) { fail(r.row, `${phone} is repeated in this file`, 'duplicates'); continue; }
+        let extra: string | null;
+        try { extra = fromFile(fields, r.extra ?? {}); } catch (e) { if (e instanceof BadRequestException) { fail(r.row, e.message, 'invalid'); continue; } throw e; }
         seen.add(phone);
-        good.push({ row: r, phone });
+        good.push({ row: r, phone, extra });
       }
       const existing = new Set<string>();
       for (let i = 0; i < good.length; i += 500) {
@@ -319,9 +322,9 @@ export class LeadsService {
         const id = newId();
         try {
           await tx.execute(
-            `INSERT INTO leads (id, tenant_id, name, phone, email, company, source, status, campaign_id, remarks, created_by)
-             VALUES (:id, :tenantId, :n, :p, :e, :c, :s, 'new', :cid, :r, :by)`,
-            { id, n: g.row.name!.trim().slice(0, 200), p: g.phone, e: clean(g.row.email), c: clean(g.row.company)?.slice(0, 200) ?? null, s: clean(g.row.source)?.slice(0, 100) ?? null, cid: campaignId ?? null, r: clean(g.row.remarks)?.slice(0, 1000) ?? null, by: actor.userId });
+            `INSERT INTO leads (id, tenant_id, name, phone, email, company, source, status, campaign_id, remarks, created_by, custom_values)
+             VALUES (:id, :tenantId, :n, :p, :e, :c, :s, 'new', :cid, :r, :by, :x)`,
+            { x: g.extra, id, n: g.row.name!.trim().slice(0, 200), p: g.phone, e: clean(g.row.email), c: clean(g.row.company)?.slice(0, 200) ?? null, s: clean(g.row.source)?.slice(0, 100) ?? null, cid: campaignId ?? null, r: clean(g.row.remarks)?.slice(0, 1000) ?? null, by: actor.userId });
         } catch (e) { if (dupe(e)) { fail(g.row.row, `${g.phone} already exists`, 'duplicates'); continue; } throw e; }
         await this.note(tx, id, 'imported', actor.userId, `Imported from ${(file.originalname ?? 'a file').slice(0, 100)}`);
         result.created++;

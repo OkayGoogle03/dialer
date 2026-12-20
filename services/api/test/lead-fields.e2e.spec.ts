@@ -19,11 +19,23 @@ describe('Extra lead fields (TiDB)', () => {
   }, 120_000);
   afterAll(() => t?.close());
 
+  it('fills the fields from the columns of an imported file', async () => {
+    const plan = await post(t.http, other, '/lead-fields', { label: 'Plan', labelHi: 'योजना', type: 'choice', choices: ['Gold', 'Silver'] });
+    const since = await post(t.http, other, '/lead-fields', { label: 'Member since', type: 'date' });
+    const csv = 'Name,Phone,योजना,member  SINCE\nA,9800000021,gold,5/1/2027\nB,9800000022,Bronze,\nC,9800000023,,31-02-2027\nD,9800000024,,\n';
+    const r = (await t.http.post('/api/v1/leads/import').set(bearer(other)).attach('file', Buffer.from(csv, 'utf8'), 'leads.csv').expect(200)).body;
+    expect([r.created, r.invalid]).toEqual([2, 2]);
+    expect(JSON.stringify(r.errors)).toContain('listed choices');
+    const items = (await t.http.get('/api/v1/leads').set(bearer(other)).expect(200)).body.items as { name: string; customValues: Record<string, string> }[];
+    expect(items.find((l) => l.name === 'A')!.customValues).toEqual({ [plan.key]: 'Gold', [since.key]: '2027-01-05' });
+    expect(items.find((l) => l.name === 'D')!.customValues).toEqual({});
+  });
+
   it('checks what is typed against the kind of field, keeps it on the lead and inside the company', async () => {
     const policy = await post(t.http, admin, '/lead-fields', { label: 'Policy', labelHi: 'पॉलिसी', type: 'choice', choices: ['Life', 'Health'] });
     const due = await post(t.http, admin, '/lead-fields', { label: 'Due date', type: 'date' });
     await post(t.http, admin, '/lead-fields', { label: 'Empty', type: 'choice' }, 400);
-    expect((await t.http.get('/api/v1/lead-fields').set(bearer(other)).expect(200)).body).toEqual([]);
+    expect((await t.http.get('/api/v1/lead-fields').set(bearer(other)).expect(200)).body.map((f: { id: string }) => f.id)).not.toContain(policy.id);
 
     const lead = await post(t.http, admin, '/leads', { name: 'C', phone: '9800000011', customValues: { [policy.key]: 'Life' } });
     expect(lead.customValues).toEqual({ [policy.key]: 'Life' });

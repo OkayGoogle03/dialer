@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { errText, Notice } from '../components/kit';
 import { selectColumn, useSelection } from '../components/selection';
 import { LeadDetailPanel, LeadForm, statusLabel } from './LeadDetail';
-import { LeadFieldsAdmin } from '../components/LeadFields';
+import { fieldLabel, LeadFieldsAdmin, useLeadFields } from '../components/LeadFields';
 import { SavedViews } from './SavedViews';
 
 const ALL = { value: '', label: t('All') };
@@ -134,6 +134,7 @@ function ImportCard({ campaigns, onDone }: { campaigns: CampaignView[]; onDone: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LeadImportResult | null>(null);
+  const fields = useLeadFields().filter((f) => f.active);
   async function go() {
     if (!file) return setError(t('Choose a .csv or .xlsx file first'));
     setBusy(true); setError(null); setResult(null);
@@ -145,6 +146,7 @@ function ImportCard({ campaigns, onDone }: { campaigns: CampaignView[]; onDone: 
   return (
     <Card title={t('Import leads')}>
       <p className="hint">{t('Columns: Name and Phone are required; Email, Company, Source and Remarks are optional. Up to 5000 rows in a .csv or .xlsx file. Numbers already in the list, repeated numbers and invalid rows are skipped and listed below.')}</p>
+      {fields.length > 0 && <p className="hint">{t('Your extra fields can be columns too, headed: {names}. Write dates as day-month-year.', { names: fields.map(fieldLabel).join(', ') })}</p>}
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <input type="file" accept=".csv,.xlsx" aria-label={t('Lead file')} onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); }} />
         <SelectField label={t('Put them in campaign')} value={campaignId} onChange={(e) => setCampaignId(e.target.value)} options={[{ value: '', label: t('No campaign') }, ...campaigns.filter((c) => c.status !== 'stopped').map((c) => ({ value: c.id, label: c.name }))]} />

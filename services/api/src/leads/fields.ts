@@ -36,6 +36,34 @@ export function customValues(raw: unknown): Record<string, string> {
   return (raw as Record<string, string> | null) ?? {};
 }
 
+/** A value as it is kept, or why it cannot be. */
+function checked(f: LeadFieldView, value: string): string {
+  if (value.length > 500) throw new BadRequestException(`"${f.label}" is not valid`);
+  if (f.type === 'number' && !Number.isFinite(Number(value))) throw new BadRequestException(`"${f.label}" must be a number`);
+  if (f.type === 'date' && !(/^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toJSON()?.startsWith(value))) throw new BadRequestException(`"${f.label}" must be a date`);
+  if (f.type === 'choice' && !f.choices.includes(value)) throw new BadRequestException(`"${f.label}" must be one of the listed choices`);
+  return value;
+}
+
+/**
+ * The same, for a value typed into a spreadsheet: a date may be written day first (05-01-2027 or 5/1/2027) or be a date cell,
+ * and a choice may be typed in any capitals.
+ */
+export function fromFile(fields: LeadFieldView[], sent: Record<string, string>): string | null {
+  const out: Record<string, string> = {};
+  for (const f of fields) {
+    let value = (sent[f.key] ?? '').replace(/^'(?=[=+\-@])/, '').trim();
+    if (!value) continue;
+    if (f.type === 'date') {
+      const dayFirst = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(value);
+      value = dayFirst ? `${dayFirst[3]}-${dayFirst[2].padStart(2, '0')}-${dayFirst[1].padStart(2, '0')}` : value.replace(/^(\d{4}-\d{2}-\d{2})T.*$/, '$1');
+    }
+    if (f.type === 'choice') value = f.choices.find((c) => c.toLowerCase() === value.toLowerCase()) ?? value;
+    out[f.key] = checked(f, value);
+  }
+  return Object.keys(out).length ? JSON.stringify(out) : null;
+}
+
 /** The values to store: what the lead had, changed by what was sent. An empty value clears that field. */
 export async function mergeValues(tx: SqlRunner, current: unknown, sent: Record<string, unknown>): Promise<string> {
   const fields = new Map((await loadFields(tx)).filter((f) => f.active).map((f) => [f.key, f]));
@@ -44,12 +72,9 @@ export async function mergeValues(tx: SqlRunner, current: unknown, sent: Record<
     const f = fields.get(key);
     if (!f) throw new BadRequestException('One of the extra fields does not exist any more. Reload and try again.');
     const value = typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : raw === null ? '' : undefined;
-    if (value === undefined || value.length > 500) throw new BadRequestException(`"${f.label}" is not valid`);
+    if (value === undefined) throw new BadRequestException(`"${f.label}" is not valid`);
     if (!value) { delete out[key]; continue; }
-    if (f.type === 'number' && !Number.isFinite(Number(value))) throw new BadRequestException(`"${f.label}" must be a number`);
-    if (f.type === 'date' && !(/^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)))) throw new BadRequestException(`"${f.label}" must be a date`);
-    if (f.type === 'choice' && !f.choices.includes(value)) throw new BadRequestException(`"${f.label}" must be one of the listed choices`);
-    out[key] = value;
+    out[key] = checked(f, value);
   }
   return JSON.stringify(out);
 }
