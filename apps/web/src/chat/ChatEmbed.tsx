@@ -60,6 +60,8 @@ export function ChatEmbed() {
   const [calling, setCalling] = useState(false);
   const [callForm, setCallForm] = useState({ name: '', phone: '', at: '', note: '' });
   const [callAsked, setCallAsked] = useState(false);
+  // the channel selector: whether the visitor has chosen chat
+  const [picked, setPicked] = useState(false);
   const [help, setHelp] = useState<{ title: string; body: string }[]>([]);
   const lastTyped = useRef(0);
   // whether the website is showing this window; it says so when the chat button is pressed
@@ -204,14 +206,26 @@ export function ChatEmbed() {
   if (config === 'unavailable' || !config.enabled) return <div className="chatw"><p className="chatw-note">Chat is not available right now.</p></div>;
 
   const closed = thread?.status === 'closed';
+  const sel = config.selector;
+  const onlyCall = !saved && sel?.channels.length === 1 && sel.channels[0] === 'call';
+  const choosing = !saved && !!sel && !picked && !calling && sel.channels.length > 1;
+  const leave = () => { setCalling(false); setCallAsked(false); setError(null); setPicked(false); };
+  const waitText = sel?.waitMinutes == null ? 'We are away. Leave a message and we will reply.' : sel.waitMinutes === 0 ? 'An agent is free now.' : `About ${sel.waitMinutes} minute${sel.waitMinutes === 1 ? '' : 's'} wait.`;
   return (
     <div className="chatw">
       <header className="chatw-head"><b>{config.company}</b><span>{thread?.agentName ? `with ${thread.agentName}` : config.online ? 'We are online' : 'We are away'}</span></header>
-      {!saved && calling ? (
+      {choosing ? (
+        <div className="chatw-form chatw-pick">
+          <p className="chatw-note">How would you like to reach us?</p>
+          {sel!.channels.map((c) => c === 'chat'
+            ? <button key={c} type="button" className="chatw-btn" onClick={() => setPicked(true)}>Chat with us<small>{waitText}</small></button>
+            : <button key={c} type="button" className="chatw-btn" onClick={() => { setCalling(true); setError(null); }}>Ask us to call you<small>Now or at a time you choose.</small></button>)}
+        </div>
+      ) : !saved && (calling || onlyCall) ? (
         callAsked ? (
           <div className="chatw-end">
             <p className="chatw-note" role="status">Thank you. We have your request and will call you.</p>
-            <button type="button" className="chatw-link" onClick={() => { setCalling(false); setCallAsked(false); }}>Back to chat</button>
+            <button type="button" className="chatw-link" onClick={leave}>{sel ? 'Back' : 'Back to chat'}</button>
           </div>
         ) : (
           <form className="chatw-form" onSubmit={askForCall} noValidate>
@@ -222,12 +236,13 @@ export function ChatEmbed() {
             <label>When (leave empty for as soon as possible)<input type="datetime-local" value={callForm.at} onChange={(e) => setCallForm({ ...callForm, at: e.target.value })} /></label>
             <label>What is it about? (optional)<input value={callForm.note} maxLength={200} onChange={(e) => setCallForm({ ...callForm, note: e.target.value })} /></label>
             <button className="chatw-btn" disabled={busy}>{busy ? 'Sending…' : 'Call me'}</button>
-            <button type="button" className="chatw-link" onClick={() => { setCalling(false); setError(null); }}>Back to chat</button>
+            <button type="button" className="chatw-link" onClick={leave}>{sel ? 'Back' : 'Back to chat'}</button>
           </form>
         )
       ) : !saved ? (
         <form className="chatw-form" onSubmit={start} noValidate>
           <p className="chatw-note">{config.online ? config.welcome : config.offlineMessage}</p>
+          {sel && <button type="button" className="chatw-link" onClick={leave}>Back</button>}
           {error && <p className="chatw-error" role="alert">{error}</p>}
           <label>Your name<input value={form.name} maxLength={100} autoComplete="name" onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label>Email or phone (optional)<input value={form.contact} maxLength={100} autoComplete="email" onChange={(e) => setForm({ ...form, contact: e.target.value })} /></label>
@@ -239,7 +254,7 @@ export function ChatEmbed() {
             </div>
           )}
           <button className="chatw-btn" disabled={busy}>{busy ? 'Starting…' : 'Start chat'}</button>
-          {config.callback && <button type="button" className="chatw-link" onClick={() => { setCalling(true); setError(null); setCallForm((f) => ({ ...f, name: f.name || form.name })); }}>Call me instead</button>}
+          {config.callback && !sel && <button type="button" className="chatw-link" onClick={() => { setCalling(true); setError(null); setCallForm((f) => ({ ...f, name: f.name || form.name })); }}>Call me instead</button>}
         </form>
       ) : (
         <>

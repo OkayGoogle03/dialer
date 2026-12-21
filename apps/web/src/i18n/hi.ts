@@ -1407,4 +1407,8 @@ export const hi: Record<string, string> = {
   'Callback done': 'कॉलबैक पूरा',
   'Callback cancelled': 'कॉलबैक रद्द',
   '{calls} ({answered} answered)': '{calls} ({answered} उठाई गईं)',
+  'The chat window first asks how the visitor wants to reach you, and says how long a chat may take': 'चैट विंडो पहले पूछती है कि विज़िटर आपसे कैसे जुड़ना चाहता है, और बताती है कि चैट में कितना समय लग सकता है',
+  'Hide chat while the wait is longer than (minutes, 0 never hides)': 'इंतज़ार इतने मिनट से लंबा हो तो चैट छिपाएँ (0 यानी कभी नहीं छिपती)',
+  'Needs call requests switched on, so visitors can still reach you.': 'कॉल अनुरोध चालू होना ज़रूरी है, ताकि विज़िटर फिर भी आप तक पहुँच सकें।',
+  'Show "call me" before chat': 'चैट से पहले "मुझे कॉल करें" दिखाएँ',
 };

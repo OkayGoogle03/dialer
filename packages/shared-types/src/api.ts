@@ -244,10 +244,16 @@ export interface ChatSettings {
   callbackEnabled: boolean;
   /** a chat where nothing is said for this long is ended */
   idleMinutes: number;
+  /** the chat window first asks how the visitor wants to reach the company, and says how long chat may take */
+  selectorEnabled: boolean;
+  /** hide the chat option while the estimated wait is longer than this many minutes; 0 never hides it */
+  hideChatMinutes: number;
+  /** offer a call before chat */
+  callFirst: boolean;
 }
 export interface ChatBotNode { label: string; reply: string; handoff: boolean; children: ChatBotNode[] }
 export interface ChatCanned { id: string; title: string; body: string }
-export type PublicChatConfig = { enabled: false } | { enabled: true; online: boolean; company: string; welcome: string; offlineMessage: string; callback: boolean };
+export type PublicChatConfig = { enabled: false } | { enabled: true; online: boolean; company: string; welcome: string; offlineMessage: string; callback: boolean; selector?: { waitMinutes: number | null; channels: ("chat" | "call")[] } };
 export interface ChatMessageView { seq: number; sender: "visitor" | "agent" | "system" | "bot"; body: string; at: string; file?: { id: string; name: string; size: number } }
 /** The visitor's page as their agent sees it, while the visitor agrees to share it. */
 export interface CobrowseView { status: "off" | "asked" | "on"; url?: string | null; width?: number; height?: number; scrollX?: number; scrollY?: number; version?: number; page?: string }

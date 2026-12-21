@@ -97,6 +97,13 @@ export function ChatSettingsPage() {
             <label className="choice"><input type="checkbox" checked={s.botEnabled} onChange={(e) => setS({ ...s, botEnabled: e.target.checked })} />{' '}{t('A bot answers first, from the options below (save the options before switching it on)')}</label>
             <TextField label={t('End a silent chat after (minutes)')} type="number" min={5} max={240} value={s.idleMinutes} hint={t('The visitor is warned two minutes before.')} onChange={(e) => setS({ ...s, idleMinutes: num(e.target.value) })} />
             <label className="choice"><input type="checkbox" checked={s.callbackEnabled} onChange={(e) => setS({ ...s, callbackEnabled: e.target.checked })} />{' '}{t('Visitors can ask to be called. The request appears under Callbacks.')}</label>
+            <label className="choice"><input type="checkbox" checked={s.selectorEnabled} onChange={(e) => setS({ ...s, selectorEnabled: e.target.checked })} />{' '}{t('The chat window first asks how the visitor wants to reach you, and says how long a chat may take')}</label>
+            {s.selectorEnabled && (
+              <div className="row">
+                <TextField label={t('Hide chat while the wait is longer than (minutes, 0 never hides)')} type="number" min={0} max={240} value={s.hideChatMinutes} hint={t('Needs call requests switched on, so visitors can still reach you.')} onChange={(e) => setS({ ...s, hideChatMinutes: num(e.target.value) })} />
+                <label className="choice"><input type="checkbox" checked={s.callFirst} onChange={(e) => setS({ ...s, callFirst: e.target.checked })} />{' '}{t('Show "call me" before chat')}</label>
+              </div>
+            )}
             <div className="row"><Button busy={busy}>{t('Save settings')}</Button></div>
           </form>
         </Card>

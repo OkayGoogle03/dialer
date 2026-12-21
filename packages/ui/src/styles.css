@@ -647,3 +647,7 @@ th input[type='checkbox'], td input[type='checkbox'] { vertical-align: middle; }
 .wfm-pick { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .wfm-pick legend { font-weight: 600; font-size: 13px; margin-bottom: 6px; padding: 0; }
 .wfm-shift { display: block; white-space: nowrap; margin: 2px 0; padding: 3px 8px; font: inherit; font-size: 13px; cursor: pointer; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; }
+
+.chatw-pick { display: grid; gap: 10px; }
+.chatw-pick .chatw-btn { display: grid; gap: 2px; text-align: left; }
+.chatw-pick .chatw-btn small { font-weight: 400; opacity: 0.9; }

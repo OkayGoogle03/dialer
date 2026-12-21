@@ -64,6 +64,9 @@ export class SettingsDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() botEnabled?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() callbackEnabled?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(5) @Max(240) idleMinutes?: number;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() selectorEnabled?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(240) hideChatMinutes?: number;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() callFirst?: boolean;
 }
 export class BotNodeDto {
   @ApiProperty() @IsString() @Length(1, 80) label: string;
@@ -79,7 +82,7 @@ export class CannedItemDto {
 export class CannedDto { @ApiProperty({ type: [CannedItemDto] }) @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CannedItemDto) items: CannedItemDto[] }
 
 const DEFAULTS: ChatSettings = {
-  enabled: false, welcomeMessage: 'Hello! How can we help you?', hoursStart: null, hoursEnd: null, firstReplySeconds: 60, maxChatsPerAgent: 3, escalateSeconds: 0, botEnabled: false, callbackEnabled: false, idleMinutes: 60,
+  enabled: false, welcomeMessage: 'Hello! How can we help you?', hoursStart: null, hoursEnd: null, firstReplySeconds: 60, maxChatsPerAgent: 3, escalateSeconds: 0, botEnabled: false, callbackEnabled: false, idleMinutes: 60, selectorEnabled: false, hideChatMinutes: 0, callFirst: false,
   offlineMessage: 'We are not online right now. Leave your message and we will reply here as soon as we are back.',
 };
 
@@ -98,6 +101,7 @@ export class ChatService {
     return !r ? DEFAULTS : {
       enabled: !!r.enabled, welcomeMessage: r.welcome_message, offlineMessage: r.offline_message, hoursStart: r.hours_start ?? null, hoursEnd: r.hours_end ?? null,
       firstReplySeconds: num(r.first_reply_seconds), maxChatsPerAgent: num(r.max_chats_per_agent), escalateSeconds: num(r.escalate_seconds), botEnabled: !!r.bot_enabled, callbackEnabled: !!r.callback_enabled, idleMinutes: num(r.idle_minutes),
+      selectorEnabled: !!r.selector_enabled, hideChatMinutes: num(r.hide_chat_minutes), callFirst: !!r.call_first,
     };
   }
 
@@ -114,14 +118,19 @@ export class ChatService {
       if (botEnabled && !(await this.botRows(tx)).length) throw new BadRequestException('Add the bot\'s options first, then switch it on');
       const callbackEnabled = dto.callbackEnabled ?? before.callbackEnabled;
       const idleMinutes = dto.idleMinutes ?? before.idleMinutes;
+      const selectorEnabled = dto.selectorEnabled ?? before.selectorEnabled;
+      const hideChatMinutes = dto.hideChatMinutes ?? before.hideChatMinutes;
+      const callFirst = dto.callFirst ?? before.callFirst;
+      if (selectorEnabled && !callbackEnabled && hideChatMinutes > 0) throw new BadRequestException('Hiding chat when the wait is long needs call requests to be switched on, so visitors still have a way to reach you');
       await tx.execute(
-        `INSERT INTO chat_settings (tenant_id, enabled, welcome_message, offline_message, hours_start, hours_end, first_reply_seconds, max_chats_per_agent, escalate_seconds, bot_enabled, callback_enabled, idle_minutes)
-         VALUES (:tenantId, :e, :w, :o, :hs, :he, :f, :m, :es, :bo, :cb, :im)
+        `INSERT INTO chat_settings (tenant_id, enabled, welcome_message, offline_message, hours_start, hours_end, first_reply_seconds, max_chats_per_agent, escalate_seconds, bot_enabled, callback_enabled, idle_minutes, selector_enabled, hide_chat_minutes, call_first)
+         VALUES (:tenantId, :e, :w, :o, :hs, :he, :f, :m, :es, :bo, :cb, :im, :se, :hc, :cf)
          ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), welcome_message = VALUES(welcome_message), offline_message = VALUES(offline_message), hours_start = VALUES(hours_start),
            hours_end = VALUES(hours_end), first_reply_seconds = VALUES(first_reply_seconds), max_chats_per_agent = VALUES(max_chats_per_agent),
-           escalate_seconds = VALUES(escalate_seconds), bot_enabled = VALUES(bot_enabled), callback_enabled = VALUES(callback_enabled), idle_minutes = VALUES(idle_minutes)`,
-        { e: dto.enabled ? 1 : 0, w: clean(dto.welcomeMessage), o: clean(dto.offlineMessage), hs: dto.hoursStart, he: dto.hoursEnd, f: dto.firstReplySeconds, m: dto.maxChatsPerAgent, es: escalateSeconds, bo: botEnabled ? 1 : 0, cb: callbackEnabled ? 1 : 0, im: idleMinutes });
-      await this.audit.log(tx, { actorUserId: actor.userId, action: 'chat.settings_saved', entityType: 'chat', entityId: actor.tenantId, metadata: { enabled: dto.enabled, bot: botEnabled, escalateSeconds, callbackEnabled, idleMinutes } }, ctx);
+           escalate_seconds = VALUES(escalate_seconds), bot_enabled = VALUES(bot_enabled), callback_enabled = VALUES(callback_enabled), idle_minutes = VALUES(idle_minutes),
+           selector_enabled = VALUES(selector_enabled), hide_chat_minutes = VALUES(hide_chat_minutes), call_first = VALUES(call_first)`,
+        { e: dto.enabled ? 1 : 0, w: clean(dto.welcomeMessage), o: clean(dto.offlineMessage), hs: dto.hoursStart, he: dto.hoursEnd, f: dto.firstReplySeconds, m: dto.maxChatsPerAgent, es: escalateSeconds, bo: botEnabled ? 1 : 0, cb: callbackEnabled ? 1 : 0, im: idleMinutes, se: selectorEnabled ? 1 : 0, hc: hideChatMinutes, cf: callFirst ? 1 : 0 });
+      await this.audit.log(tx, { actorUserId: actor.userId, action: 'chat.settings_saved', entityType: 'chat', entityId: actor.tenantId, metadata: { enabled: dto.enabled, bot: botEnabled, escalateSeconds, callbackEnabled, idleMinutes, selectorEnabled, hideChatMinutes, callFirst } }, ctx);
       return this.settings(tx);
     });
   }
@@ -256,6 +265,31 @@ export class ChatService {
     return num(r.n) > 0;
   }
 
+  /**
+   * What the channel selector shows: how long a visitor who chats now is likely to wait, and which ways to reach the company to offer.
+   * The wait is an estimate: nobody ahead of you when an agent has room, else the queue shared out among the agents who are in, at the
+   * time chats have taken lately.
+   */
+  private async selector(tx: SqlRunner, s: ChatSettings): Promise<NonNullable<Extract<PublicChatConfig, { enabled: true }>['selector']>> {
+    const online = await this.online(tx, s);
+    let wait: number | null = null;
+    if (online) {
+      const agents = await tx.query(
+        `SELECT a.user_id, (SELECT COUNT(*) FROM chat_sessions c WHERE c.tenant_id = :tenantId AND c.agent_id = a.user_id AND c.status = 'active') AS open_chats
+           FROM chat_agents a WHERE a.tenant_id = :tenantId AND a.last_seen_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${ONLINE_SECONDS} SECOND)`);
+      const free = agents.reduce((n, a) => n + Math.max(0, s.maxChatsPerAgent - num(a.open_chats)), 0);
+      const [{ n: waiting }] = await tx.query(`SELECT COUNT(*) AS n FROM chat_sessions WHERE tenant_id = :tenantId AND status = 'waiting'`);
+      const [len] = await tx.query(
+        `SELECT AVG(TIMESTAMPDIFF(SECOND, assigned_at, closed_at)) AS secs FROM chat_sessions
+          WHERE tenant_id = :tenantId AND status = 'closed' AND assigned_at IS NOT NULL AND closed_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 7 DAY)`);
+      const minutesEach = Math.min(30, Math.max(2, Math.round(num(len?.secs) / 60) || 5));
+      wait = num(waiting) < free ? 0 : Math.ceil(((num(waiting) - free + 1) * minutesEach) / Math.max(1, agents.length));
+    }
+    const chat = !(online && s.hideChatMinutes > 0 && wait! > s.hideChatMinutes && s.callbackEnabled);
+    const order: ('chat' | 'call')[] = s.callFirst ? ['call', 'chat'] : ['chat', 'call'];
+    return { waitMinutes: wait, channels: order.filter((c) => (c === 'chat' ? chat : s.callbackEnabled)) };
+  }
+
   async tenantOf(slug: string) {
     const t = await this.db.resolveTenant({ slug });
     if (!t || t.status !== 'active') throw new NotFoundException('Chat is not available');
@@ -266,7 +300,7 @@ export class ChatService {
     const t = await this.tenantOf(slug);
     return this.db.withTenant(t.id, async (tx) => {
       const s = await this.settings(tx);
-      return s.enabled ? { enabled: true, online: await this.online(tx, s), company: t.name, welcome: s.welcomeMessage, offlineMessage: s.offlineMessage, callback: s.callbackEnabled } : { enabled: false };
+      return s.enabled ? { enabled: true, online: await this.online(tx, s), company: t.name, welcome: s.welcomeMessage, offlineMessage: s.offlineMessage, callback: s.callbackEnabled, ...(s.selectorEnabled ? { selector: await this.selector(tx, s) } : {}) } : { enabled: false };
     });
   }
 
