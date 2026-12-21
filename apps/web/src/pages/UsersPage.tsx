@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { t } from '../i18n';
+import { serverText } from '../i18n/serverText';
 import { Button, confirmDialog, PasswordInput, SelectField, PAGE_SIZES, Pager } from '@dialer/ui';
 import { api, ApiError, Page, RoleView, UserView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -76,8 +77,8 @@ export function UsersPage() {
               <tr key={u.id}>
                 <td>{u.displayName}</td>
                 <td>{u.email}</td>
-                <td>{u.roles.map((r) => <span key={r} className="badge" title={r}>{roleName(r)}</span>)}</td>
-                <td><span className={`badge ${u.status === 'active' ? 'ok' : 'off'}`}>{u.status}</span></td>
+                <td>{u.roles.map((r) => <span key={r} className="badge" title={r}>{serverText(roleName(r))}</span>)}</td>
+                <td><span className={`badge ${u.status === 'active' ? 'ok' : 'off'}`}>{u.status === 'active' ? t('Active') : u.status === 'disabled' ? t('Disabled') : u.status}</span></td>
                 <td>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : '—'}</td>
                 {can('users:manage') && (
                   <td><div className="row row-actions">{u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setRolesOf(u); window.scrollTo({ top: 0 }); }}>{t('Edit role')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => { setPasswordOf(u); window.scrollTo({ top: 0 }); }}>{t('Set password')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => void signOutEverywhere(u)}>{t('Sign out everywhere')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => toggleStatus(u)}>{u.status === 'active' ? t('Disable') : t('Enable')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => resetTwoStep(u)}>{t('Reset two-step')}</button>} {u.id !== me?.user.id && <button className="btn secondary" onClick={() => removeUser(u)}>{t('Delete')}</button>}</div></td>
@@ -204,7 +205,7 @@ function CreateUserForm({ roles, onCreated }: { roles: RoleView[]; onCreated: ()
         <PasswordInput id="nu-pw" autoComplete="new-password" required minLength={min} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <span className="hint">{t('At least {min} characters, including a letter and a digit.', { min })}</span>
       </div>
-      <SelectField label={t('Role')} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} options={roles.map((r) => ({ value: r.key, label: r.name }))} />
+      <SelectField label={t('Role')} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} options={roles.map((r) => ({ value: r.key, label: serverText(r.name) }))} />
       <button className="btn" disabled={busy}>{busy ? t('Creating…') : t('Create user')}</button>
     </form>
   );

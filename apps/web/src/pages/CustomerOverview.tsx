@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { t } from '../i18n';
+import { serverText } from '../i18n/serverText';
 import type { CustomerView } from '@dialer/shared-types';
 import { api } from '../api/client';
 import { Button } from '@dialer/ui';
@@ -35,7 +36,7 @@ export function CustomerTimeline({ v, title }: { v: CustomerView; title?: string
             <div><dt>{t('Last contact')}</dt><dd>{v.lastContact ? when(v.lastContact) : '—'}</dd></div>
           </dl>
           <ul className="mon-list journey">
-            {shown.map((i) => <li key={`${i.kind}-${i.id}`}><strong>{KIND[i.kind]}</strong> · {when(i.at)} · {i.summary}</li>)}
+            {shown.map((i) => <li key={`${i.kind}-${i.id}`}><strong>{KIND[i.kind]}</strong> · {when(i.at)} · {serverText(i.summary)}</li>)}
           </ul>
           {v.recent.length > FIRST && <p><Button type="button" size="small" variant="secondary" onClick={() => setAll(!all)}>{all ? t('Show fewer') : t('Show all ({n})', { n: v.recent.length })}</Button></p>}
           <p className="hint">{t('Counts are for the last {days} days.', { days: v.days })}</p>

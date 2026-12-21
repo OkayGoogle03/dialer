@@ -4,6 +4,7 @@ import { createRoleSchema, fieldErrors } from '@dialer/validation';
 import { api, ApiError, RoleView } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { t } from '../i18n';
+import { serverText } from '../i18n/serverText';
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? [e.message, ...((e.details as string[]) ?? [])].join(' — ') : fallback);
 
@@ -45,7 +46,7 @@ export function RolesPage() {
         rows={roles}
         rowKey={(r) => r.id}
         columns={[
-          { key: 'name', header: t('Role'), render: (r) => <><strong className="nowrap">{r.name}</strong><div className="hint">{r.key}{r.isSystem ? t(' · system') : ''}</div></> },
+          { key: 'name', header: t('Role'), render: (r) => <><strong className="nowrap">{serverText(r.name)}</strong><div className="hint">{r.key}{r.isSystem ? t(' · system') : ''}</div></> },
           { key: 'perms', header: t('Permissions'), render: (r) => r.permissions.length === catalogue.length && catalogue.length ? <Badge>all</Badge> : <PermissionList permissions={r.permissions} /> },
           { key: 'users', header: t('Users'), render: (r) => r.userCount },
           {

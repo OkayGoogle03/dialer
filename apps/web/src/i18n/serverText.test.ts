@@ -18,6 +18,18 @@ describe('text written by the server', () => {
     expect(serverText('1 callback is more than 15 minutes overdue', 'hi')).not.toContain('overdue');
     expect(serverText('Call back (lead Meera, rule "Hot")', 'hi')).toContain('Meera');
   });
+  it('translates the lines of a customer timeline and keeps names and notes as typed', () => {
+    const lines = [
+      'Called us, answered with Asha K, 2:05', 'Called us, answered, 0:40', 'Called us, not answered',
+      'We called with Asha K, answered, 1:03', 'We called, not answered', 'Chat with Asha K, rated 4 of 5', 'Chat, no reply',
+      'Callback planned for Asha K: ring after 5, please', 'Callback done', 'Callback cancelled',
+    ];
+    for (const l of lines) expect(serverText(l, 'hi'), l).not.toMatch(/Called|We called|Chat|Callback|answered|rated|reply|planned|cancelled|done/);
+    expect(serverText('Called us, answered with Asha K, 2:05', 'hi')).toContain('Asha K');
+    expect(serverText('Called us, answered with Asha K, 2:05', 'hi')).toContain('2:05');
+    expect(serverText('Callback planned for Asha K: ring after 5, please', 'hi')).toContain(': ring after 5, please');
+    expect(serverText('Callback done', 'en')).toBe('Callback done');
+  });
   it('has Hindi for every report name, description and column the server defines', () => {
     const src = readFileSync(resolve(__dirname, '../../../../services/api/src/reports/reports.ts'), 'utf8');
     const found = [...src.matchAll(/\b(?:label|title|description): '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!.replace(/\\'/g, "'"));

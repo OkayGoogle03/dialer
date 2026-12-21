@@ -78,11 +78,11 @@ export function SupervisorPage() {
           empty={tr('Nobody is logged in to the Agent Console.')}
           columns={[
             { key: 'n', header: tr('Agent'), render: (a) => <><strong>{a.displayName}</strong>{a.teamName && <div className="hint">{a.teamName}</div>}</> },
-            { key: 's', header: tr('State'), render: (a) => <span className={`mon-state lvl-${levelOf(a.state, since(a), limits)}`}>{STATE_LABEL[a.state] ?? a.state}</span> },
+            { key: 's', header: tr('State'), render: (a) => <span className={`mon-state lvl-${levelOf(a.state, since(a), limits)}`}>{tr(STATE_LABEL[a.state] ?? a.state)}</span> },
             { key: 't', header: tr('For'), render: (a) => <span className={`mon-time lvl-${levelOf(a.state, since(a), limits)}`}>{clock(since(a))}</span> },
             { key: 'c', header: tr('Call'), render: (a) => (a.onCall ? <span lang="mul">{a.onCall.direction === 'inbound' ? tr('From') : tr('To')} {a.onCall.number}</span> : <span className="hint">—</span>) },
             { key: 'o', header: tr('Last outcome'), render: (a) => (a.lastOutcome ? <>{a.lastOutcome.name}<div className="hint">{clock(secondsSince(a.lastOutcome.at, now, skew))} {tr('ago')}</div></> : <span className="hint">—</span>) },
-            { key: 'd', header: tr('Calls today'), render: (a) => `${a.callsToday} (${a.answeredToday} answered)` },
+            { key: 'd', header: tr('Calls today'), render: (a) => tr('{calls} ({answered} answered)', { calls: a.callsToday, answered: a.answeredToday }) },
             { key: 'k', header: tr('Talk time'), render: (a) => clock(a.talkSecondsToday) },
           ]}
         />
@@ -92,7 +92,7 @@ export function SupervisorPage() {
           <div className="mon-limit-grid">
             {LIMITED_STATES.map((s) => (
               <div key={s}>
-                <b>{STATE_LABEL[s]}</b>
+                <b>{tr(STATE_LABEL[s] ?? s)}</b>
                 <label>{tr('Amber after')} <input type="number" min={0.5} step={0.5} value={(limits[s]?.warn ?? 0) / 60} onChange={(e) => change(s, 'warn', e.target.value)} /> {tr('min')}</label>
                 <label>{tr('Red after')} <input type="number" min={0.5} step={0.5} value={(limits[s]?.alert ?? 0) / 60} onChange={(e) => change(s, 'alert', e.target.value)} /> {tr('min')}</label>
               </div>
