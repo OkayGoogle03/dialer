@@ -40,7 +40,17 @@ function createWindow() {
   // Never navigate away from the configured server (or the bundled settings page); everything else opens in the system browser.
   const allowed = (url) => { try { const u = new URL(url); return u.protocol === 'file:' || u.origin === serverOrigin(); } catch { return false; } };
   win.webContents.on('will-navigate', (e, url) => { if (!allowed(url)) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  // A page of the same server that opens in a new tab (the Wallboard) opens in a window of this app, where the person is already signed in;
+  // anything else opens in the system browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (allowed(url) && !url.startsWith('file:')) return { action: 'allow', overrideBrowserWindowOptions: { width: 1280, height: 800, autoHideMenuBar: true, title: 'Project Dialer' } };
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('did-create-window', (child) => {
+    child.webContents.on('will-navigate', (e, url) => { if (!allowed(url)) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
+    child.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  });
   // Closing the window only hides it: the softphone keeps running next to the clock, so calls still arrive. "Quit" really stops it.
   win.on('close', (e) => {
     if (quitting || !tray || !serverOrigin()) return;
